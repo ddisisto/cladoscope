@@ -1,5 +1,5 @@
 // Bare demo for the view, built on the public API. Keyboard handling lives here until the library has its own.
-import { Cladoscope, pruneShort, type Direction, type Orientation, type SiblingOrder, type SidewaysMode, type SimplifyOptions } from '../src/index.js';
+import { Cladoscope, pruneShort, type Anchor, type Direction, type Orientation, type SiblingOrder, type SidewaysMode, type SimplifyOptions } from '../src/index.js';
 import { generate, type GenNode, type Shape } from '../test/fixtures/generators.js';
 
 const $ = <E extends HTMLElement>(id: string) => document.getElementById(id) as E;
@@ -61,6 +61,12 @@ $('bend').addEventListener('input', (e) => {
   const b = +(e.target as HTMLInputElement).value / 100;
   $('bendV').textContent = b.toFixed(2);
   view.setOptions({ bend: b });
+});
+$('anchor').addEventListener('change', (e) => view.setOptions({ anchor: (e.target as HTMLSelectElement).value as Anchor }));
+$('spineAt').addEventListener('input', (e) => {
+  const v = +(e.target as HTMLInputElement).value / 100;
+  $('spineAtV').textContent = v.toFixed(2);
+  view.setOptions({ spineAt: v });
 });
 $('fitFocus').addEventListener('click', () => view.fitFocus());
 $('fitAll').addEventListener('click', () => view.fitAll());

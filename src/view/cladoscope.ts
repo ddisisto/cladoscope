@@ -13,7 +13,7 @@ import { orderTree, type Ordering, type SiblingOrder } from '../model/order.js';
 import { simplify, type Simplified, type SimplifyOptions } from '../model/simplify.js';
 import type { Tree } from '../model/tree.js';
 import { Navigator, type FocusOptions, type SidewaysMode } from '../nav/navigator.js';
-import { fitAll, fitRegion, lerpCamera, projectionFor, type Camera, type Frame, type Shape } from './camera.js';
+import { fitAll, fitRegion, lerpCamera, projectionFor, type Anchor, type Camera, type FitOptions, type Frame, type Shape } from './camera.js';
 import { topClades } from './helpers.js';
 import { drawScene } from './render.js';
 import { systemTheme, type Theme } from './theme.js';
@@ -27,6 +27,14 @@ export interface CladoscopeOptions<T> {
   orientation?: Orientation;
   /** 0 is a straight strip, 1 a closed circle. */
   bend?: number;
+  /**
+   * `spine` (the default) keeps the spine fixed on screen, and the tree
+   * slides or turns under it. `free` keeps a strip's content still instead,
+   * for plain overviews.
+   */
+  anchor?: Anchor;
+  /** Where the fixed spine sits, as a fraction of the plot along the leaf axis. Defaults to 0.5. */
+  spineAt?: number;
   /** Text for a terminal's label. Defaults to its key. */
   label?: (i: number, tree: Tree<T>) => string;
   theme?: Partial<Theme>;
@@ -174,10 +182,12 @@ export class Cladoscope<T = unknown> {
     if (next.theme) this.theme = { ...systemTheme(), ...this.opts.theme };
     if (next.duration !== undefined) this.duration = next.duration;
     if (next.sideways && next.sideways !== prev.sideways) this.nav.setSideways(next.sideways);
-    // A new orientation turns the whole picture, so start again from fitting everything.
-    if (next.orientation !== undefined && next.orientation !== prev.orientation) this.atFit = true;
+    // A new orientation turns the whole picture, and a new anchor changes what the camera means,
+    // so start again from fitting everything.
+    const refit = (['orientation', 'anchor', 'spineAt'] as const).some((k) => k in next && next[k] !== prev[k]);
+    if (refit) this.atFit = true;
     if ('order' in next || 'simplify' in next) this.rebuild(true);
-    else if (next.bend !== undefined || next.orientation !== undefined) this.relayout(true);
+    else if (next.bend !== undefined || refit) this.relayout(true);
     if (!this.atFit && pinned && next.bend !== undefined && next.bend !== prev.bend) {
       const now = this.focusScreen()!;
       this.animateCamera({ ...this.camTo, x: this.camTo.x + pinned[0] - now[0], y: this.camTo.y + pinned[1] - now[1] });
@@ -222,7 +232,7 @@ export class Cladoscope<T = unknown> {
   /** Fit the whole tree, and keep fitting it as things change. */
   fitAll(): void {
     this.atFit = true;
-    this.animateCamera(fitAll(this.frame(), this.targetShape()));
+    this.animateCamera(fitAll(this.frame(), this.targetShape(), this.fitOptions()));
   }
 
   /** Fit the focus and everything below it. */
@@ -235,7 +245,7 @@ export class Cladoscope<T = unknown> {
     const top = p >= 0 ? t.distance(p) : 0, bottom = Math.max(s.visDeepest[f]!, top + 1e-9);
     const pad = 0.02 * sh.depth;
     const ratio = this.camTo.depthScale / this.camTo.slotScale;
-    this.animateCamera(fitRegion(this.frame(), sh, { u0: lo - 0.6, u1: hi + 0.6, v0: Math.max(0, top - pad), v1: bottom + pad }, ratio));
+    this.animateCamera(fitRegion(this.frame(), sh, { u0: lo - 0.6, u1: hi + 0.6, v0: Math.max(0, top - pad), v1: bottom + pad }, { ...this.fitOptions(), ratio }));
   }
 
   destroy(): void {
@@ -278,7 +288,7 @@ export class Cladoscope<T = unknown> {
     this.scTo = to;
     if (animate && this.duration > 0) this.layoutStart = performance.now();
     else this.finishLayout();
-    if (this.atFit) this.animateCamera(fitAll(this.frame(), this.targetShape()), animate);
+    if (this.atFit) this.animateCamera(fitAll(this.frame(), this.targetShape(), this.fitOptions()), animate);
     this.kick();
   }
 
@@ -296,6 +306,14 @@ export class Cladoscope<T = unknown> {
   private currentShape(): Shape {
     const o = this.opts.orientation ?? 'down';
     return { orientation: o, bend: clamp01(this.sc.bend), width: this.sc.width, depth: this.sc.depth, centre: this.sc.centre };
+  }
+
+  private anchor(): Anchor {
+    return this.opts.anchor ?? 'spine';
+  }
+
+  private fitOptions(): FitOptions {
+    return this.anchor() === 'spine' ? { spineAt: this.opts.spineAt ?? 0.5 } : {};
   }
 
   private frame(bend = this.scTo.bend): Frame {
@@ -325,17 +343,18 @@ export class Cladoscope<T = unknown> {
   private focusScreen(): [number, number] | null {
     const f = this.nav?.focus ?? -1;
     if (f < 0) return null;
-    return projectionFor(this.camTo, this.targetShape()).point(this.xTo[f]!, this.nav.focusDistance);
+    return projectionFor(this.camTo, this.targetShape(), this.anchor()).point(this.xTo[f]!, this.nav.focusDistance);
   }
 
-  // Pan so the focus is on screen, if it would leave it.
+  // Pan so the focus is on screen, if it would leave it. A fixed spine only pans along the depth axis.
   private follow(): void {
     const pos = this.focusScreen();
     if (!pos) return;
-    const [x, y] = pos, fr = this.frame();
+    const [x, y] = pos, fr = this.frame(), o = this.opts.orientation ?? 'down';
+    const vertical = o === 'down' || o === 'up', fixed = this.anchor() === 'spine';
     let dx = 0, dy = 0;
-    if (x < fr.left + 40 || x > fr.left + fr.width - 40) dx = fr.left + fr.width / 2 - x;
-    if (y < fr.top + 20 || y > fr.top + fr.height - 20) dy = fr.top + fr.height / 2 - y;
+    if ((!fixed || !vertical) && (x < fr.left + 40 || x > fr.left + fr.width - 40)) dx = fr.left + fr.width / 2 - x;
+    if ((!fixed || vertical) && (y < fr.top + 20 || y > fr.top + fr.height - 20)) dy = fr.top + fr.height / 2 - y;
     if (dx || dy) this.animateCamera({ ...this.camTo, x: this.camTo.x + dx, y: this.camTo.y + dy });
   }
 
@@ -355,7 +374,7 @@ export class Cladoscope<T = unknown> {
     this.height = Math.max(1, r.height);
     this.canvas.width = Math.round(this.width * this.dpr);
     this.canvas.height = Math.round(this.height * this.dpr);
-    if (this.atFit) this.animateCamera(fitAll(this.frame(), this.targetShape()), false);
+    if (this.atFit) this.animateCamera(fitAll(this.frame(), this.targetShape(), this.fitOptions()), false);
     this.kick();
   }
 
@@ -391,7 +410,7 @@ export class Cladoscope<T = unknown> {
       simplified: this.simplified_,
       nav: this.nav,
       x: this.x,
-      projection: projectionFor(this.cam, this.currentShape()),
+      projection: projectionFor(this.cam, this.currentShape(), this.anchor()),
       width: this.sc.width,
       depth: this.sc.depth,
       theme: this.theme,

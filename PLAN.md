@@ -42,7 +42,7 @@ In a bent layout a lane is a wedge, so rectangular content mostly makes sense in
 
 **Navigation and input**
 - Markers on both axes: sideways neighbours, plus the parent and the next node down the spine.
-- Wheel scrolls along the depth axis. Ctrl+wheel zooms (trackpad pinch sends Ctrl+wheel). Leaf-axis panning (Shift+wheel, drag) applies only when the spine is not fixed.
+- Wheel scrolls along the depth axis. Ctrl+wheel zooms (trackpad pinch sends Ctrl+wheel). Leaf-axis panning (Shift+wheel, drag) is on in `free` mode, and an opt-in with a fixed spine.
 - With the fisheye on, Ctrl+wheel sets the magnification.
 - Input is scoped to the instance: no `window` key listeners, theme read from the container element or a theme object, no font loading.
 
@@ -87,14 +87,14 @@ In a bent layout a lane is a wedge, so rectangular content mostly makes sense in
     - **Renderer** (`src/view/render.ts`): edges by clade, comb slabs, cut line, spine with halo, focus and neighbour markers, depth ticks (margin for strips, rings for bends), and leaf labels where there is room.
     - **Demo** (`demo/`, `npm run dev`): uses the fixtures and handles arrow keys itself for now.
     - **Checked in Chrome:** strip, bends, orientations and fit focus. Cut and combs work, and 10k leaves animate at 60 fps.
-  - [ ] **6b. Fixed spine, then input** (next up)
-    - **Fixed spine, the new default** (`anchor: 'spine'`): the spine is fixed on screen as well as straight in the layout. The projection origin (the spine's root point) stays at a fixed screen position for every bend, and the tree slides or turns under it. This is what a bend-1 circle already does, and it drops the camera's `1 − bend` anchor blend.
+  - [ ] **6b. Fixed spine, then input**
+    - [x] **Fixed spine, the new default** (`anchor: 'spine'`, `spineAt`; `fitAll` and `fitRegion` take `{ spineAt }`, `projectionFor` takes the anchor): the spine is fixed on screen as well as straight in the layout. The projection origin (the spine's root point) stays at a fixed screen position for every bend, and the tree slides or turns under it. This is what a bend-1 circle already does, and it drops the camera's `1 − bend` anchor blend.
       - **Position:** a fraction of the frame along the leaf axis, defaulting to 0.5 (centred). Apps with a content lane may want, say, 0.3.
       - **Fit all:** fits the spine's depth range along the depth axis exactly. The slot scale fits the whole tree width W to the frame width, and anything past the frame on one side is cropped. The scale never changes on sideways moves, so nothing jumps. At bend 1, the whole circle fits.
-      - **Partial bends** fit the same way, which replaces the bounding-box fit for in-between arcs.
+      - **Partial bends** fit the same way: the scale is the one that fits the tree with its spine in the middle, so it doesn't change on sideways moves, and the far side is cropped. Fit focus holds the spine in place and scales until the region's far side fits.
       - **`anchor: 'free'`** keeps the current behaviour (camera pans freely; strip content stays still when the spine moves) for plain overviews of static trees.
-    - **Input:** keys scoped to the canvas (moved out of the demo), wheel scrolls along the depth axis, Ctrl/pinch zooms, drag pans, click to focus, hover, hit-testing.
-      - With a fixed spine there is no panning along the leaf axis (drag or wheel); keyboard and click navigation are unchanged.
+    - [ ] **Input** (next up): keys scoped to the canvas (moved out of the demo), wheel scrolls along the depth axis, Ctrl/pinch zooms, drag pans, click to focus, hover, hit-testing.
+      - With a fixed spine, leaf-axis panning (drag or Shift+wheel) is off by default but can be enabled by option. When enabled, the spine stays wherever the user drags it, and navigation keeps it there; fit all puts it back at the set fraction. Keyboard and click navigation are unchanged.
       - In `free` mode, Shift+wheel and drag pan along the leaf axis as planned.
   - [ ] **6c. Events, theming, markers on both axes**: `focuschange`, `spinechange`, `hover`; theme from the container's CSS variables or an object; parent and child markers.
   - **Decided:** zoom and bend stay independent; zoom-linked bend ("zoom unrolls the circle") is dropped. Zooming in near an edge approaches the flat view anyway. Fitting in-between bends is low priority: flat and round are the main shapes. The fixed spine should make the in-between fit simpler.

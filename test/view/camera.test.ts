@@ -64,6 +64,79 @@ describe('fitAll', () => {
   });
 });
 
+describe('spine anchor', () => {
+  const spineAt = 0.5;
+  const fit = (s: Shape, at = spineAt) => fitAll(frame, s, { spineAt: at });
+  // Screen position of the spine column at distance v.
+  const spinePoint = (s: Shape, cam = fit(s), v = 0) => projectionFor(cam, s, 'spine').point(s.centre, v);
+
+  it.each(['down', 'up', 'right', 'left'] as Orientation[])('keeps the spine at the frame centre for every bend and spine, %s', (orientation) => {
+    for (const bend of [0, 0.3, 0.7, 1]) {
+      for (const centre of [0.5, 40.5, 119.5]) {
+        const s = shape({ orientation, bend, centre }), [x, y] = spinePoint(s);
+        const vertical = orientation === 'down' || orientation === 'up';
+        expect(vertical ? x : y).toBeCloseTo(vertical ? 350 : 230, 9);
+      }
+    }
+  });
+
+  it('places the spine at the given fraction', () => {
+    const [x] = spinePoint(shape({ centre: 10 }), fit(shape({ centre: 10 }), 0.3));
+    expect(x).toBeCloseTo(50 + 0.3 * 600, 9);
+  });
+
+  it('does not change the scale or position when the spine moves', () => {
+    for (const bend of [0, 0.4, 1]) {
+      const a = fit(shape({ bend, centre: 3.5 })), b = fit(shape({ bend, centre: 90.5 }));
+      expect(a).toEqual(b);
+    }
+  });
+
+  it('fits the depth exactly and the whole width to the frame width, in a strip', () => {
+    const s = shape({ centre: 30.5 }), cam = fit(s), p = projectionFor(cam, s, 'spine');
+    expect(cam.slotScale).toBeCloseTo(600 / 120, 9);
+    expect(p.point(30.5, 0)[1]).toBeCloseTo(30, 9);
+    expect(p.point(30.5, 3)[1]).toBeCloseTo(430, 9);
+  });
+
+  it('fits a whole closed circle with the spine in the middle', () => {
+    const s = shape({ bend: 1, centre: 77.5 }), p = projectionFor(fit(s), s, 'spine');
+    // the seam gap faces away from a spine in the middle, so the circle's box is a hair short of round
+    expect(2 * p.tipRadius).toBeCloseTo(400, 0);
+    // the circle's centre sits on the spine's line, in the middle of the frame
+    const [x, y] = p.point(s.centre, 0), [, yt] = p.point(s.centre, s.depth);
+    expect(x).toBeCloseTo(350, 9);
+    expect(y - p.rootRadius).toBeCloseTo(230, 0);
+    expect(yt - (y - p.rootRadius)).toBeCloseTo(p.tipRadius, 9);
+  });
+
+  it('fits a region with the spine held in place, on either side', () => {
+    for (const bend of [0, 0.5]) {
+      const s = shape({ bend, centre: 15 }), region = { u0: 10, u1: 30, v0: 1, v1: 2 };
+      const cam = fitRegion(frame, s, region, { spineAt: 0.5 }), p = projectionFor(cam, s, 'spine');
+      expect(p.point(15, 1.5)[0]).toBeCloseTo(350, 9);
+      // the far side (15 slots right of the spine) reaches the frame edge; the near side fits
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      for (let k = 0; k <= 200; k++) {
+        for (const v of [1, 2]) {
+          const [x, y] = p.point(10 + (20 * k) / 200, v);
+          x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+        }
+      }
+      expect(x0).toBeGreaterThanOrEqual(50 - 1e-6);
+      expect(x1).toBeLessThanOrEqual(650 + 1e-6);
+      expect(y0).toBeGreaterThanOrEqual(30 - 1e-6);
+      expect(y1).toBeLessThanOrEqual(430 + 1e-6);
+      // something binds: an edge of the frame along the leaf axis, or its full depth
+      expect(Math.min(650 - x1, x0 - 50, 400 - (y1 - y0))).toBeCloseTo(0, 4);
+      if (bend === 0) {
+        expect(y0).toBeCloseTo(30, 9);
+        expect(y1).toBeCloseTo(430, 9);
+      }
+    }
+  });
+});
+
 describe('fitRegion and projectionFor', () => {
   it('fits a sub-region of a strip to the frame', () => {
     const s = shape(), cam = fitRegion(frame, s, { u0: 10, u1: 20, v0: 1, v1: 2 }), p = projectionFor(cam, s);
@@ -74,7 +147,7 @@ describe('fitRegion and projectionFor', () => {
   });
 
   it('keeps a requested ratio when bent', () => {
-    const s = shape({ bend: 0.5 }), cam = fitRegion(frame, s, { u0: 10, u1: 20, v0: 1, v1: 2 }, 0.3);
+    const s = shape({ bend: 0.5 }), cam = fitRegion(frame, s, { u0: 10, u1: 20, v0: 1, v1: 2 }, { ratio: 0.3 });
     expect(cam.depthScale / cam.slotScale).toBeCloseTo(0.3, 12);
   });
 

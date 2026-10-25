@@ -20,6 +20,6 @@ export type { FocusOptions, NavigatorOptions, SidewaysMode } from './nav/navigat
 export { Cladoscope } from './view/cladoscope.js';
 export type { ChangeEvent, CladoscopeOptions, Direction } from './view/cladoscope.js';
 export { fitAll, fitRegion, projectionFor } from './view/camera.js';
-export type { Camera, Frame, Region, Shape } from './view/camera.js';
+export type { Anchor, Camera, FitOptions, Frame, Region, Shape } from './view/camera.js';
 export { DARK, LIGHT, systemTheme } from './view/theme.js';
 export type { Theme } from './view/theme.js';
