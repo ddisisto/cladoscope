@@ -7,7 +7,8 @@ Working doc for turning `poc/cladoscope_poc.html` into the `cladoscope` library.
 **Terms**
 - **Spine**: the root-to-leaf path that is pulled straight. (The POC calls it the thread.)
 - **Thread**: any path from a node to the root. Hover highlights, neighbour previews and lane placement all work on threads.
-- **Comb**: a masked depth window below a fork, drawn as a slab with every lineage kept as a tooth. Acts as a multi-way fork when navigating.
+- **Comb**: a masked depth window below a fork, drawn as a slab with every lineage kept as a tooth. Acts as a multi-way fork when navigating. The lower-level mechanism behind snap.
+- **Snap**: forks snapped up to a grid of depth lines, so each lineage branches at most once per grid cell. Built from combs.
 - **Collapse**: hide one node's subtree and show it as a terminal with a hidden count. In the POC, the "Collapse range" slider makes combs; that slider gets renamed (e.g. "Comb depth").
 
 **Tree model**
@@ -18,12 +19,12 @@ Working doc for turning `poc/cladoscope_poc.html` into the `cladoscope` library.
 **Hiding pipeline.** Hiding never moves a tip from its true depth, so the stages give the same result in any order. The stages are:
 1. **Prune**: a bottom-up measure (reduce over the subtree) plus a predicate. The POC's cut point is the case where the measure is the longest path to a tip and the predicate is a threshold. A pruned node's descendants are always pruned.
 2. **Collapse**: a set of nodes picked by the consumer, unioned with the prune result.
-3. **Combs**: data, `{head, bottom}` with `bottom` an absolute distance from the root. The teeth are derived. Combs can come from the automatic generator (the POC slider), from the consumer, or both.
+3. **Combs**: data, `{head, bottom}` with `bottom` an absolute distance from the root. The teeth are derived. Combs can come from snap, from the consumer, or both.
    - **Region:** everything strictly below the head, down to and including `bottom`.
    - **Conflict:** two combs share a head, or one's head lies inside the other's region. A head strictly below another comb's bottom is ordinary nesting, not a conflict.
    - **Structural:** a valid comb set stays valid as prune and collapse change. A comb whose head is hidden, or that absorbs nothing, is reported as inactive.
    - **Handling:** by default (`overlap: 'error'`) a conflict throws. With `overlap: 'drop'`, combs are kept in list order, any that conflict with one already kept are dropped, and a warning is raised.
-   - **Automatic combs** stop at consumer comb heads, so the two never overlap.
+   - **Snap** stops at consumer comb heads, so the two never overlap. A consumer comb that folds nothing is inactive, and snap applies at its head as if it weren't there.
 
 All three feed one effective structure (`effPar` / `effKids` in the POC), so later stages don't care where a hidden node came from. A map that changes branch lengths does move tips, so it runs before the pipeline, alongside depth bands.
 
@@ -106,6 +107,8 @@ In a bent layout a lane is a wedge, so rectangular content mostly makes sense in
     - **Theme** (`resolveTheme`, `cssTheme`): the light or dark default for `scheme` (`auto` follows the page and changes with it), then `--cladoscope-*` custom properties on the container (one per field, `--cladoscope-clade-1..8`), then the `theme` object. `refreshTheme()` re-reads after page CSS changes. The halo defaults to the spine colour, faint, so setting the spine is enough.
     - **Markers:** parent and child (where up and down go) as rings in the spine colour; sideways neighbours stay in the cut colour. On very short branches the child marker sits under the focus ring.
   - **Decided:** zoom and bend stay independent; zoom-linked bend ("zoom unrolls the circle") is dropped. Zooming in near an edge approaches the flat view anyway. Fitting in-between bends is low priority: flat and round are the main shapes. The fixed spine should make the in-between fit simpler.
+- [x] **6d. Snap replaces automatic combs** (`simplify: { snap: spacing }`): a hard snap. A fork moves up to the grid line above it (never above a single-child parent in the same cell) and the forks below it down to the next line fold into it; tips stay at their true distance. Anchored windows and `autoCombs` are gone. Each comb records its `top`, and `Simplified.y` gives every node's depth position (true distance except snapped forks); navigation, drawing and hit-testing all use it. A snapped fork that folds nothing is still a comb, so it moves too, but it draws no slab. The view draws the snap grid as faint depth lines, and the demo has a "Grid spacing" slider.
+- [ ] **Grid navigation** (to discuss): moving over the snap grid itself rather than the tree, and what the spine shows when the cursor is off every thread.
 - [ ] **7. Demo** (next up): the POC controls rebuilt on the public API. Visitors can load their own data (Newick, JSON hierarchy, CSV rows) by pasting, uploading a file or dropping one on the page, as well as using the generators.
 - [ ] **8. Axis transforms** (spec still to be written, after seeing the demo): fisheye as a source of slot widths, depth bands, and the length map. Decide how they compose with the linear layout and projection before building.
 - [ ] **9. Lanes**: slot widths plus the geometry callback, with a demo of text along the spine.

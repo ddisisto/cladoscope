@@ -8,7 +8,7 @@ export type { HierarchyAccessors, RowAccessors } from './model/build.js';
 export { Ordering, orderTree } from './model/order.js';
 export type { SiblingComparator, SiblingOrder } from './model/order.js';
 export { Simplified, pruneShort, reduceSubtrees, simplify } from './model/simplify.js';
-export type { AutoCombs, Comb, CombSpec, DroppedComb, SimplifyOptions } from './model/simplify.js';
+export type { Comb, CombSpec, DroppedComb, SimplifyOptions } from './model/simplify.js';
 export { NewickError, fromNewick, parseNewick, parseNewickTrees } from './formats/newick.js';
 export type { FromNewickOptions, NewickNode, NewickParseOptions } from './formats/newick.js';
 export { Layout, layoutSpine } from './layout/spine.js';

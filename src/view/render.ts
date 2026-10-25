@@ -18,6 +18,8 @@ export interface Scene<T> {
   depth: number;
   theme: Theme;
   clades: Int16Array;
+  /** Snap grid spacing, drawn as faint depth lines; 0 for none. */
+  snap: number;
   /** Node under the pointer, or -1. Its thread to the root is highlighted. */
   hover: number;
   label: (i: number) => string;
@@ -69,12 +71,14 @@ export function drawScene<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
 
   // Comb slabs: a tint over the depth window each comb masks.
   for (const comb of s.combs) {
+    // A snapped fork that folds nothing is still a comb, but has no window to show.
+    if (!comb.absorbed.length) continue;
     let u0 = Infinity, u1 = -Infinity;
     for (const k of comb.teeth) {
       u0 = Math.min(u0, x[k]!);
       u1 = Math.max(u1, x[k]!);
     }
-    const p = new Path2D(), v0 = t.distance(comb.head);
+    const p = new Path2D(), v0 = comb.top;
     moveTo(p, u0, v0);
     arcTo(p, v0, u0, u1);
     lineTo(p, u1, comb.bottom);
@@ -96,11 +100,11 @@ export function drawScene<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
   const f = nav.focus, fy = nav.focusDistance, ord = s.ordering;
   for (let i = 0; i < t.size; i++) {
     if (!s.navigable(i)) continue;
-    const below = ord.contains(f, i) && t.distance(i) >= fy - 1e-12 ? 1 : 0;
+    const below = ord.contains(f, i) && s.y[i]! >= fy - 1e-12 ? 1 : 0;
     const p = path((sc.clades[i]! + 1) * 2 + below), xi = x[i]!, ep = s.effParent[i]!;
     if (ep >= 0) {
-      moveTo(p, xi, t.distance(ep));
-      lineTo(p, xi, t.distance(i));
+      moveTo(p, xi, s.y[ep]!);
+      lineTo(p, xi, s.y[i]!);
     }
     const ks = s.effChildren(i);
     if (ks.length > 1) {
@@ -109,8 +113,8 @@ export function drawScene<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
         u0 = Math.min(u0, x[k]!);
         u1 = Math.max(u1, x[k]!);
       }
-      moveTo(p, u0, t.distance(i));
-      arcTo(p, t.distance(i), u0, u1);
+      moveTo(p, u0, s.y[i]!);
+      arcTo(p, s.y[i]!, u0, u1);
     }
   }
   c.lineCap = 'butt';
@@ -128,10 +132,10 @@ export function drawScene<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
   if (sc.hover >= 0) {
     const p = new Path2D();
     let a = sc.hover;
-    moveTo(p, x[a]!, t.distance(a));
+    moveTo(p, x[a]!, s.y[a]!);
     for (let q = s.effParent[a]!; q >= 0; a = q, q = s.effParent[a]!) {
-      lineTo(p, x[a]!, t.distance(q));
-      arcTo(p, t.distance(q), x[a]!, x[q]!);
+      lineTo(p, x[a]!, s.y[q]!);
+      arcTo(p, s.y[q]!, x[a]!, x[q]!);
     }
     c.lineJoin = 'round';
     c.lineCap = 'round';
@@ -162,10 +166,10 @@ export function drawScene<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
   if (sp >= 0) {
     const p = new Path2D();
     let a = sp;
-    moveTo(p, x[a]!, t.distance(a));
+    moveTo(p, x[a]!, s.y[a]!);
     for (let q = s.effParent[a]!; q >= 0; a = q, q = s.effParent[a]!) {
-      lineTo(p, x[a]!, t.distance(q));
-      arcTo(p, t.distance(q), x[a]!, x[q]!);
+      lineTo(p, x[a]!, s.y[q]!);
+      arcTo(p, s.y[q]!, x[a]!, x[q]!);
     }
     const o = P.outward(x[a]!);
     P.point(x[a]!, 0, pt);
@@ -196,12 +200,12 @@ export function drawScene<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
       c.stroke();
     };
     for (const n of [nav.prev, nav.next]) {
-      if (n >= 0) marker(n, nav.sideways === 'cut' ? Math.min(cutV, t.distance(n)) : t.distance(n), th.cut);
+      if (n >= 0) marker(n, nav.sideways === 'cut' ? Math.min(cutV, s.y[n]!) : s.y[n]!, th.cut);
     }
     const up = nav.parentTarget, down = nav.childTarget;
-    if (up >= 0) marker(up, t.distance(up), th.spine);
-    if (down >= 0) marker(down, t.distance(down), th.spine);
-    const fv = nav.sideways === 'cut' && nav.cutBelow && !nav.midBranch ? Math.min(cutV, t.distance(f)) : fy;
+    if (up >= 0) marker(up, s.y[up]!, th.spine);
+    if (down >= 0) marker(down, s.y[down]!, th.spine);
+    const fv = nav.sideways === 'cut' && nav.cutBelow && !nav.midBranch ? Math.min(cutV, s.y[f]!) : fy;
     P.point(x[f]!, fv, pt);
     c.fillStyle = th.background;
     c.strokeStyle = th.spine;
@@ -225,7 +229,7 @@ function drawLabels<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
   const t = s.tree, pt: [number, number] = [0, 0], o: [number, number] = [0, 0];
   const W = sc.canvasWidth, H = sc.canvasHeight;
   const label = (i: number) => {
-    P.point(x[i]!, t.distance(i), pt);
+    P.point(x[i]!, s.y[i]!, pt);
     if (pt[0] < -80 || pt[0] > W + 80 || pt[1] < -80 || pt[1] > H + 80) return;
     P.outward(x[i]!, o);
     const a = Math.atan2(o[1], o[0]);
@@ -279,6 +283,27 @@ function drawAxis<T>(c: CanvasRenderingContext2D, sc: Scene<T>, isoLine: (p: Pat
   const { values, digits } = depthTicks(0, sc.depth, pxPerUnit);
   c.font = `10.5px ${th.monoFont}`;
   c.lineWidth = 1;
+  // The snap grid, where its lines are far enough apart to read.
+  const grid: number[] = [];
+  if (sc.snap > 0 && sc.snap * pxPerUnit >= 8) for (let v = sc.snap; v <= sc.depth + 1e-9; v += sc.snap) grid.push(v);
+  if (P.bend < STRIP) {
+    const vertical = P.orientation === 'down' || P.orientation === 'up';
+    c.fillStyle = th.grid;
+    c.globalAlpha = 0.6;
+    for (const v of grid) {
+      const q = P.point(0, v);
+      if (vertical) c.fillRect(fr.left, Math.round(q[1]) - 0.5, fr.width, 1);
+      else c.fillRect(Math.round(q[0]) - 0.5, fr.top, 1, fr.height);
+    }
+    c.globalAlpha = 1;
+  } else if (grid.length) {
+    c.strokeStyle = th.grid;
+    c.globalAlpha = 0.6;
+    const p = new Path2D();
+    for (const v of grid) isoLine(p, v);
+    c.stroke(p);
+    c.globalAlpha = 1;
+  }
   if (P.bend < STRIP) {
     const vertical = P.orientation === 'down' || P.orientation === 'up';
     c.textBaseline = vertical ? 'middle' : 'bottom';

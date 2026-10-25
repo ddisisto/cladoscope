@@ -81,7 +81,7 @@ export interface ChangeEvent {
 
 export interface FocusChangeEvent {
   focus: number;
-  /** Distance from the root of the focus point: below the node itself when partway up its branch. */
+  /** Depth of the focus point (see `Simplified.y`): above the node itself when partway up its branch. */
   at: number;
   previous: number;
 }
@@ -94,7 +94,7 @@ export interface SpineChangeEvent {
 export interface HoverEvent {
   /** The node under the pointer, or -1 when it leaves. */
   node: number;
-  /** Distance from the root along the node's branch under the pointer. */
+  /** Depth along the node's branch under the pointer (see `Simplified.y`). */
   at: number;
 }
 
@@ -338,7 +338,7 @@ export class Cladoscope<T = unknown> {
     this.atFit = false;
     const p = s.effParent[f]!, sh = this.targetShape();
     const lo = this.xTo[s.terminals[s.termLo[f]!]!]!, hi = this.xTo[s.terminals[s.termHi[f]!]!]!;
-    const top = p >= 0 ? t.distance(p) : 0, bottom = Math.max(s.visDeepest[f]!, top + 1e-9);
+    const top = p >= 0 ? s.y[p]! : 0, bottom = Math.max(s.visDeepest[f]!, top + 1e-9);
     const pad = 0.02 * sh.depth;
     const ratio = this.camTo.depthScale / this.camTo.slotScale;
     this.animateCamera(fitRegion(this.frame(), sh, { u0: lo - 0.6, u1: hi + 0.6, v0: Math.max(0, top - pad), v1: bottom + pad }, { ...this.fitOptions(), ratio }));
@@ -667,6 +667,7 @@ export class Cladoscope<T = unknown> {
       depth: this.sc.depth,
       theme: this.theme,
       clades: this.clades,
+      snap: this.opts.simplify?.snap ?? 0,
       hover: this.hover >= 0 && this.hover < tree.size && this.simplified_.navigable(this.hover) ? this.hover : -1,
       label: label ? (i) => label(i, tree) : (i) => String(tree.key(i)),
       canvasWidth: this.width,

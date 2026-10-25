@@ -24,7 +24,7 @@ export interface NavigatorOptions {
 }
 
 export interface FocusOptions {
-  /** Distance from the root along the node's branch; must lie between its parent and the node. Defaults to the node itself. */
+  /** Depth along the node's branch (see `Simplified.y`); must lie between its parent and the node. Defaults to the node itself. */
   at?: number;
   /** Terminal inside the node to use as the spine. */
   spine?: number;
@@ -57,13 +57,13 @@ export class Navigator<T = unknown> {
   get focus(): number {
     return this.f;
   }
-  /** Distance from the root of the focus point: the node's own distance, or less when partway up its branch. */
+  /** Depth of the focus point: the node's own depth (`Simplified.y`), or less when partway up its branch. */
   get focusDistance(): number {
     return this.fy;
   }
   /** Whether the focus sits partway up its branch rather than at the node. */
   get midBranch(): boolean {
-    return this.f >= 0 && this.fy < this.s.tree.distance(this.f);
+    return this.f >= 0 && this.fy < this.s.y[this.f]!;
   }
   /** The spine terminal, or -1. */
   get spine(): number {
@@ -105,7 +105,7 @@ export class Navigator<T = unknown> {
 
   /** Distance at which node n meets the current sideways level, for placing markers. */
   sidewaysDistance(n: number): number {
-    const d = this.s.tree.distance(n);
+    const d = this.s.y[n]!;
     return this.mode === 'cut' ? Math.min(this.cut, d) : d;
   }
 
@@ -117,8 +117,8 @@ export class Navigator<T = unknown> {
       if (this.mode === 'depth') {
         if (s.effDepth[i] === this.lvl) out.push(i);
       } else {
-        const p = s.effParent[i]!, py = p >= 0 ? t.distance(p) : -Infinity;
-        if (py < this.cut && this.cut <= t.distance(i)) out.push(i);
+        const p = s.effParent[i]!, py = p >= 0 ? this.s.y[p]! : -Infinity;
+        if (py < this.cut && this.cut <= this.s.y[i]!) out.push(i);
       }
     }
     return out.sort((a, b) => s.ordering.prePos[a]! - s.ordering.prePos[b]!);
@@ -190,10 +190,10 @@ export class Navigator<T = unknown> {
       const f = s.navNode(this.f);
       if (f !== this.f) {
         this.f = f;
-        this.fy = t.distance(f);
+        this.fy = this.s.y[f]!;
       }
       const p = s.effParent[f]!;
-      if (p >= 0 && this.fy <= t.distance(p)) this.fy = t.distance(f);
+      if (p >= 0 && this.fy <= this.s.y[p]!) this.fy = this.s.y[f]!;
       let sp = this.sp;
       if (!s.terminal[sp]) sp = this.recall(s.navNode(sp));
       if (!s.ordering.contains(f, sp)) sp = this.recall(f);
@@ -211,7 +211,7 @@ export class Navigator<T = unknown> {
 
   private go(node: number, o: FocusOptions & { keep?: boolean }): void {
     const s = this.s, t = s.tree, n = s.navNode(node);
-    const y = t.distance(n), p = s.effParent[n]!, py = p >= 0 ? t.distance(p) : -Infinity;
+    const y = this.s.y[n]!, p = s.effParent[n]!, py = p >= 0 ? this.s.y[p]! : -Infinity;
     let fy = o.keep ? (this.mode === 'cut' ? Math.min(this.cut, y) : y) : (o.at ?? y);
     if (!(fy > py && fy <= y)) fy = y;
 
@@ -272,7 +272,7 @@ export class Navigator<T = unknown> {
 
   // Set the sideways level from the focus, then find the neighbours.
   private refresh(): void {
-    const s = this.s, t = s.tree, n = this.f, y = t.distance(n);
+    const s = this.s, t = s.tree, n = this.f, y = this.s.y[n]!;
     if (this.fy < y) {
       this.cut = this.fy;
       this.below = false;

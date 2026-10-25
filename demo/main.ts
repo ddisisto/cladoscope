@@ -14,12 +14,12 @@ const sliderLen = (id: string) => 0.5 * Math.pow(+$<HTMLInputElement>(id).value 
 const fmt = (v: number) => v.toFixed(3);
 
 function simplifyOptions(): SimplifyOptions {
-  const cut = sliderLen('cut'), comb = sliderLen('comb'), t = view.tree;
+  const cut = sliderLen('cut'), snap = sliderLen('snap'), t = view.tree;
   $('cutV').textContent = cut > 0 ? fmt(cut) : 'off';
-  $('combV').textContent = comb > 0 ? fmt(comb) : 'off';
+  $('snapV').textContent = snap > 0 ? fmt(snap) : 'off';
   return {
     ...(cut > 0 ? { prune: pruneShort(t, cut) } : {}),
-    ...(comb > 0 ? { autoCombs: { window: comb, mode: $<HTMLSelectElement>('win').value as 'anchored' | 'grid' } } : {}),
+    ...(snap > 0 ? { snap } : {}),
   };
 }
 
@@ -28,10 +28,10 @@ function readout() {
   if (f < 0) return;
   $('r-focus').textContent = 'n' + f;
   const kind = s.terminal[f] ? (t.isLeaf(f) ? 'leaf' : `terminal · ${s.hiddenLeaves(f)} hidden`) : `fork · ${s.termCount(f)} tips`;
-  $('r-kind').textContent = kind + (s.combAt(f) ? ' · comb' : '') + (nav.midBranch ? ' · mid-branch' : '');
+  $('r-kind').textContent = kind + (s.combAt(f)?.absorbed.length ? ' · snapped' : '') + (nav.midBranch ? ' · mid-branch' : '');
   $('r-d').textContent = fmt(nav.focusDistance);
   $('r-spine').textContent = 'n' + nav.spine;
-  $('r-simp').textContent = s.visibleLeafCount < t.leafCount(t.root) || s.combs.length ? `${t.leafCount(t.root) - s.visibleLeafCount} leaves trimmed · ${s.combs.length} combs` : 'off';
+  $('r-simp').textContent = s.visibleLeafCount < t.leafCount(t.root) || s.combs.length ? `${t.leafCount(t.root) - s.visibleLeafCount} leaves trimmed · ${s.combs.reduce((a, c) => a + c.absorbed.length, 0)} forks folded` : 'off';
 }
 // Handy from the console.
 (window as unknown as { view: typeof view }).view = view;
@@ -44,8 +44,7 @@ const resim = () => {
   readout();
 };
 $('cut').addEventListener('input', resim);
-$('comb').addEventListener('input', resim);
-$('win').addEventListener('change', resim);
+$('snap').addEventListener('input', resim);
 const reload = () => {
   view.setTree(newTree());
   view.setOptions({ simplify: simplifyOptions() });

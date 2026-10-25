@@ -125,7 +125,7 @@ describe('layoutSpine invariants on fixtures', () => {
     const ord = orderTree(t, 'deepest-first');
     const s = simplify(ord, {
       ...(cfg.cut ? { prune: pruneShort(t, cfg.cut * t.maxDistance) } : {}),
-      ...(cfg.comb ? { autoCombs: { window: cfg.comb * t.maxDistance } } : {}),
+      ...(cfg.comb ? { snap: cfg.comb * t.maxDistance } : {}),
     });
     const r = rng(shape.length + (cfg.cut ?? 0) * 1e4);
     // Zero-length branches can make bars at one depth touch; that is merging, not crossing.

@@ -6,7 +6,7 @@ import type { Simplified } from '../model/simplify.js';
 export interface Hit {
   /** The navigable node whose branch or fork bar was hit. */
   node: number;
-  /** Distance from the root along the node's branch: the node's own distance for its fork bar or near its end. */
+  /** Depth along the node's branch (see `Simplified.y`): the node's own depth for its fork bar or near its end. */
   at: number;
   /** Pixels from the point to the hit. */
   distance: number;
@@ -35,9 +35,9 @@ export function hitTest<T>(s: Simplified<T>, x: ArrayLike<number>, P: Projection
   let hit = -1, at = 0, best = tolerance;
   for (let i = 0; i < t.size; i++) {
     if (!s.navigable(i)) continue;
-    const y = t.distance(i), ep = s.effParent[i]!;
+    const y = s.y[i]!, ep = s.effParent[i]!;
     if (ep >= 0) {
-      const top = t.distance(ep), w = Math.min(Math.max(v, top), y);
+      const top = s.y[ep]!, w = Math.min(Math.max(v, top), y);
       const d = Math.hypot(across(x[i]!, w), (v - w) * ds);
       if (d < best) {
         best = d;

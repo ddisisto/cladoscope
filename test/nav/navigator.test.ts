@@ -207,7 +207,7 @@ describe('Navigator random walks on fixtures', () => {
 
   it.each(cases)('%s, %s', (shape, mode) => {
     const t = generate(shape, 150, 51);
-    const s = simplify(orderTree(t), { prune: pruneShort(t, 0.01 * t.maxDistance), autoCombs: { window: 0.08 * t.maxDistance } });
+    const s = simplify(orderTree(t), { prune: pruneShort(t, 0.01 * t.maxDistance), snap: 0.08 * t.maxDistance });
     const nav = new Navigator(s, { sideways: mode });
     const ord = s.ordering, r = rng(shape.length * 3 + (mode === 'cut' ? 0 : 1));
     const nodes = Array.from({ length: t.size }, (_, i) => i);
@@ -218,8 +218,9 @@ describe('Navigator random walks on fixtures', () => {
       expect(s.terminal[sp]).toBe(1);
       expect(ord.contains(f, sp)).toBe(true);
       const p = s.effParent[f]!;
-      expect(nav.focusDistance).toBeLessThanOrEqual(t.distance(f));
-      if (p >= 0) expect(nav.focusDistance).toBeGreaterThan(t.distance(p));
+      // Depth positions, which snapping moves; a snapped fork can sit level with its parent.
+      expect(nav.focusDistance).toBeLessThanOrEqual(s.y[f]!);
+      if (p >= 0 && s.y[f]! > s.y[p]!) expect(nav.focusDistance).toBeGreaterThan(s.y[p]!);
       const list = nav.levelNodes(), i = list.findIndex((m) => ord.contains(m, sp));
       expect(i).toBeGreaterThanOrEqual(0);
       expect(nav.prev).toBe(i > 0 ? list[i - 1] : -1);

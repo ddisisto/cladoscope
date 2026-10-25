@@ -24,6 +24,8 @@ export interface CombSpec {
 
 export interface Comb {
   head: number;
+  /** Where the head is drawn and navigated: its own distance, or the grid line above it when snapped. */
+  top: number;
   /** The requested bottom, raised to the deepest tooth if that is shallower. */
   bottom: number;
   /** The comb's effective children, in display order. */
@@ -32,16 +34,6 @@ export interface Comb {
   absorbed: number[];
   /** The consumer's spec, or null for an automatic comb. */
   spec: CombSpec | null;
-}
-
-export interface AutoCombs {
-  /** Window size as a distance. */
-  window: number;
-  /**
-   * `anchored`: each window runs from its head down by `window` (the POC default).
-   * `grid`: windows end on multiples of `window` from the root, so combs line up across the tree.
-   */
-  mode?: 'anchored' | 'grid';
 }
 
 export interface DroppedComb {
@@ -56,8 +48,14 @@ export interface SimplifyOptions {
   collapsed?: Iterable<number>;
   /** Consumer combs. They must not overlap: see `overlap`. */
   combs?: readonly CombSpec[];
-  /** Generate combs at every fork with two or more visible children. They stop at consumer comb heads. */
-  autoCombs?: AutoCombs;
+  /**
+   * Snap forks to a grid of this spacing from the root. Each fork with two or
+   * more visible children moves up to the grid line above it, and the forks
+   * below it down to the next line fold into it, so every lineage branches at
+   * most once per grid cell. Tips stay at their true distance. Built from
+   * combs, so it stops at consumer comb heads. Off when 0 or left out.
+   */
+  snap?: number;
   /**
    * Two combs overlap when they share a head or one's head lies inside the
    * other's window (below its head, down to and including its bottom).
@@ -95,6 +93,12 @@ export class Simplified<T = unknown> {
   /** First and last position in `terminals` of each navigable node's terminals. */
   readonly termLo: Int32Array;
   readonly termHi: Int32Array;
+  /**
+   * Where each node sits along the depth axis, for drawing and navigation:
+   * its distance from the root, except a snapped fork, which sits on its grid
+   * line.
+   */
+  readonly y: Float64Array;
   /** Distance from the root of the deepest terminal below each navigable node. */
   readonly visDeepest: Float64Array;
   /** Number of real leaves still visible. */
@@ -123,7 +127,8 @@ export class Simplified<T = unknown> {
     this.droppedCombs = [];
     this.inactiveCombs = [];
     const specs = this.validCombs(opts);
-    if (n && (specs.length || opts.autoCombs)) this.buildCombs(specs, opts.autoCombs);
+    const snap = opts.snap !== undefined && opts.snap > 0 ? opts.snap : 0;
+    if (n && (specs.length || snap)) this.buildCombs(specs, snap);
 
     // Effective structure, in display order.
     this.effParent = new Int32Array(n).fill(-1);
@@ -138,6 +143,22 @@ export class Simplified<T = unknown> {
       this.effParent[i] = p;
       this.effDepth[i] = this.effDepth[p]! + 1;
       this.kids[p]!.push(i);
+    }
+
+    // Depth positions. A snapped head never rises above its effective parent,
+    // which can sit inside the same grid cell when it has a single child.
+    this.y = new Float64Array(n);
+    for (let k = 0; k < n; k++) {
+      const i = pre[k]!, comb = this.combAt(i);
+      this.y[i] = tree.distance(i);
+      if (!comb || comb.top === this.y[i]) continue;
+      const p = this.effParent[i]!;
+      comb.top = Math.max(comb.top, p >= 0 ? this.y[p]! : 0);
+      this.y[i] = comb.top;
+    }
+    for (let k = 0; k < n; k++) {
+      const i = pre[k]!;
+      if (this.absorbed[i]) this.y[i] = this.combs[this.combOf[i]!]!.top;
     }
 
     this.terminal = new Uint8Array(n);
@@ -205,7 +226,7 @@ export class Simplified<T = unknown> {
   }
 
   // Walk down from the root, absorbing the forks inside each comb's window.
-  private buildCombs(specs: CombSpec[], auto: AutoCombs | undefined): void {
+  private buildCombs(specs: CombSpec[], snap: number): void {
     const { tree, ordering, hidden } = this;
     const at = new Map<number, CombSpec>();
     for (const c of specs) at.set(c.head, c);
@@ -216,36 +237,45 @@ export class Simplified<T = unknown> {
     while (stack.length) {
       const h = stack.pop()!, ks = visibleKids(h);
       if (!ks.length) continue;
-      const spec = at.get(h) ?? null;
-      let bottom: number;
-      if (spec) bottom = spec.bottom;
-      else if (auto && auto.window > 0 && ks.length > 1) {
-        const d = tree.distance(h), w = auto.window;
-        bottom = auto.mode === 'grid' ? (Math.floor(d / w + 1e-9) + 1) * w : d + w;
-      } else {
-        stack.push(...ks);
-        continue;
+      // Fold the forks below h down to bottom; the rest are its teeth.
+      const fold = (bottom: number) => {
+        const teeth: number[] = [], absorbed: number[] = [], queue = ks.slice();
+        while (queue.length) {
+          const c = queue.pop()!, ck = visibleKids(c);
+          // A consumer comb head is never absorbed, so snapping stops there.
+          if (ck.length && tree.distance(c) <= bottom && !at.has(c)) {
+            absorbed.push(c);
+            queue.push(...ck);
+          } else teeth.push(c);
+        }
+        return { teeth, absorbed };
+      };
+      const d = tree.distance(h);
+      let spec = at.get(h) ?? null, top = d, bottom = 0, folded: ReturnType<typeof fold> | null = null;
+      if (spec) {
+        bottom = spec.bottom;
+        folded = fold(bottom);
+        // A consumer comb that folds nothing has no effect, so snapping applies as if it weren't there.
+        if (!folded.absorbed.length) spec = folded = null;
       }
-
-      const teeth: number[] = [], absorbed: number[] = [], queue = ks.slice();
-      while (queue.length) {
-        const c = queue.pop()!, ck = visibleKids(c);
-        // A consumer comb head is never absorbed, so automatic combs stop there.
-        if (ck.length && tree.distance(c) <= bottom && !at.has(c)) {
-          absorbed.push(c);
-          queue.push(...ck);
-        } else teeth.push(c);
+      if (!folded) {
+        if (!snap || ks.length < 2) {
+          stack.push(...ks);
+          continue;
+        }
+        // A snapped fork is a comb even when it folds nothing, so that it moves to its grid line.
+        const cell = Math.floor(d / snap + 1e-9);
+        top = Math.min(d, cell * snap);
+        bottom = (cell + 1) * snap;
+        folded = fold(bottom);
       }
-      if (!absorbed.length) {
-        stack.push(...ks);
-        continue;
-      }
+      const { teeth, absorbed } = folded;
       if (spec) used.add(spec);
       teeth.sort((a, b) => ordering.prePos[a]! - ordering.prePos[b]!);
       let deep = -Infinity;
       for (const t of teeth) deep = Math.max(deep, tree.distance(t));
       const ci = this.combs.length;
-      this.combs.push({ head: h, bottom: Math.min(bottom, deep), teeth, absorbed, spec });
+      this.combs.push({ head: h, top, bottom: Math.min(bottom, deep), teeth, absorbed, spec });
       this.combOf[h] = ci;
       for (const a of absorbed) {
         this.absorbed[a] = 1;
