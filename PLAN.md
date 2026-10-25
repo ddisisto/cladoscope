@@ -49,12 +49,12 @@ In a bent layout a lane is a wedge, so rectangular content mostly makes sense in
 
 - [x] **0. Initial commit**: the POC as-is.
 - [x] **1. Scaffold**: package, TypeScript, Vitest, licence, README, this plan, POC moved to `poc/`.
-- [ ] **2. Tree model**
+- [x] **2. Tree model**
   - [x] **2a. Node store** (`src/model/tree.ts`): any number of children, consumer keys mapped to dense indices, distance and depth, subtree totals (node count, leaf count, deepest tip). After a single add, the totals are updated by walking up the ancestors; after a bulk load, by one O(N) pass. A parent's index is always lower than its children's, and later steps can rely on that.
   - [x] **2b. Builders** (`src/model/build.ts`): `fromHierarchy` builds from nested objects (`children` by default, keys default to insertion index) and rejects a node object that appears twice. `fromRows` builds from rows in any order (`id` and `parentId` by default; an empty parent marks the root, as in d3's `stratify`) and reports missing parents, root count and cycles. Both iterate rather than recurse, and lengths default to 1.
   - [x] **2c. Fixtures** (`test/fixtures/`): the seven POC generators as seeded builders, plus three new shapes: `nary` (2–6 children, single-child nodes, zero-length branches), `chains` (token-trie-like single-child runs) and `flat` (directory-like wide forks). Every shape returns exactly the requested leaf count. Tests check that a tree grown node by node equals the bulk build.
   - [x] **2d. Sibling order** (`src/model/order.ts`): `orderTree(tree, order, prev?)` returns an `Ordering` snapshot with ordered children, pre-order with each node's position and range end (`contains(a, b)` is exact for any nodes, replacing the POC's binary-only `pi+2*count-1`), leaf order, and each node's leaf interval. The presets are `deepest-first`, `deepest-last`, `largest-first` and `insertion`; a custom comparator also works. Ties keep insertion order. `prev` is reused while the tree version and order match.
-  - [ ] **2e. Newick parser**: the standard phylogeny format, so the demo can open real data.
+  - [x] **2e. Newick parser** (`src/formats/newick.ts`): `parseNewick`, `parseNewickTrees` (files with many trees) and `fromNewick` (straight to a Tree; datum is the `NewickNode`, keys are indices). Lenient about spaces in names, double quotes and a missing `;`. Keeps `[...]` comments on their node. Iterative. Errors give line and column. A missing length is 1 in a tree with no lengths at all and 0 otherwise; negative lengths become 0 unless `negativeLengths: 'error'` is set. Tested by round-tripping every fixture shape.
 - [ ] **3. Hiding pipeline**: prune (measure plus predicate), collapse set, combs as data with the automatic generator. Tests that tips keep their depth and that the stages commute.
 - [ ] **4. Layout and projection**: spine layout, orientation × bend, per-slot widths (the fisheye becomes a width source), depth bands. Test that nothing crosses.
 - [ ] **5. Navigation**: rename thread to spine, focus state machine, both sideways modes, memory of the last spine through each node, markers on both axes.
@@ -69,6 +69,7 @@ Steps 2–5 are pure logic with no DOM.
 - **Zero-length branches** are allowed in the model; real data has them, e.g. unresolved polytomies. In the POC, generated lengths are clamped to at least 1e-4, and the sideways neighbour test `parentY < c <= y` never includes a node at the same depth as its parent. Step 5 has to handle this.
 - **Deferred:** removing nodes and changing a node's length after it is added. Neither is needed yet. Removal or reparenting would break the parent-before-child index order.
 - **Never supported:** several roots. Consumers either join them under one root or render each tree separately.
+- **Formats:** NEXUS (which wraps Newick, with taxon translation tables) and a Newick writer are not done yet. Add them if the demo or a consumer needs them.
 - **Labels** are a view concern: a `label(datum, key)` accessor in the view options, not stored in the model.
 
 - How lanes behave in bent layouts.
