@@ -4,19 +4,69 @@
  *
  * 1. Prune: a predicate per node. Once a node is pruned, so is everything below it.
  * 2. Collapse: nodes whose subtrees are hidden on request, each shown as a terminal.
+ * 3. Combs: below a head, the forks down to a bottom distance are absorbed, and
+ *    every lineage crossing out of that window becomes a tooth of the comb. The
+ *    head then acts as one multi-way fork.
  *
- * Both feed one effective structure (parent, children, depth, terminals) that
- * layout and navigation use without caring why a node is hidden.
+ * All three feed one effective structure (parent, children, depth, terminals)
+ * that layout and navigation use without caring why a node is hidden. Combs
+ * never hide a lineage, so the terminals are the same with or without them.
  */
 
 import type { Ordering } from './order.js';
 import type { Tree } from './tree.js';
+
+/** A comb requested by the consumer. `bottom` is a distance from the root, below the head. */
+export interface CombSpec {
+  head: number;
+  bottom: number;
+}
+
+export interface Comb {
+  head: number;
+  /** The requested bottom, raised to the deepest tooth if that is shallower. */
+  bottom: number;
+  /** The comb's effective children, in display order. */
+  teeth: number[];
+  /** Forks masked inside the window. */
+  absorbed: number[];
+  /** The consumer's spec, or null for an automatic comb. */
+  spec: CombSpec | null;
+}
+
+export interface AutoCombs {
+  /** Window size as a distance. */
+  window: number;
+  /**
+   * `anchored`: each window runs from its head down by `window` (the POC default).
+   * `grid`: windows end on multiples of `window` from the root, so combs line up across the tree.
+   */
+  mode?: 'anchored' | 'grid';
+}
+
+export interface DroppedComb {
+  spec: CombSpec;
+  reason: string;
+}
 
 export interface SimplifyOptions {
   /** Return true to prune node i and its subtree. Never called for the root, which is never pruned. */
   prune?: (i: number) => boolean;
   /** Nodes whose subtrees to hide, each shown as a terminal. Leaves have nothing to hide and are ignored. */
   collapsed?: Iterable<number>;
+  /** Consumer combs. They must not overlap: see `overlap`. */
+  combs?: readonly CombSpec[];
+  /** Generate combs at every fork with two or more visible children. They stop at consumer comb heads. */
+  autoCombs?: AutoCombs;
+  /**
+   * Two combs overlap when they share a head or one's head lies inside the
+   * other's window (below its head, down to and including its bottom).
+   * `error` (the default) throws. `drop` keeps combs in list order, drops any
+   * that overlap one already kept, and warns.
+   */
+  overlap?: 'error' | 'drop';
+  /** Receives warnings about dropped combs. Defaults to console.warn. */
+  warn?: (message: string) => void;
 }
 
 export class Simplified<T = unknown> {
@@ -25,6 +75,15 @@ export class Simplified<T = unknown> {
   readonly hidden: Uint8Array;
   /** Visible nodes that are collapsed: their children are hidden. */
   readonly collapsed: Uint8Array;
+  /** Forks masked inside a comb. Not navigable. */
+  readonly absorbed: Uint8Array;
+  /** For comb heads and absorbed nodes, the index of their comb in `combs`; otherwise -1. */
+  readonly combOf: Int32Array;
+  readonly combs: Comb[];
+  /** Consumer combs dropped with `overlap: 'drop'` or for an invalid bottom. */
+  readonly droppedCombs: DroppedComb[];
+  /** Consumer combs that are valid but have no effect: their head is hidden or collapsed, or the window holds no forks. */
+  readonly inactiveCombs: CombSpec[];
   /** Nearest navigable ancestor, or -1 for the root and for nodes that aren't navigable. */
   readonly effParent: Int32Array;
   /** Number of edges from the root in the effective structure. */
@@ -58,15 +117,24 @@ export class Simplified<T = unknown> {
       else if (req[i]) this.collapsed[i] = 1;
     }
 
+    this.absorbed = new Uint8Array(n);
+    this.combOf = new Int32Array(n).fill(-1);
+    this.combs = [];
+    this.droppedCombs = [];
+    this.inactiveCombs = [];
+    const specs = this.validCombs(opts);
+    if (n && (specs.length || opts.autoCombs)) this.buildCombs(specs, opts.autoCombs);
+
     // Effective structure, in display order.
     this.effParent = new Int32Array(n).fill(-1);
     this.effDepth = new Int32Array(n);
     this.kids = Array.from({ length: n }, () => []);
-    const navigable = (i: number) => !this.hidden[i];
+    const navigable = (i: number) => !this.hidden[i] && !this.absorbed[i];
     for (let k = 1; k < n; k++) {
       const i = pre[k]!;
       if (!navigable(i)) continue;
-      const p = tree.parent(i);
+      let p = tree.parent(i);
+      while (this.absorbed[p]) p = tree.parent(p);
       this.effParent[i] = p;
       this.effDepth[i] = this.effDepth[p]! + 1;
       this.kids[p]!.push(i);
@@ -108,9 +176,95 @@ export class Simplified<T = unknown> {
     this.visibleLeafCount = n ? this.visLeaves[tree.root]! : 0;
   }
 
+  // Check consumer combs against each other, in list order.
+  private validCombs(opts: SimplifyOptions): CombSpec[] {
+    const { tree, ordering } = this, n = tree.size;
+    const kept: CombSpec[] = [];
+    const inside = (c: CombSpec, x: number) => x !== c.head && ordering.contains(c.head, x) && tree.distance(x) <= c.bottom;
+    const name = (c: CombSpec, k: number) => `comb ${k} (head ${String(tree.key(c.head))})`;
+    (opts.combs ?? []).forEach((c, k) => {
+      if (!Number.isInteger(c.head) || c.head < 0 || c.head >= n) throw new Error(`comb ${k}: no node at index ${c.head}`);
+      let reason: string | null = null;
+      if (!(c.bottom > tree.distance(c.head))) reason = `bottom ${c.bottom} is not below the head at ${tree.distance(c.head)}`;
+      for (let j = 0; j < kept.length && !reason; j++) {
+        const a = kept[j]!, other = name(a, (opts.combs ?? []).indexOf(a));
+        if (a.head === c.head) reason = `has the same head as ${other}`;
+        else if (inside(a, c.head)) reason = `has its head inside ${other}`;
+        else if (inside(c, a.head)) reason = `contains the head of ${other}`;
+      }
+      if (!reason) {
+        kept.push(c);
+        return;
+      }
+      const message = `${name(c, k)} ${reason}`;
+      if ((opts.overlap ?? 'error') === 'error') throw new Error(message);
+      this.droppedCombs.push({ spec: c, reason });
+      (opts.warn ?? console.warn)(`cladoscope: dropped ${message}`);
+    });
+    return kept;
+  }
+
+  // Walk down from the root, absorbing the forks inside each comb's window.
+  private buildCombs(specs: CombSpec[], auto: AutoCombs | undefined): void {
+    const { tree, ordering, hidden } = this;
+    const at = new Map<number, CombSpec>();
+    for (const c of specs) at.set(c.head, c);
+    const visibleKids = (i: number) => Array.from(ordering.children(i)).filter((c) => !hidden[c]);
+    const used = new Set<CombSpec>();
+
+    const stack = [tree.root];
+    while (stack.length) {
+      const h = stack.pop()!, ks = visibleKids(h);
+      if (!ks.length) continue;
+      const spec = at.get(h) ?? null;
+      let bottom: number;
+      if (spec) bottom = spec.bottom;
+      else if (auto && auto.window > 0 && ks.length > 1) {
+        const d = tree.distance(h), w = auto.window;
+        bottom = auto.mode === 'grid' ? (Math.floor(d / w + 1e-9) + 1) * w : d + w;
+      } else {
+        stack.push(...ks);
+        continue;
+      }
+
+      const teeth: number[] = [], absorbed: number[] = [], queue = ks.slice();
+      while (queue.length) {
+        const c = queue.pop()!, ck = visibleKids(c);
+        // A consumer comb head is never absorbed, so automatic combs stop there.
+        if (ck.length && tree.distance(c) <= bottom && !at.has(c)) {
+          absorbed.push(c);
+          queue.push(...ck);
+        } else teeth.push(c);
+      }
+      if (!absorbed.length) {
+        stack.push(...ks);
+        continue;
+      }
+      if (spec) used.add(spec);
+      teeth.sort((a, b) => ordering.prePos[a]! - ordering.prePos[b]!);
+      let deep = -Infinity;
+      for (const t of teeth) deep = Math.max(deep, tree.distance(t));
+      const ci = this.combs.length;
+      this.combs.push({ head: h, bottom: Math.min(bottom, deep), teeth, absorbed, spec });
+      this.combOf[h] = ci;
+      for (const a of absorbed) {
+        this.absorbed[a] = 1;
+        this.combOf[a] = ci;
+      }
+      stack.push(...teeth);
+    }
+    for (const c of specs) if (!used.has(c)) this.inactiveCombs.push(c);
+  }
+
   /** Whether node i can be focused and drawn. */
   navigable(i: number): boolean {
-    return !this.hidden[i];
+    return !this.hidden[i] && !this.absorbed[i];
+  }
+
+  /** The comb headed by node i, if any. */
+  combAt(i: number): Comb | null {
+    const ci = this.combOf[i]!;
+    return ci >= 0 && this.combs[ci]!.head === i ? this.combs[ci]! : null;
   }
 
   /** Navigable children of node i, in display order. */
@@ -128,9 +282,10 @@ export class Simplified<T = unknown> {
     return this.tree.leafCount(i) - this.visLeaves[i]!;
   }
 
-  /** Nearest navigable node at or above i. */
+  /** Nearest navigable node at or above i: a hidden node maps to its visible ancestor, an absorbed one to its comb's head. */
   navNode(i: number): number {
     while (this.hidden[i]) i = this.tree.parent(i);
+    if (this.absorbed[i]) i = this.combs[this.combOf[i]!]!.head;
     return i;
   }
 }

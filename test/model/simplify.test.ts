@@ -154,3 +154,146 @@ describe('reduceSubtrees', () => {
     expect(height[0]).toBe(99_999);
   });
 });
+
+describe('combs on a small tree', () => {
+  // Distances: a 1, a1 1.2, a2 4, b 0.5, c 1, c1–c3 1.1.
+  const ord = orderTree(small, 'insertion');
+  const r = small.root;
+
+  it('absorbs the forks in the window and turns every lineage leaving it into a tooth', () => {
+    const s = simplify(ord, { combs: [{ head: r, bottom: 1 }] });
+    expect(s.combs).toHaveLength(1);
+    const c = s.combAt(r)!;
+    expect(names(s, c.teeth)).toEqual(['a1', 'a2', 'b', 'c1', 'c2', 'c3']);
+    expect(names(s, c.absorbed).sort()).toEqual(['a', 'c']);
+    expect(c.bottom).toBe(1);
+    expect(names(s, s.effChildren(r))).toEqual(names(s, c.teeth));
+    expect(s.effParent[ix('c2')]).toBe(r);
+    expect(s.effDepth[ix('c2')]).toBe(1);
+    expect(s.navigable(ix('a'))).toBe(false);
+    expect(s.navNode(ix('a'))).toBe(r);
+    expect(s.combOf[ix('c')]).toBe(0);
+    expect(names(s, s.terminals)).toEqual(['a1', 'a2', 'b', 'c1', 'c2', 'c3']);
+  });
+
+  it('generates anchored and grid combs', () => {
+    expect(simplify(ord, { autoCombs: { window: 1 } }).combAt(r)).not.toBeNull();
+    expect(simplify(ord, { autoCombs: { window: 0.9 } }).combs).toHaveLength(0);
+    // Grid windows end on multiples of the window from the root: 0.6 at the root, 1.2 at a.
+    expect(simplify(ord, { autoCombs: { window: 0.6, mode: 'grid' } }).combs).toHaveLength(0);
+    expect(simplify(ord, { autoCombs: { window: 1.5, mode: 'grid' } }).combAt(r)!.absorbed).toHaveLength(2);
+  });
+
+  it('reports combs that have no effect as inactive', () => {
+    const narrow = { head: r, bottom: 0.9 };
+    expect(simplify(ord, { combs: [narrow] }).inactiveCombs).toEqual([narrow]);
+    const underCollapse = { head: ix('a'), bottom: 2 };
+    expect(simplify(ord, { combs: [underCollapse], collapsed: [r] }).inactiveCombs).toEqual([underCollapse]);
+    const pruned = { head: ix('a'), bottom: 2 };
+    expect(simplify(ord, { combs: [pruned], prune: (i) => i === ix('a') }).inactiveCombs).toEqual([pruned]);
+  });
+
+  it.each([
+    [[{ head: 0, bottom: 1 }, { head: 0, bottom: 2 }], /comb 1 \(head r\) has the same head as comb 0/],
+    [[{ head: 0, bottom: 1 }, { head: 1, bottom: 2 }], /comb 1 \(head a\) has its head inside comb 0/],
+    [[{ head: 1, bottom: 2 }, { head: 0, bottom: 1 }], /comb 1 \(head r\) contains the head of comb 0/],
+    [[{ head: 1, bottom: 0.5 }], /bottom 0.5 is not below the head at 1/],
+    [[{ head: 1, bottom: NaN }], /bottom NaN is not below/],
+  ])('rejects overlapping or invalid combs %#', (combs, err) => {
+    expect(() => simplify(ord, { combs })).toThrow(err);
+  });
+
+  it('allows a comb whose head is just below another comb\'s bottom', () => {
+    expect(() => simplify(ord, { combs: [{ head: r, bottom: 0.99 }, { head: ix('a'), bottom: 2 }] })).not.toThrow();
+  });
+
+  it('drops overlapping combs in list order with a warning when asked', () => {
+    const warnings: string[] = [];
+    const combs = [{ head: r, bottom: 1 }, { head: ix('a'), bottom: 2 }, { head: ix('c'), bottom: 3 }, { head: ix('b'), bottom: 0.1 }];
+    const s = simplify(ord, { combs, overlap: 'drop', warn: (m) => warnings.push(m) });
+    expect(s.combs.map((c) => c.spec)).toEqual([combs[0]]);
+    expect(s.droppedCombs.map((d) => d.spec)).toEqual(combs.slice(1));
+    expect(warnings).toHaveLength(3);
+    expect(warnings[0]).toMatch(/^cladoscope: dropped comb 1 \(head a\) has its head inside comb 0/);
+  });
+
+  it('rejects a head that is not a node, even when dropping', () => {
+    expect(() => simplify(ord, { combs: [{ head: 99, bottom: 1 }], overlap: 'drop' })).toThrow(/no node at index 99/);
+  });
+});
+
+describe('comb invariants on fixtures', () => {
+  const cases = SHAPES.flatMap((shape) =>
+    [
+      { window: 0.05, mode: 'anchored' as const },
+      { window: 0.2, mode: 'anchored' as const },
+      { window: 0.1, mode: 'grid' as const },
+    ].map((auto) => [shape, auto] as const),
+  );
+
+  it.each(cases)('%s, %o', (shape, auto) => {
+    const t = generate(shape, 300, 33);
+    const ord = orderTree(t, 'deepest-first');
+    const prune = pruneShort(t, 0.02 * t.maxDistance);
+    const autoCombs = { window: auto.window * t.maxDistance, mode: auto.mode };
+    // A few consumer combs at random forks; overlapping ones get dropped.
+    const r = rng(shape.length * 7 + auto.window * 1000);
+    const forks = Array.from({ length: t.size }, (_, i) => i).filter((i) => t.children(i).length > 1);
+    const combs = Array.from({ length: 4 }, () => {
+      const head = forks[Math.floor(r() * forks.length)]!;
+      return { head, bottom: t.distance(head) + r() * 0.3 * t.maxDistance + 1e-9 };
+    });
+
+    const plain = simplify(ord, { prune });
+    const s = simplify(ord, { prune, autoCombs, combs, overlap: 'drop', warn: () => {} });
+
+    // combs never hide a lineage
+    expect(Array.from(s.terminals)).toEqual(Array.from(plain.terminals));
+    expect(s.visibleLeafCount).toBe(plain.visibleLeafCount);
+
+    const consumerHeads = new Set(s.combs.filter((c) => c.spec).map((c) => c.head));
+    for (const c of s.combs) {
+      expect(Array.from(s.effChildren(c.head))).toEqual(c.teeth);
+      const limit = c.spec ? c.spec.bottom : Infinity;
+      for (const a of c.absorbed) {
+        expect(s.hidden[a]).toBe(0);
+        expect(s.navigable(a)).toBe(false);
+        expect(ord.contains(c.head, a) && a !== c.head).toBe(true);
+        expect(t.distance(a)).toBeLessThanOrEqual(Math.min(limit, c.bottom));
+        expect(consumerHeads.has(a)).toBe(false);
+        expect(s.navNode(a)).toBe(c.head);
+      }
+    }
+    for (const spec of combs) {
+      if (s.droppedCombs.some((d) => d.spec === spec) || s.inactiveCombs.includes(spec)) continue;
+      expect(s.combAt(spec.head)?.spec).toBe(spec);
+    }
+
+    // effective structure stays a tree over navigable nodes
+    for (let i = 0; i < t.size; i++) {
+      if (!s.navigable(i) || i === t.root) continue;
+      const p = s.effParent[i]!;
+      expect(s.navigable(p)).toBe(true);
+      expect(s.effDepth[i]).toBe(s.effDepth[p]! + 1);
+      expect(ord.contains(p, i)).toBe(true);
+    }
+  });
+
+  it.each(SHAPES)('%s: automatic combs are a valid consumer set that reproduces itself', (shape) => {
+    const t = generate(shape, 300, 34);
+    const ord = orderTree(t);
+    const auto = simplify(ord, { autoCombs: { window: 0.15 * t.maxDistance } });
+    const specs = auto.combs.map((c) => ({ head: c.head, bottom: c.bottom }));
+    const again = simplify(ord, { combs: specs });
+    expect(again.inactiveCombs).toEqual([]);
+    expect(again.combs.map((c) => [c.head, c.teeth, [...c.absorbed].sort()])).toEqual(auto.combs.map((c) => [c.head, c.teeth, [...c.absorbed].sort()]));
+  });
+
+  it('combs 10k leaves quickly', () => {
+    const t = generate('bd', 10_000, 1);
+    const ord = orderTree(t);
+    const start = performance.now();
+    simplify(ord, { prune: pruneShort(t, 0.01 * t.maxDistance), autoCombs: { window: 0.05 * t.maxDistance } });
+    expect(performance.now() - start).toBeLessThan(300);
+  });
+});
