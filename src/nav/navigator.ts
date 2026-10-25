@@ -1,0 +1,305 @@
+/**
+ * Navigation: the focus, the spine through it, and moves between nodes.
+ *
+ * The focus is a navigable node, optionally partway up its branch. The spine
+ * is a terminal inside the focus; moving the focus keeps the spine where it
+ * can, else returns to the last spine used through that node, else follows
+ * the biggest child down.
+ *
+ * Up and down move along the spine. Sideways moves step between the nodes
+ * at one level of the tree, in display order. The level is either a depth
+ * line (`cut`: the branches crossing one distance from the root) or an
+ * effective depth (`depth`: nodes the same number of forks from the root).
+ * A sideways move keeps the level, so repeated moves walk across it. A comb
+ * head is one multi-way fork whose children are its teeth.
+ */
+
+import type { Simplified } from '../model/simplify.js';
+
+export type SidewaysMode = 'cut' | 'depth';
+
+export interface NavigatorOptions {
+  /** How sideways moves pick a level. Defaults to `cut`. */
+  sideways?: SidewaysMode;
+}
+
+export interface FocusOptions {
+  /** Distance from the root along the node's branch; must lie between its parent and the node. Defaults to the node itself. */
+  at?: number;
+  /** Terminal inside the node to use as the spine. */
+  spine?: number;
+}
+
+export class Navigator<T = unknown> {
+  private s: Simplified<T>;
+  private mode: SidewaysMode;
+  /** For each node, the last spine terminal that passed through it. */
+  private readonly memory = new Map<number, number>();
+  private f = -1;
+  private fy = 0;
+  private sp = -1;
+  private cut = 0;
+  private below = false;
+  private lvl = 0;
+  private pv = -1;
+  private nx = -1;
+
+  constructor(simplified: Simplified<T>, opts: NavigatorOptions = {}) {
+    this.s = simplified;
+    this.mode = opts.sideways ?? 'cut';
+    if (simplified.tree.size) this.go(simplified.tree.root, {});
+  }
+
+  get simplified(): Simplified<T> {
+    return this.s;
+  }
+  /** The focused node, or -1 for an empty tree. */
+  get focus(): number {
+    return this.f;
+  }
+  /** Distance from the root of the focus point: the node's own distance, or less when partway up its branch. */
+  get focusDistance(): number {
+    return this.fy;
+  }
+  /** Whether the focus sits partway up its branch rather than at the node. */
+  get midBranch(): boolean {
+    return this.f >= 0 && this.fy < this.s.tree.distance(this.f);
+  }
+  /** The spine terminal, or -1. */
+  get spine(): number {
+    return this.sp;
+  }
+  /** Sideways neighbours, or -1. */
+  get prev(): number {
+    return this.pv;
+  }
+  get next(): number {
+    return this.nx;
+  }
+  /** Where `toParent` goes, or -1. */
+  get parentTarget(): number {
+    return this.f >= 0 ? this.s.effParent[this.f]! : -1;
+  }
+  /** Where `toChild` goes: the focus itself when partway up its branch, else the child on the spine, or -1 at a terminal. */
+  get childTarget(): number {
+    if (this.f < 0) return -1;
+    if (this.midBranch) return this.f;
+    if (this.s.terminal[this.f]) return -1;
+    return this.s.effChildren(this.f).find((c) => this.s.ordering.contains(c, this.sp)) ?? -1;
+  }
+  get sideways(): SidewaysMode {
+    return this.mode;
+  }
+  /** In `cut` mode, the distance of the depth line sideways moves follow. */
+  get cutDistance(): number {
+    return this.cut;
+  }
+  /** Whether the depth line sits just below the focus fork (between its children) rather than at the focus. */
+  get cutBelow(): boolean {
+    return this.below;
+  }
+  /** In `depth` mode, the effective depth sideways moves follow. */
+  get level(): number {
+    return this.lvl;
+  }
+
+  /** Distance at which node n meets the current sideways level, for placing markers. */
+  sidewaysDistance(n: number): number {
+    const d = this.s.tree.distance(n);
+    return this.mode === 'cut' ? Math.min(this.cut, d) : d;
+  }
+
+  /** The nodes at the current sideways level, in display order. */
+  levelNodes(): number[] {
+    const s = this.s, t = s.tree, out: number[] = [];
+    for (let i = 0; i < t.size; i++) {
+      if (!s.navigable(i)) continue;
+      if (this.mode === 'depth') {
+        if (s.effDepth[i] === this.lvl) out.push(i);
+      } else {
+        const p = s.effParent[i]!, py = p >= 0 ? t.distance(p) : -Infinity;
+        if (py < this.cut && this.cut <= t.distance(i)) out.push(i);
+      }
+    }
+    return out.sort((a, b) => s.ordering.prePos[a]! - s.ordering.prePos[b]!);
+  }
+
+  /** Focus a node. Hidden or absorbed nodes resolve to the nearest navigable node. Returns whether anything changed. */
+  focusOn(node: number, opts: FocusOptions = {}): boolean {
+    return this.changes(() => this.go(node, opts));
+  }
+
+  toParent(): boolean {
+    const p = this.parentTarget;
+    return p >= 0 && this.focusOn(p);
+  }
+
+  toChild(): boolean {
+    const c = this.childTarget;
+    return c >= 0 && this.focusOn(c);
+  }
+
+  toPrev(): boolean {
+    return this.pv >= 0 && this.changes(() => this.go(this.pv, { keep: true }));
+  }
+
+  toNext(): boolean {
+    return this.nx >= 0 && this.changes(() => this.go(this.nx, { keep: true }));
+  }
+
+  toRoot(): boolean {
+    return this.f >= 0 && this.focusOn(this.s.tree.root);
+  }
+
+  /**
+   * Make terminal t the spine. The focus stays if it contains t, else moves
+   * up to the nearest node that does.
+   */
+  setSpine(t: number): boolean {
+    const s = this.s;
+    if (!(t >= 0 && t < s.tree.size && s.terminal[t])) throw new Error(`Spine must be a visible terminal, got node ${t}`);
+    let a = this.f;
+    while (!s.ordering.contains(a, t)) a = s.effParent[a]!;
+    return this.changes(() => this.go(a, a === this.f ? { spine: t, at: this.fy } : { spine: t }));
+  }
+
+  setSideways(mode: SidewaysMode): boolean {
+    return this.changes(() => {
+      this.mode = mode;
+      if (this.f >= 0) this.refresh();
+    });
+  }
+
+  /**
+   * Move to a new simplification of the same tree (after the tree grows, or
+   * prune, collapse, combs or sibling order change), keeping the focus and
+   * spine on things that still exist. A different tree starts over at the root.
+   */
+  update(simplified: Simplified<T>): boolean {
+    return this.changes(() => {
+      const sameTree = simplified.tree === this.s.tree;
+      this.s = simplified;
+      const s = simplified, t = s.tree;
+      if (!sameTree || this.f < 0) {
+        this.memory.clear();
+        this.f = this.sp = -1;
+        if (t.size) this.go(t.root, {});
+        else this.pv = this.nx = -1;
+        return;
+      }
+      const f = s.navNode(this.f);
+      if (f !== this.f) {
+        this.f = f;
+        this.fy = t.distance(f);
+      }
+      const p = s.effParent[f]!;
+      if (p >= 0 && this.fy <= t.distance(p)) this.fy = t.distance(f);
+      let sp = this.sp;
+      if (!s.terminal[sp]) sp = this.recall(s.navNode(sp));
+      if (!s.ordering.contains(f, sp)) sp = this.recall(f);
+      this.setSpineTerminal(sp);
+      this.refresh();
+    });
+  }
+
+  // Run a mutation and report whether the visible state changed.
+  private changes(fn: () => void): boolean {
+    const before = [this.f, this.fy, this.sp, this.pv, this.nx, this.cut, this.lvl, this.mode].join();
+    fn();
+    return before !== [this.f, this.fy, this.sp, this.pv, this.nx, this.cut, this.lvl, this.mode].join();
+  }
+
+  private go(node: number, o: FocusOptions & { keep?: boolean }): void {
+    const s = this.s, t = s.tree, n = s.navNode(node);
+    const y = t.distance(n), p = s.effParent[n]!, py = p >= 0 ? t.distance(p) : -Infinity;
+    let fy = o.keep ? (this.mode === 'cut' ? Math.min(this.cut, y) : y) : (o.at ?? y);
+    if (!(fy > py && fy <= y)) fy = y;
+
+    let sp: number;
+    if (o.spine !== undefined) {
+      if (!s.terminal[o.spine] || !s.ordering.contains(n, o.spine)) throw new Error(`Spine ${o.spine} is not a visible terminal inside node ${n}`);
+      sp = o.spine;
+    } else if (this.sp >= 0 && s.terminal[this.sp] && s.ordering.contains(n, this.sp)) sp = this.sp;
+    else sp = this.recall(n);
+    this.f = n;
+    this.fy = fy;
+    this.setSpineTerminal(sp);
+    if (o.keep) this.neighbours();
+    else this.refresh();
+  }
+
+  // Record the spine in its ancestors' memory, but not its own: a collapsed
+  // node that is the spine keeps the memory of the path below it, so
+  // expanding it again returns to that path.
+  private setSpineTerminal(sp: number): void {
+    if (sp === this.sp) return;
+    this.sp = sp;
+    for (let a = this.s.tree.parent(sp); a >= 0; a = this.s.tree.parent(a)) this.memory.set(a, sp);
+  }
+
+  // The remembered spine inside navigable node n, following memory down
+  // through nodes that are no longer terminals, else the default.
+  private recall(n: number): number {
+    const s = this.s, ord = s.ordering;
+    let m = n;
+    for (;;) {
+      if (s.terminal[m]) return m;
+      let next = this.memory.get(m);
+      // A remembered spine that is now hidden leads to its nearest navigable node.
+      if (next !== undefined && !s.navigable(next)) next = s.navNode(next);
+      // Memory always points strictly down the tree, so this ends.
+      if (next === undefined || next === m || !ord.contains(m, next)) return this.defaultLeaf(m);
+      m = next;
+    }
+  }
+
+  // Follow the child with the most terminals down to a terminal.
+  private defaultLeaf(n: number): number {
+    const s = this.s;
+    while (!s.terminal[n]) {
+      let best = -1, most = -1;
+      for (const c of s.effChildren(n)) {
+        const k = s.termCount(c);
+        if (k > most) {
+          most = k;
+          best = c;
+        }
+      }
+      n = best;
+    }
+    return n;
+  }
+
+  // Set the sideways level from the focus, then find the neighbours.
+  private refresh(): void {
+    const s = this.s, t = s.tree, n = this.f, y = t.distance(n);
+    if (this.fy < y) {
+      this.cut = this.fy;
+      this.below = false;
+      this.lvl = s.effDepth[n]!;
+    } else if (s.terminal[n]) {
+      this.cut = y;
+      this.below = false;
+      this.lvl = s.effDepth[n]!;
+    } else {
+      // Just below the fork, so the level runs between its children.
+      this.cut = y + 1e-9 * Math.max(1, t.maxDistance);
+      this.below = true;
+      this.lvl = s.effDepth[n]! + 1;
+    }
+    this.neighbours();
+    // A fork whose spine path is all zero-length has nothing below it to cross; use the fork's own level.
+    if (this.mode === 'cut' && this.below && this.pv < 0 && this.nx < 0 && !this.levelNodes().some((m) => s.ordering.contains(m, this.sp))) {
+      this.cut = y;
+      this.below = false;
+      this.neighbours();
+    }
+  }
+
+  private neighbours(): void {
+    const list = this.levelNodes(), sp = this.sp, ord = this.s.ordering;
+    const i = list.findIndex((m) => ord.contains(m, sp));
+    this.pv = i > 0 ? list[i - 1]! : -1;
+    this.nx = i >= 0 && i < list.length - 1 ? list[i + 1]! : -1;
+  }
+}
