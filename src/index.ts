@@ -5,3 +5,5 @@ export { Tree } from './model/tree.js';
 export type { NodeInit, NodeKey } from './model/tree.js';
 export { fromHierarchy, fromRows } from './model/build.js';
 export type { HierarchyAccessors, RowAccessors } from './model/build.js';
+export { Ordering, orderTree } from './model/order.js';
+export type { SiblingComparator, SiblingOrder } from './model/order.js';
