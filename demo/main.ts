@@ -7,7 +7,7 @@ const stage = $('stage');
 let seed = 7;
 
 const newTree = () => generate($<HTMLSelectElement>('shape').value as Shape, +$<HTMLSelectElement>('size').value, seed);
-const view = new Cladoscope<GenNode>(stage, newTree(), { label: (i) => 'n' + i });
+const view = new Cladoscope<GenNode>(stage, newTree(), { label: (i) => 'n' + i, wheel: 'navigate' });
 
 // Sliders are quadratic so the fine end has more travel; the maximum is half the tree's depth.
 const sliderLen = (id: string) => 0.5 * Math.pow(+$<HTMLInputElement>(id).value / 200, 2) * view.tree.maxDistance;
@@ -71,6 +71,7 @@ $('spineAt').addEventListener('input', (e) => {
   $('spineAtV').textContent = v.toFixed(2);
   view.setOptions({ spineAt: v });
 });
+$('wheel').addEventListener('change', (e) => view.setOptions({ wheel: (e.target as HTMLSelectElement).value as 'scroll' | 'navigate' }));
 $('fitFocus').addEventListener('click', () => view.fitFocus());
 $('fitAll').addEventListener('click', () => view.fitAll());
 

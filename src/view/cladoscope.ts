@@ -47,6 +47,12 @@ export interface CladoscopeOptions<T> {
   keyboard?: boolean;
   /** Wheel, pinch, drag, click and hover. Defaults to true. */
   pointer?: boolean;
+  /**
+   * What the wheel does. `scroll` (the default) pans along the depth axis,
+   * or across with Shift. `navigate` moves one step per wheel tick: to the
+   * child or parent, or sideways with Shift. Ctrl+wheel zooms either way.
+   */
+  wheel?: 'scroll' | 'navigate';
   /** Text for a terminal's label. Defaults to its key. */
   label?: (i: number, tree: Tree<T>) => string;
   theme?: Partial<Theme>;
@@ -80,6 +86,10 @@ function depthDirection(o: Orientation): [number, number] {
 
 /** Pointer travel, in CSS pixels, before a press becomes a drag rather than a click. */
 const DRAG_SLOP = 4;
+/** Wheel travel, in CSS pixels, per navigation step: about one mouse-wheel notch, or a short trackpad swipe. */
+const WHEEL_STEP = 50;
+/** A pause, in milliseconds, after which partial wheel travel is forgotten. */
+const WHEEL_IDLE = 250;
 
 /** Margins around the plot, in CSS pixels, leaving room for axis and leaf labels. */
 function margins(o: Orientation, strip: boolean) {
@@ -144,6 +154,7 @@ export class Cladoscope<T = unknown> {
   private readonly abort = new AbortController();
   private hover = -1;
   private press: { id: number; x: number; y: number; dragged: boolean } | null = null;
+  private wheelTravel = { depth: 0, across: 0, time: 0 };
 
   constructor(
     readonly container: HTMLElement,
@@ -356,9 +367,31 @@ export class Cladoscope<T = unknown> {
       this.zoomBy(Math.exp(-Math.max(-50, Math.min(50, dy)) * 0.006), [x, y]);
       return;
     }
-    const o = this.opts.orientation ?? 'down', [ax, ay] = depthDirection(o), [lx, ly] = leafDirection(o);
     const depth = e.shiftKey ? 0 : dy, across = e.shiftKey ? dy || dx : dx;
+    if (this.opts.wheel === 'navigate') {
+      this.wheelSteps(depth, across, e.timeStamp);
+      return;
+    }
+    const o = this.opts.orientation ?? 'down', [ax, ay] = depthDirection(o), [lx, ly] = leafDirection(o);
     this.panBy(-ax * depth - lx * across, -ay * depth - ly * across);
+  }
+
+  // Gather wheel travel into whole steps: a mouse notch is one step, a trackpad swipe a few.
+  private wheelSteps(depth: number, across: number, time: number): void {
+    const w = this.wheelTravel;
+    if (time - w.time > WHEEL_IDLE) w.depth = w.across = 0;
+    w.time = time;
+    // Turning back drops travel the other way, so a reversal answers at once.
+    w.depth = Math.sign(depth) === -Math.sign(w.depth) ? depth : w.depth + depth;
+    w.across = Math.sign(across) === -Math.sign(w.across) ? across : w.across + across;
+    if (Math.abs(w.depth) >= WHEEL_STEP) {
+      this.move(w.depth > 0 ? 'child' : 'parent');
+      w.depth = 0;
+    }
+    if (Math.abs(w.across) >= WHEEL_STEP) {
+      this.move(w.across > 0 ? 'next' : 'prev');
+      w.across = 0;
+    }
   }
 
   private onPointerDown(e: PointerEvent): void {

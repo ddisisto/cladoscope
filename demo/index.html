@@ -63,6 +63,8 @@
           <input type="range" id="bend" min="0" max="100" value="0" /></div>
         <div class="ctl"><label for="anchor">Anchor</label>
           <select id="anchor"><option value="spine" selected>Spine fixed</option><option value="spine-pan">Spine, pan across</option><option value="free">Free</option></select></div>
+        <div class="ctl"><label for="wheel">Wheel</label>
+          <select id="wheel"><option value="navigate" selected>Steps</option><option value="scroll">Scrolls</option></select></div>
         <div class="ctl"><label for="spineAt">Spine position<span class="val" id="spineAtV">0.50</span></label>
           <input type="range" id="spineAt" min="0" max="100" value="50" /></div>
         <div class="ctl"><label for="side">Sideways by</label>
@@ -83,7 +85,7 @@
         <span>From root <b id="r-d">–</b></span>
         <span>Spine <b id="r-spine" class="spine">–</b></span>
         <span>Simplified <b id="r-simp">–</b></span>
-        <span><kbd>arrows</kbd> move · <kbd>Home</kbd> root · <kbd>F</kbd> fit focus · <kbd>0</kbd> fit all · click a branch · wheel scrolls · <kbd>Ctrl</kbd>+wheel zooms · drag pans</span>
+        <span><kbd>arrows</kbd> move · <kbd>Home</kbd> root · <kbd>F</kbd> fit focus · <kbd>0</kbd> fit all · click a branch · wheel steps (<kbd>Shift</kbd> sideways) · <kbd>Ctrl</kbd>+wheel zooms · drag pans</span>
       </footer>
     </div>
     <script type="module" src="./main.ts"></script>
