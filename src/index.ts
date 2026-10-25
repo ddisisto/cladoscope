@@ -11,3 +11,5 @@ export { Simplified, pruneShort, reduceSubtrees, simplify } from './model/simpli
 export type { AutoCombs, Comb, CombSpec, DroppedComb, SimplifyOptions } from './model/simplify.js';
 export { NewickError, fromNewick, parseNewick, parseNewickTrees } from './formats/newick.js';
 export type { FromNewickOptions, NewickNode, NewickParseOptions } from './formats/newick.js';
+export { Layout, layoutSpine } from './layout/spine.js';
+export type { LayoutOptions } from './layout/spine.js';

@@ -63,17 +63,20 @@ In a bent layout a lane is a wedge, so rectangular content mostly makes sense in
 - [x] **3. Hiding pipeline**
   - [x] **3a. Prune and collapse** (`src/model/simplify.ts`): `simplify(ordering, { prune, collapsed })` returns a `Simplified` with hidden and collapsed flags, and the effective structure: parent, children, depth, terminals in display order, terminal intervals, deepest visible tip, hidden-leaf counts and `navNode`. `pruneShort(tree, minLength)` is the POC cut point; `reduceSubtrees` builds any bottom-up measure for custom predicates.
   - [x] **3b. Combs**: consumer combs `{head, bottom}` with overlap checking (`overlap: 'error' | 'drop'`, `warn`), the automatic generator (`autoCombs: { window, mode: 'anchored' | 'grid' }`), and absorbed nodes in the effective structure. Results include `combs`, `combAt`, `combOf`, `droppedCombs` and `inactiveCombs`. Tests show that combs never change the set of terminals, and that automatic combs fed back as consumer combs are valid and reproduce themselves.
-- [ ] **4. Layout and projection**: spine layout, orientation × bend, per-slot widths (the fisheye becomes a width source), depth bands. Test that nothing crosses.
-- [ ] **5. Navigation**: rename thread to spine, focus state machine, both sideways modes, memory of the last spine through each node, markers on both axes.
-- [ ] **6. View**: canvas renderer, per-instance state, scoped input with the new wheel mapping, theming, events (`focuschange`, `spinechange`, `hover`), indexed hit-testing.
-- [ ] **7. Demo**: the POC controls rebuilt on the public API. Visitors can load their own data (Newick, JSON hierarchy, CSV rows) by pasting, uploading a file or dropping one on the page, as well as using the generators.
-- [ ] **8. Lanes**: slot widths plus the geometry callback, with a demo of text along the spine.
+- [ ] **4. Linear layout and projection.** Everything is linear in both axes for now; the other axis transforms come in step 5.
+  - [x] **4a. Spine layout** (`src/layout/spine.ts`): `layoutSpine(simplified, { spine, slotWidth })` places every node along the leaf axis in slot units. Slots are laid end to end (width 1 by default) and the total width is returned; fitting to the screen is the view's job. Nodes on the spine sit at the spine's slot, other nodes midway across their children, hidden nodes at their visible ancestor's position, and absorbed nodes over their own children (for ghost drawing). Depth is the true distance. A geometric test checks that no edge or bar crosses another, across fixtures with random spines, slot widths, prune and combs.
+  - [ ] **4b. Projection**: four orientations × bend from 0 (strip) to 1 (closed circle), as a map from (slot, distance) to screen pixels given the view's scales and origin. The spine column stays straight at every bend. Bend is a plain parameter; tying it to zoom is up to the view.
+- [ ] **5. Axis transforms** (spec still to be written): fisheye as a source of slot widths, depth bands, and the length map. Decide how they compose with the linear layout and projection before building.
+- [ ] **6. Navigation**: rename thread to spine, focus state machine, both sideways modes, memory of the last spine through each node, markers on both axes.
+- [ ] **7. View**: canvas renderer, per-instance state, scoped input with the new wheel mapping, theming, events (`focuschange`, `spinechange`, `hover`), indexed hit-testing.
+- [ ] **8. Demo**: the POC controls rebuilt on the public API. Visitors can load their own data (Newick, JSON hierarchy, CSV rows) by pasting, uploading a file or dropping one on the page, as well as using the generators.
+- [ ] **9. Lanes**: slot widths plus the geometry callback, with a demo of text along the spine.
 
-Steps 2–5 are pure logic with no DOM.
+Steps 2–6 are pure logic with no DOM.
 
 ## Open questions
 
-- **Zero-length branches** are allowed in the model; real data has them, e.g. unresolved polytomies. In the POC, generated lengths are clamped to at least 1e-4, and the sideways neighbour test `parentY < c <= y` never includes a node at the same depth as its parent. Step 5 has to handle this.
+- **Zero-length branches** are allowed in the model; real data has them, e.g. unresolved polytomies. In the POC, generated lengths are clamped to at least 1e-4, and the sideways neighbour test `parentY < c <= y` never includes a node at the same depth as its parent. Step 6 (navigation) has to handle this.
 - **Deferred:** removing nodes and changing a node's length after it is added. Neither is needed yet. Removal or reparenting would break the parent-before-child index order.
 - **Never supported:** several roots. Consumers either join them under one root or render each tree separately.
 - **Formats:** NEXUS (which wraps Newick, with taxon translation tables) and a Newick writer are not done yet. Add them if the demo or a consumer needs them.
