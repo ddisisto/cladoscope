@@ -49,8 +49,9 @@ export interface CladoscopeOptions<T> {
   pointer?: boolean;
   /**
    * What the wheel does. `scroll` (the default) pans along the depth axis,
-   * or across with Shift. `navigate` moves one step per wheel tick: to the
-   * child or parent, or sideways with Shift. Ctrl+wheel zooms either way.
+   * or across with Shift. `navigate` moves one step per wheel tick in the
+   * screen direction of the wheel: down or up, or right or left with Shift,
+   * whichever move that is in this orientation. Ctrl+wheel zooms either way.
    */
   wheel?: 'scroll' | 'navigate';
   /** Text for a terminal's label. Defaults to its key. */
@@ -420,12 +421,15 @@ export class Cladoscope<T = unknown> {
       this.zoomBy(Math.exp(-Math.max(-50, Math.min(50, dy)) * 0.006), [x, y]);
       return;
     }
-    const depth = e.shiftKey ? 0 : dy, across = e.shiftKey ? dy || dx : dx;
+    const o = this.opts.orientation ?? 'down', [ax, ay] = depthDirection(o), [lx, ly] = leafDirection(o);
     if (this.opts.wheel === 'navigate') {
-      this.wheelSteps(depth, across, e.timeStamp);
+      // Steps follow the screen: the wheel moves down or up, Shift (or a sideways swipe) right or left,
+      // and each becomes whichever move goes that way in this orientation.
+      const sx = e.shiftKey ? dy || dx : dx, sy = e.shiftKey ? 0 : dy;
+      this.wheelSteps(sx * ax + sy * ay, sx * lx + sy * ly, e.timeStamp);
       return;
     }
-    const o = this.opts.orientation ?? 'down', [ax, ay] = depthDirection(o), [lx, ly] = leafDirection(o);
+    const depth = e.shiftKey ? 0 : dy, across = e.shiftKey ? dy || dx : dx;
     this.panBy(-ax * depth - lx * across, -ay * depth - ly * across);
   }
 
