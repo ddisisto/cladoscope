@@ -51,15 +51,15 @@ In a bent layout a lane is a wedge, so rectangular content mostly makes sense in
 - [x] **1. Scaffold**: package, TypeScript, Vitest, licence, README, this plan, POC moved to `poc/`.
 - [ ] **2. Tree model**
   - [x] **2a. Node store** (`src/model/tree.ts`): any number of children, consumer keys mapped to dense indices, distance and depth, subtree totals (node count, leaf count, deepest tip). After a single add, the totals are updated by walking up the ancestors; after a bulk load, by one O(N) pass. A parent's index is always lower than its children's, and later steps can rely on that.
-  - [ ] **2b. Builders**: from a nested hierarchy with accessors, and from rows with a parent column (like d3's `stratify`). Default key and length handling.
+  - [x] **2b. Builders** (`src/model/build.ts`): `fromHierarchy` builds from nested objects (`children` by default, keys default to insertion index) and rejects a node object that appears twice. `fromRows` builds from rows in any order (`id` and `parentId` by default; an empty parent marks the root, as in d3's `stratify`) and reports missing parents, root count and cycles. Both iterate rather than recurse, and lengths default to 1.
   - [ ] **2c. Fixtures**: port the POC generators to `test/fixtures` as seeded builders, add generators with more than two children per node, and test that an incremental build equals a bulk build.
   - [ ] **2d. Sibling order**: comparator presets (deepest tip first or last, most leaves first, insertion order) plus custom comparators. Pre-order and leaf order, each node's leaf interval and pre-order range (replacing the POC's binary-only `pi+2*count-1`). Recomputed lazily after growth.
-  - [ ] **2e. Newick parser** (optional): the standard phylogeny format, useful for real demo data.
+  - [ ] **2e. Newick parser**: the standard phylogeny format, so the demo can open real data.
 - [ ] **3. Hiding pipeline**: prune (measure plus predicate), collapse set, combs as data with the automatic generator. Tests that tips keep their depth and that the stages commute.
 - [ ] **4. Layout and projection**: spine layout, orientation × bend, per-slot widths (the fisheye becomes a width source), depth bands. Test that nothing crosses.
 - [ ] **5. Navigation**: rename thread to spine, focus state machine, both sideways modes, memory of the last spine through each node, markers on both axes.
 - [ ] **6. View**: canvas renderer, per-instance state, scoped input with the new wheel mapping, theming, events (`focuschange`, `spinechange`, `hover`), indexed hit-testing.
-- [ ] **7. Demo**: the POC controls rebuilt on the public API.
+- [ ] **7. Demo**: the POC controls rebuilt on the public API. Visitors can load their own data (Newick, JSON hierarchy, CSV rows) by pasting, uploading a file or dropping one on the page, as well as using the generators.
 - [ ] **8. Lanes**: slot widths plus the geometry callback, with a demo of text along the spine.
 
 Steps 2–5 are pure logic with no DOM.
@@ -67,7 +67,8 @@ Steps 2–5 are pure logic with no DOM.
 ## Open questions
 
 - **Zero-length branches** are allowed in the model; real data has them, e.g. unresolved polytomies. In the POC, generated lengths are clamped to at least 1e-4, and the sideways neighbour test `parentY < c <= y` never includes a node at the same depth as its parent. Step 5 has to handle this.
-- **Deferred:** removing nodes, changing a node's length after it is added, and forests (several roots). Removal or reparenting would break the parent-before-child index order.
+- **Deferred:** removing nodes and changing a node's length after it is added. Neither is needed yet. Removal or reparenting would break the parent-before-child index order.
+- **Never supported:** several roots. Consumers either join them under one root or render each tree separately.
 - **Labels** are a view concern: a `label(datum, key)` accessor in the view options, not stored in the model.
 
 - How lanes behave in bent layouts.
