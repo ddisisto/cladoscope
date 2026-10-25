@@ -1,0 +1,953 @@
+<title>Cladoscope</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one-screen tool. Control bar, one framed canvas, readout strip. The red thread is the only loud colour. */
+:root{
+  --bg:#eef1ef; --panel:#f9fbfa; --canvas:#fbfcfb; --ink:#18211d; --muted:#5b6862; --rule:#cfd8d3;
+  --grid:#e3e9e5; --band:#eef2ef; --edge:#8f9c95; --thread:#c4123f; --halo:rgba(196,18,63,.15); --cut:#2f63ad;
+  --c1:#2e7d6b; --c2:#b06f1f; --c3:#4d5fb8; --c4:#8c4fa3; --c5:#4f8a2b; --c6:#2f86a8; --c7:#857a25; --c8:#7a5c4a;
+  --font-ui:"Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-data:"JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#0f1312; --panel:#151a18; --canvas:#121715; --ink:#e3ebe7; --muted:#93a19a; --rule:#2a3330;
+  --grid:#1d2421; --band:#171d1a; --edge:#5f6d67; --thread:#ff5577; --halo:rgba(255,85,119,.18); --cut:#7ea8ec;
+  --c1:#5cc2a9; --c2:#e0a050; --c3:#8b9bf0; --c4:#c48ade; --c5:#8cc463; --c6:#6cc3e6; --c7:#c9b955; --c8:#b8937c;
+  color-scheme:dark }}
+:root[data-theme="dark"]{
+  --bg:#0f1312; --panel:#151a18; --canvas:#121715; --ink:#e3ebe7; --muted:#93a19a; --rule:#2a3330;
+  --grid:#1d2421; --band:#171d1a; --edge:#5f6d67; --thread:#ff5577; --halo:rgba(255,85,119,.18); --cut:#7ea8ec;
+  --c1:#5cc2a9; --c2:#e0a050; --c3:#8b9bf0; --c4:#c48ade; --c5:#8cc463; --c6:#6cc3e6; --c7:#c9b955; --c8:#b8937c;
+  color-scheme:dark }
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:var(--font-ui);font-size:14px}
+.app{height:100%;display:grid;grid-template-rows:auto 1fr auto;gap:10px;
+  padding-left:max(16px, env(safe-area-inset-left, 0px));padding-right:max(16px, env(safe-area-inset-right, 0px));padding-block:12px;box-sizing:border-box}
+header{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 14px}
+.brand{display:flex;flex-direction:column;gap:2px;margin-right:auto;min-width:0}
+h1{margin:0;font-size:17px;font-weight:600;letter-spacing:-.01em;text-wrap:balance}
+h1 i{font-style:normal;color:var(--thread)}
+.sub{color:var(--muted);font-size:12.5px}
+.ctl{display:flex;flex-direction:column;gap:3px}
+.ctl label,.ctl .lbl{font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+select,button{font:inherit;font-size:13px;color:var(--ink);background:var(--panel);border:1px solid var(--rule);border-radius:5px;padding:5px 9px}
+button{cursor:pointer}
+button:hover,select:hover{border-color:var(--muted)}
+.seg{display:flex;border:1px solid var(--rule);border-radius:5px;overflow:hidden;background:var(--panel)}
+.seg button{border:0;border-radius:0;padding:5px 11px;background:transparent}
+.seg button+button{border-left:1px solid var(--rule)}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--canvas)}
+.checks{display:flex;flex-wrap:wrap;gap:2px 14px}
+.ctl label.check{display:flex;align-items:center;gap:6px;font-size:13px;padding:5px 0;white-space:nowrap;text-transform:none;letter-spacing:0;color:var(--ink)}
+.check input{accent-color:var(--thread);margin:0}
+input[type=range]{accent-color:var(--thread);width:132px;margin:6px 0}
+.val{font-family:var(--font-data);text-transform:none;letter-spacing:0;color:var(--ink);margin-left:4px;font-variant-numeric:tabular-nums}
+.check:has(input:disabled){opacity:.45}
+:focus-visible{outline:2px solid var(--cut);outline-offset:2px}
+.btns{display:flex;gap:6px;flex-wrap:wrap}
+.stage{position:relative;min-height:260px;background:var(--canvas);border:1px solid var(--rule);border-radius:6px;overflow:hidden}
+canvas{position:absolute;inset:0;touch-action:none;cursor:grab;display:block}
+canvas.pick{cursor:pointer}
+canvas:active{cursor:grabbing}
+canvas:focus-visible{outline:none}
+.stage:focus-within{border-color:var(--muted)}
+footer{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:flex-start;justify-content:space-between}
+dl{display:flex;flex-wrap:wrap;gap:4px 18px;margin:0;min-width:0}
+dl div{display:flex;gap:6px;align-items:baseline}
+dt{font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+dd{margin:0;font-family:var(--font-data);font-size:12.5px;font-variant-numeric:tabular-nums}
+dd.thread{color:var(--thread);font-weight:600}
+.keys{display:flex;flex-wrap:wrap;gap:4px 14px;color:var(--muted);font-size:12.5px}
+kbd{font-family:var(--font-data);font-size:11px;border:1px solid var(--rule);border-bottom-width:2px;border-radius:4px;padding:0 5px;margin-right:4px;color:var(--ink);background:var(--panel)}
+</style>
+
+<div class="app">
+  <header>
+    <div class="brand">
+      <h1>Cladoscope</h1>
+      <span class="sub">The path from root to the selected leaf is pulled straight. Nothing crosses.</span>
+    </div>
+    <div class="ctl"><span class="lbl" id="layout-lbl">Layout</span>
+      <div class="seg" role="group" aria-labelledby="layout-lbl">
+        <button type="button" data-mode="V" aria-pressed="true" title="Vertical (V)">V</button>
+        <button type="button" data-mode="H" aria-pressed="false" title="Horizontal (H)">H</button>
+        <button type="button" data-mode="C" aria-pressed="false" title="Circular (C)">Circular</button>
+      </div></div>
+    <div class="ctl"><span class="lbl">View</span>
+      <div class="checks">
+        <label class="check" for="fish"><input type="checkbox" id="fish">Fisheye</label>
+        <label class="check" for="bands"><input type="checkbox" id="bands">Depth bands</label>
+        <label class="check" for="frame"><input type="checkbox" id="frame">Keep neighbours in view</label>
+        <label class="check" for="spin"><input type="checkbox" id="spin" checked disabled>Spin to thread</label>
+      </div></div>
+    <div class="ctl"><label for="cutR">Cut point<span class="val" id="cutV">off</span></label>
+      <input type="range" id="cutR" min="0" max="200" value="0"></div>
+    <div class="ctl"><label for="colR">Collapse range<span class="val" id="colV">off</span></label>
+      <input type="range" id="colR" min="0" max="200" value="0"></div>
+    <div class="ctl"><label for="win">Windows</label>
+      <select id="win"><option value="anchored" selected>Anchored</option><option value="grid">Grid</option></select></div>
+    <div class="ctl"><label for="shape">Tree shape</label>
+      <select id="shape">
+        <option value="bd" selected>Birth–death (extinct tips)</option>
+        <option value="rates">Uneven rates</option>
+        <option value="random">Random lengths</option>
+        <option value="burst">Bursts</option>
+        <option value="comb">Comb</option>
+        <option value="ultra">Clustering (equal depth)</option>
+        <option value="coal">Coalescent (equal depth)</option>
+      </select></div>
+    <div class="ctl"><label for="size">Leaves</label>
+      <select id="size"><option>120</option><option selected>500</option><option>2000</option><option>10000</option></select></div>
+    <div class="ctl"><label for="order">Sibling order</label>
+      <select id="order">
+        <option value="deep" selected>Deepest tip first</option>
+        <option value="shallow">Deepest tip last</option>
+        <option value="big">Most leaves first</option>
+        <option value="gen">As generated</option>
+      </select></div>
+    <div class="ctl"><label for="side">Sideways moves by</label>
+      <select id="side"><option value="cut" selected>Cut distance</option><option value="depth">Tree depth</option></select></div>
+    <div class="ctl"><label for="colour">Edge colour</label>
+      <select id="colour"><option value="clade" selected>Top clades</option><option value="plain">Plain</option></select></div>
+    <div class="btns">
+      <button id="reseed" type="button">New tree</button>
+      <button id="fitFocus" type="button">Fit cluster</button>
+      <button id="fitAll" type="button">Fit all</button>
+    </div>
+  </header>
+
+  <div class="stage" id="stage"><canvas id="tree" tabindex="0" aria-label="Dendrogram. Use arrow keys to navigate."></canvas></div>
+
+  <footer>
+    <dl id="readout">
+      <div><dt>Focus</dt><dd id="r-focus">–</dd></div>
+      <div><dt>Kind</dt><dd id="r-kind">–</dd></div>
+      <div><dt>From root</dt><dd id="r-d">–</dd></div>
+      <div><dt>Deepest below</dt><dd id="r-below">–</dd></div>
+      <div><dt>Depth</dt><dd id="r-depth">–</dd></div>
+      <div><dt>Clade</dt><dd id="r-clade">–</dd></div>
+      <div><dt>Thread</dt><dd id="r-thread" class="thread">–</dd></div>
+      <div><dt>Sideways</dt><dd id="r-cut">–</dd></div>
+      <div><dt>Simplified</dt><dd id="r-simp">–</dd></div>
+      <div id="r-mag-wrap" hidden><dt>Magnify</dt><dd id="r-mag">–</dd></div>
+    </dl>
+    <div class="keys" id="keys"></div>
+  </footer>
+</div>
+
+<script>
+(()=>{
+const cv=document.getElementById('tree'), ctx=cv.getContext('2d'), stage=document.getElementById('stage');
+const $=id=>document.getElementById(id);
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const DUR=reduce?0:560, VDUR=reduce?0:420, MAXK=70, TAU=Math.PI*2, R0=0.06, EPS=1e-9, LAB=60;
+const BANDF=0.62, MAXLEAFPX=56, DECAY=0.6;
+let M={L:52,R:22,T:30,B:62};
+let W=1,H=1,dpr=1;
+let nodes=[],pre=[],leaves=[],root=null,N=0,Dmax=1,seed=7;
+let curX,fromX,toX,onThread,leafX=new Float64Array(0);
+let focus=null,threadLeaf=null,mem=new Map(),nb={prev:null,next:null};
+let cutY=0,cutBelow=false,depthRef=0,focusY=0;
+let mode='V',orient='V',spin=true;
+let bend=0,anch=1,sT=0,sTFrom=0,sTTo=0,morphStart=-1,bendFrom=0,bendTo=0,anchFrom=1,anchTo=1,vDur=420;
+const Z1=2,Z2=9;
+let userK=null,cutLen=0,colLen=0,winMode='anchored',visLeafCount=0;
+let hidden=new Uint8Array(0),absorbed=new Uint8Array(0),term=new Uint8Array(0),combOf=new Int32Array(0);
+let effPar=[],effKids=[],effDepth=new Int32Array(0),tLo=new Int32Array(0),tHi=new Int32Array(0),vMaxY=new Float64Array(0),terms=[],combs=[];
+let fisheye=false,bandsOn=false,frameOn=false,mag=0.55;
+const ID={a:0,b:1,ga:0,gb:1}; let band={...ID},bFrom={...ID},bTo={...ID};
+let shape='bd',orderMode='deep',sideMode='cut',colourMode='clade';
+const view={ox:0,oy:0,kx:1,ky:1}; let vFrom=null,vTo=null,vStart=0;
+let animStart=-1,atFit=true,hover=null,raf=0,T={};
+
+/* ---------- seeded randomness ---------- */
+let s=1;
+function rnd(){s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}
+const expo=()=>-Math.log(rnd()+1e-12);
+const gauss=()=>Math.sqrt(-2*Math.log(rnd()+1e-12))*Math.cos(TAU*rnd());
+
+/* ---------- tree generators: each builds nodes with branch lengths ---------- */
+function mk(parent,len){const n={id:nodes.length,parent,children:null,len:Math.max(len||0,1e-4)};nodes.push(n);return n}
+const split=m=>Math.min(m-1,Math.max(1,Math.round(m*(0.08+0.84*rnd()))));
+function small(m,parent){const nd=mk(parent,m===1?0.15+rnd()*2.5:0.05+rnd()*0.5);if(m===1)return nd;const a=split(m);nd.children=[small(a,nd),small(m-a,nd)];return nd}
+const GEN={
+  ultra(n){const make=(m,h,parent,ph)=>{const nd=mk(parent,ph-h);if(m===1)return nd;const a=split(m),ch=c=>c===1?0:h*(0.38+0.56*rnd());nd.children=[make(a,ch(a),nd,h),make(m-a,ch(m-a),nd,h)];return nd};return make(n,1,null,1)},
+  rates(n){const r=GEN.ultra(n);const st=[[r,1]];while(st.length){const[x,k]=st.pop();x.len*=k;if(x.children)for(const c of x.children)st.push([c,k*Math.exp(gauss()*0.22)])}return r},
+  random(n){const make=(m,parent)=>{const nd=mk(parent,expo()*0.5+0.02);if(m===1)return nd;const a=split(m);nd.children=[make(a,nd),make(m-a,nd)];return nd};return make(n,null)},
+  bd(n){
+    for(let tries=0;tries<200;tries++){
+      nodes.length=0; const mu=tries<100?0.55:0.3; let t=0;
+      const rootN=mk(null,0);
+      const kids=p=>{const a=mk(p,0),b=mk(p,0);a.t0=b.t0=t;p.children=[a,b];return[a,b]};
+      let alive=kids(rootN),total=2;
+      while(alive.length&&total<n){
+        const k=alive.length; t+=expo()/(k*(1+mu));
+        const i=Math.floor(rnd()*k),L=alive[i]; L.len=Math.max(t-L.t0,1e-4);
+        alive[i]=alive[k-1]; alive.pop();
+        if(rnd()<1/(1+mu)){alive.push(...kids(L));total++}
+      }
+      if(!alive.length) continue;
+      const tEnd=t+expo()/alive.length*0.5;
+      for(const L of alive) L.len=Math.max(tEnd-L.t0,1e-4);
+      return rootN;
+    }
+    nodes.length=0; return GEN.random(n);
+  },
+  burst(n){const make=(m,parent,len,b)=>{const nd=mk(parent,len);if(m===1)return nd;
+      const nb=b>0?b-1:(rnd()<0.3?3+Math.floor(rnd()*4):0);
+      const inner=()=>nb>0?0.01+0.03*rnd():0.15+0.9*rnd(), L=c=>c===1?0.4+1.6*rnd():inner(), a=split(m);
+      nd.children=[make(a,nd,L(a),nb),make(m-a,nd,L(m-a),nb)];return nd};
+    return make(n,null,0,0)},
+  comb(n){const r=mk(null,0);let cur=r,left=n;
+    while(left>1){const k=Math.min(left-1,rnd()<0.7?1:2+Math.floor(rnd()*5));
+      const side=small(k,cur),next=mk(cur,0.05+rnd()*0.35);
+      cur.children=rnd()<0.5?[side,next]:[next,side];cur=next;left-=k}
+    return r},
+  coal(n){const lin=[];for(let i=0;i<n;i++){const l=mk(null,0);l.h=0;lin.push(l)}
+    let t=0;
+    while(lin.length>1){const k=lin.length;t+=expo()/(k*(k-1)/2);
+      const i=Math.floor(rnd()*k),a=lin[i];lin[i]=lin[k-1];lin.pop();
+      const j=Math.floor(rnd()*(k-1)),b=lin[j],p=mk(null,0);p.h=t;p.children=[a,b];a.parent=b.parent=p;lin[j]=p}
+    for(const x of nodes) if(x.parent) x.len=Math.max(x.parent.h-x.h,1e-4);
+    return lin[0]},
+};
+
+function build(n){
+  s=seed*9301+n*7+shape.charCodeAt(0)*131+shape.length; nodes=[]; mem=new Map();
+  root=GEN[shape](n); root.parent=null; root.d=0; root.depth=0;
+  const order=[],st=[root];
+  while(st.length){const x=st.pop();order.push(x);
+    if(x.children){x.orig=x.children.slice();for(let i=1;i>=0;i--){const c=x.children[i];c.d=x.d+c.len;c.depth=x.depth+1;st.push(c)}}}
+  N=0;Dmax=0;for(const x of order)if(!x.children){N++;Dmax=Math.max(Dmax,x.d)}
+  const pad=String(N).length;let li=0,ni=0;
+  for(const x of order){x.y=x.d/Dmax;x.leaf=!x.children;x.clade=-1;x.label=x.leaf?'L'+String(++li).padStart(pad,'0'):'N'+(++ni)}
+  for(let i=order.length-1;i>=0;i--){const x=order[i];
+    if(x.leaf){x.count=1;x.maxY=x.y}else{const[a,b]=x.children;x.count=a.count+b.count;x.maxY=Math.max(a.maxY,b.maxY)}}
+  const L=nodes.length; curX=new Float64Array(L); fromX=new Float64Array(L); toX=new Float64Array(L); onThread=new Uint8Array(L);
+  leafX=new Float64Array(N);
+  applyOrder(); recomputeStructure();
+  let list=[root];
+  while(list.length<8){let bi=-1,bc=1;list.forEach((x,i)=>{if(!x.leaf&&x.count>bc){bc=x.count;bi=i}});if(bi<0)break;list.splice(bi,1,...list[bi].children)}
+  list.forEach((c,k)=>{const q=[c];while(q.length){const x=q.pop();x.clade=k;if(x.children)q.push(...x.children)}});
+}
+
+/* ---------- sibling ordering: sets leaf slots ---------- */
+function applyOrder(){
+  const key=orderMode==='deep'?x=>-x.maxY:orderMode==='shallow'?x=>x.maxY:orderMode==='big'?x=>-x.count:null;
+  for(const x of nodes) if(x.children){x.children=x.orig.slice();if(key)x.children.sort((a,b)=>key(a)-key(b))}
+  pre=[];leaves=[];const st=[root];
+  while(st.length){const x=st.pop();x.pi=pre.length;pre.push(x);if(x.children)st.push(x.children[1],x.children[0]);else{x.idx=leaves.length;leaves.push(x)}}
+  for(let i=pre.length-1;i>=0;i--){const x=pre[i];if(x.leaf)x.leafLo=x.leafHi=x.idx;else{x.leafLo=x.children[0].leafLo;x.leafHi=x.children[1].leafHi}}
+}
+const contains=(n,x)=>n.leafLo<=x.leafLo&&x.leafHi<=n.leafHi;
+const isNav=n=>!hidden[n.id]&&!absorbed[n.id];
+const nTerms=n=>tHi[n.id]-tLo[n.id]+1;
+function defaultLeaf(n){while(!term[n.id]){let best=null,bc=-1;for(const c of effKids[n.id]){const k=nTerms(c);if(k>bc){bc=k;best=c}}n=best}return n}
+// nearest node at or above n that is neither trimmed nor masked inside a comb
+function navNode(n){
+  while(n.parent&&hidden[n.id]) n=n.parent;
+  if(absorbed[n.id]) n=combs[combOf[n.id]].head;
+  return n;
+}
+/* Cut point: remove any branch whose longest path from its fork to a tip is shorter than cutLen.
+   Collapse range: from each fork, mask the forks within colLen below it behind a comb.
+   Every tip keeps its true depth, so the two operations commute. */
+function recomputeStructure(){
+  const L=nodes.length; hidden=new Uint8Array(L); absorbed=new Uint8Array(L); combOf=new Int32Array(L).fill(-1); combs=[];
+  for(const n of pre) if(n.parent&&(hidden[n.parent.id]||n.maxY-n.parent.y<cutLen)) hidden[n.id]=1;
+  const vk=n=>n.children?n.children.filter(c=>!hidden[c.id]):[];
+  if(colLen>0){
+    const st=[root];
+    while(st.length){
+      const h=st.pop(),kids=vk(h);
+      if(!kids.length) continue;
+      if(kids.length===1){st.push(kids[0]);continue}
+      const bottom=winMode==='grid'?(Math.floor(h.y/colLen+1e-9)+1)*colLen:h.y+colLen;
+      const teeth=[],abs=[],q=kids.slice();
+      while(q.length){const c=q.pop(),ck=vk(c);if(ck.length&&c.y<=bottom){abs.push(c);q.push(...ck)}else teeth.push(c)}
+      if(!abs.length){st.push(...kids);continue}
+      teeth.sort((a,b)=>a.leafLo-b.leafLo);
+      let deep=0; for(const t of teeth) deep=Math.max(deep,t.y);
+      const ci=combs.length; combs.push({head:h,teeth,abs,bottom:Math.min(bottom,deep)});
+      combOf[h.id]=ci; for(const a of abs){absorbed[a.id]=1;combOf[a.id]=ci}
+      st.push(...teeth);
+    }
+  }
+  effPar=new Array(L).fill(null); effKids=Array.from({length:L},()=>[]); effDepth=new Int32Array(L);
+  term=new Uint8Array(L); tLo=new Int32Array(L); tHi=new Int32Array(L); vMaxY=new Float64Array(L); terms=[]; visLeafCount=0;
+  for(const n of pre){if(n===root||!isNav(n))continue;let p=n.parent;while(absorbed[p.id])p=p.parent;effPar[n.id]=p;effKids[p.id].push(n)}
+  for(const n of pre){if(!isNav(n))continue;if(n!==root)effDepth[n.id]=effDepth[effPar[n.id].id]+1;
+    if(!effKids[n.id].length){term[n.id]=1;n.ti=terms.length;terms.push(n);if(n.leaf)visLeafCount++}}
+  for(let i=pre.length-1;i>=0;i--){const n=pre[i];if(!isNav(n))continue;
+    if(term[n.id]){tLo[n.id]=tHi[n.id]=n.ti;vMaxY[n.id]=n.y}
+    else{let lo=1e9,hi=-1,m=0;for(const c of effKids[n.id]){lo=Math.min(lo,tLo[c.id]);hi=Math.max(hi,tHi[c.id]);m=Math.max(m,vMaxY[c.id])}tLo[n.id]=lo;tHi[n.id]=hi;vMaxY[n.id]=m}}
+}
+function hiddenBelow(n){return n.count-(()=>{let k=0;const end=n.pi+2*n.count-1;for(let i=n.pi;i<end;i++){const x=pre[i];if(x.leaf&&!hidden[x.id])k++}return k})()}
+// After either slider moves: keep focus and thread on things that still exist.
+function restructure(){
+  recomputeStructure();
+  if(!focus) return;
+  const f=navNode(focus);
+  if(f!==focus){focus=f;focusY=f.y}
+  if(effPar[focus.id]&&focusY<=effPar[focus.id].y) focusY=focus.y;
+  let t=threadLeaf;
+  if(t&&!term[t.id]){t=navNode(t);if(!term[t.id])t=defaultLeaf(t)}
+  if(!t||!contains(focus,t)) t=defaultLeaf(focus);
+  threadLeaf=t; for(let a=t;a;a=a.parent) mem.set(a.id,t);
+  setRefs(focus,focusY); animateTo(); nb=neighbors(); readout(); kick();
+}
+
+/* ---------- fisheye: leaf slot widths by tree distance from the focus ---------- */
+function plotSlotLen(){
+  const f=fitView();
+  return mode==='V'?W-M.L-M.R:mode==='H'?H-M.T-M.B:isoK(f)*TAU*0.85;
+}
+function computeLeafX(){
+  const NT=terms.length;
+  const norm=()=>{if(NT===1){leafX[0]=(N-1)/2;return}const a=leafX[0],b=leafX[NT-1];for(let i=0;i<NT;i++)leafX[i]=(leafX[i]-a)/(b-a)*(N-1)};
+  if(!fisheye||!focus||NT<2){for(let i=0;i<NT;i++)leafX[i]=i;norm();return}
+  const F=focus,w=new Float64Array(NT),lo=tLo[F.id],hi=tHi[F.id];
+  for(let i=lo;i<=hi;i++) w[i]=1;
+  let pl=lo,ph=hi,k=0,sout=0;
+  for(let A=effPar[F.id];A;A=effPar[A.id]){
+    k++; const v=Math.max(Math.pow(DECAY,k),1e-3);
+    for(let i=tLo[A.id];i<pl;i++){w[i]=v;sout+=v}
+    for(let i=ph+1;i<=tHi[A.id];i++){w[i]=v;sout+=v}
+    pl=tLo[A.id];ph=tHi[A.id];
+  }
+  const sin=hi-lo+1,target=Math.min(mag,sin*MAXLEAFPX/plotSlotLen());
+  if(sout>0&&sin/NT<target){
+    const c=sin*(1-target)/(target*sout);
+    for(let i=0;i<NT;i++) if(i<lo||i>hi) w[i]=Math.max(Math.min(1,w[i]*c),1e-4);
+  }else w.fill(1);
+  let acc=0; for(let i=0;i<NT;i++){leafX[i]=acc+w[i]/2;acc+=w[i]}
+  norm();
+}
+
+/* ---------- depth bands: piecewise-linear depth, focus band at true scale ---------- */
+function bandsTarget(){
+  if(!bandsOn||!focus) return{...ID};
+  const a=effPar[focus.id]?effPar[focus.id].y:0,b=Math.max(vMaxY[focus.id],a+1e-6),nat=b-a;
+  if(nat>=BANDF) return{a,b,ga:a,gb:b};
+  const c=(1-BANDF)/(1-nat),ga=a*c; return{a,b,ga,gb:ga+BANDF};
+}
+function G(y,bd=band){const{a,b,ga,gb}=bd;if(y<a)return ga*y/a;if(y<=b)return b>a?ga+(gb-ga)*(y-a)/(b-a):ga;return b<1?gb+(1-gb)*(y-b)/(1-b):gb}
+function Ginv(g,bd=band){const{a,b,ga,gb}=bd;if(g<ga)return ga>0?a*g/ga:0;if(g<=gb)return gb>ga?a+(b-a)*(g-ga)/(gb-ga):a;return gb<1?b+(1-b)*(g-gb)/(1-gb):b}
+
+/* ---------- the taut-thread layout ---------- */
+function layout(leaf,out){
+  onThread.fill(0); if(leaf) for(let a=leaf;a;a=a.parent) onThread[a.id]=1;
+  for(let i=pre.length-1;i>=0;i--){const n=pre[i];if(hidden[n.id])continue;
+    if(term[n.id]) out[n.id]=leafX[n.ti];
+    else if(onThread[n.id]) out[n.id]=leafX[leaf.ti];
+    else{const ks=absorbed[n.id]?n.children.filter(c=>!hidden[c.id]):effKids[n.id];let lo=Infinity,hi=-Infinity;
+      for(const c of ks){const x=out[c.id];if(x<lo)lo=x;if(x>hi)hi=x}out[n.id]=(lo+hi)/2}}
+  for(const n of pre) if(hidden[n.id]) out[n.id]=out[n.parent.id];   // trimmed detail folds into its fork
+}
+// sT is the slot the bend is centred on. With "Spin to thread" it follows the thread,
+// so in the circle the thread is always the spoke at 6 o'clock (V) or 3 o'clock (H).
+const targetST=()=>spin&&threadLeaf?toX[threadLeaf.id]:(N-1)/2;
+function animateTo(){
+  computeLeafX(); fromX.set(curX); layout(threadLeaf,toX);
+  sTFrom=sT; sTTo=targetST();
+  if(mode==='C'&&bend>0.98){const p=N+1,d=(((sTTo-sT)%p)+p*1.5)%p-p/2;sTFrom=sTTo-d}
+  bFrom={...band}; bTo=bandsTarget();
+  if(DUR===0){curX.set(toX);sT=sTTo;band={...bTo};animStart=-1}else animStart=performance.now();
+}
+function relayoutNow(){
+  computeLeafX(); layout(threadLeaf,toX); curX.set(toX); fromX.set(toX);
+  sT=sTFrom=sTTo=targetST(); bTo=bandsTarget(); band={...bTo}; bFrom={...bTo}; animStart=-1; kick();
+}
+
+/* ---------- navigation ---------- */
+// Sideways moves work one step below a fork, or along the level of a mid-branch focus.
+function setRefs(n,y=n.y){
+  if(y<n.y-1e-12){cutY=y;cutBelow=false;depthRef=effDepth[n.id]}
+  else if(term[n.id]){cutY=n.y;cutBelow=false;depthRef=effDepth[n.id]}
+  else{cutY=n.y+EPS;cutBelow=true;depthRef=effDepth[n.id]+1}
+}
+function cutList(c){const out=[];for(const n of nodes){if(!isNav(n))continue;const py=effPar[n.id]?effPar[n.id].y:-1;if(py<c&&c<=n.y)out.push(n)}return out}
+function neighbors(){
+  const list=(sideMode==='depth'?nodes.filter(n=>isNav(n)&&effDepth[n.id]===depthRef):cutList(cutY)).sort((a,b)=>a.leafLo-b.leafLo);
+  const i=list.findIndex(m=>contains(m,threadLeaf));
+  return{prev:i>0?list[i-1]:null,next:i>=0&&i<list.length-1?list[i+1]:null};
+}
+function focusNode(n,opt={}){
+  n=navNode(n); focus=n;
+  focusY=opt.keepRefs?(sideMode==='cut'?Math.min(cutY,n.y):n.y):(opt.y!=null?opt.y:n.y);
+  const mm=mem.get(n.id),leaf=opt.leaf||(threadLeaf&&contains(n,threadLeaf)?threadLeaf:(mm&&term[mm.id]&&contains(n,mm)?mm:defaultLeaf(n)));
+  const threadChanged=leaf!==threadLeaf;
+  if(threadChanged){threadLeaf=leaf;for(let a=leaf;a;a=a.parent)mem.set(a.id,leaf)}
+  if(!opt.keepRefs) setRefs(n,focusY);
+  if(threadChanged||fisheye||bandsOn) animateTo();
+  nb=neighbors(); readout();
+  if(!opt.noFollow){ if(fisheye) setView(fitView()); else if(frameOn) frameNeighbours(); else follow(); }
+  kick();
+}
+
+/* ---------- projection ----------
+   One family of shapes. bend=0 is a straight strip, bend=1 the full circle, and
+   everything between is the strip wrapped round a centre at distance 1/bend.
+   The strip is oriented as V (depth down) or H (depth right). */
+const k2=()=>TAU/(N+1);
+function baseG(sl,g){
+  const q=k2();let X,Y;
+  if(bend<1e-6){X=sl-sT+anch*sT;Y=g}
+  else{
+    const rho=1/bend-(1-R0),ph=bend*q*(sl-sT),r=rho+(1-R0)*g,sh=Math.sin(ph/2);
+    X=r*Math.sin(ph)/q+anch*sT; Y=((1-R0)*g*Math.cos(ph)-2*rho*sh*sh)/(1-R0);
+  }
+  return orient==='V'?[X,Y]:[Y,X];
+}
+const base=(sl,y)=>baseG(sl,G(y));
+function PG(sl,g){const b=baseG(sl,g);return[view.ox+b[0]*view.kx,view.oy+b[1]*view.ky]}
+const P=(sl,y)=>PG(sl,G(y));
+const depthScale=()=>orient==='V'?view.ky:view.kx;
+const samplesFor=ds=>bend>1e-6?Math.max(1,Math.ceil(Math.abs(ds)*bend*k2()/0.04)):1;
+function seg(p,sl,y0,y1){const a=P(sl,y0),b=P(sl,y1);p.moveTo(a[0],a[1]);p.lineTo(b[0],b[1])}
+function barTo(p,y,sFrom,sTo){const g=G(y),n=samplesFor(sTo-sFrom);for(let i=1;i<=n;i++){const q=PG(sFrom+(sTo-sFrom)*i/n,g);p.lineTo(q[0],q[1])}}
+function bar(p,y,s0,s1){const a=P(s0,y);p.moveTo(a[0],a[1]);barTo(p,y,s0,s1)}
+// a line of constant depth across the whole tree (a ring when bent)
+function iso(p,g,move,reverse){
+  const s0=-0.5,s1=bend>1e-6?N+0.5:N-0.5,n=bend>1e-6?Math.max(2,Math.ceil(bend*TAU/0.03)):1;
+  for(let i=0;i<=n;i++){const t=reverse?1-i/n:i/n,q=PG(s0+(s1-s0)*t,g);if(i===0&&move)p.moveTo(q[0],q[1]);else p.lineTo(q[0],q[1])}
+}
+const isStrip=()=>mode!=='C'&&morphStart<0;
+function slotRange(){
+  if(!isStrip()) return[-Infinity,Infinity];
+  if(mode==='V') return[(M.L-30-view.ox)/view.kx,(W-M.R+30-view.ox)/view.kx];
+  return[(M.T-30-view.oy)/view.ky,(H-M.B+30-view.oy)/view.ky];
+}
+function outwardAt(sl,y){
+  const a=P(sl,y),b=PG(sl,G(y)+0.01),dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy);
+  return l>1e-9?[dx/l,dy/l]:(orient==='V'?[0,1]:[1,0]);
+}
+function stubPoint(){const sl=curX[root.id],[x,y]=P(sl,0),o=outwardAt(sl,0);return[x-o[0]*18,y-o[1]*18]}
+
+/* ---------- view ---------- */
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function margins(){
+  if(mode==='V') return{L:W<520?42:52,R:22,T:30,B:62};
+  if(mode==='H') return{L:28,R:70,T:36,B:14};
+  return{L:12,R:12,T:12,B:12};
+}
+const isoC=()=>orient==='V'?[k2(),1-R0]:[1-R0,k2()];   // circle radius 1 maps to k pixels
+const isoK=v=>v.kx/isoC()[0];
+function fitC(){
+  const pw=W-M.L-M.R,ph=H-M.T-M.B,k=Math.max(30,Math.min(pw,ph)/2-LAB),cx=M.L+pw/2,cy=M.T+ph/2,[a,b]=isoC();
+  return orient==='V'?{kx:k*a,ky:k*b,ox:cx,oy:cy+k*R0}:{kx:k*a,ky:k*b,ox:cx+k*R0,oy:cy};
+}
+const kMaxC=()=>Math.max(isoK(fitC())*40,MAXK/k2());
+// zoom drives the bend: a full circle until 2× fit, a straight strip from 9× fit
+function bendFromZoom(z){if(z<=Z1)return 1;if(z>=Z2)return 0;const t=Math.log(z/Z1)/Math.log(Z2/Z1);return 1-t*t*(3-2*t)}
+function fitView(){
+  const pw=W-M.L-M.R,ph=H-M.T-M.B;
+  if(mode==='V') return{kx:pw/Math.max(N-1,1),ox:M.L,ky:ph,oy:M.T};
+  if(mode==='H') return{kx:pw,ox:M.L,ky:ph/Math.max(N-1,1),oy:M.T};
+  return fitC();
+}
+function clampScale(v){
+  const f=fitView();
+  if(mode==='V'){v.kx=clamp(v.kx,f.kx,Math.max(MAXK,f.kx));v.ky=clamp(v.ky,f.ky,f.ky*40)}
+  else if(mode==='H'){v.ky=clamp(v.ky,f.ky,Math.max(MAXK,f.ky));v.kx=clamp(v.kx,f.kx,f.kx*40)}
+  else{const k=clamp(isoK(v),isoK(f),kMaxC()),[a,b]=isoC();v.kx=k*a;v.ky=k*b}
+  return v;
+}
+function contentBox(){
+  let u0=Infinity,u1=-Infinity,v0=Infinity,v1=-Infinity;
+  const s0=-0.5,s1=bend>1e-6?N+0.5:N-0.5,n=Math.max(2,Math.ceil(bend*TAU/0.05)+1);
+  for(const g of[0,1])for(let i=0;i<=n;i++){const[u,v]=baseG(s0+(s1-s0)*i/n,g);u0=Math.min(u0,u);u1=Math.max(u1,u);v0=Math.min(v0,v);v1=Math.max(v1,v)}
+  return[u0,u1,v0,v1];
+}
+function clampPan(v){
+  if(mode==='C'){
+    const[u0,u1,v0,v1]=contentBox(),pw=W-M.L-M.R,ph=H-M.T-M.B;
+    const fit1=(o,k,a0,a1,lo,len)=>{const x0=o+a0*k-LAB,x1=o+a1*k+LAB;
+      if(x1-x0<=len) return o+(lo+len/2)-(x0+x1)/2;
+      if(x0>lo) return o-(x0-lo); if(x1<lo+len) return o+(lo+len-x1); return o};
+    v.ox=fit1(v.ox,v.kx,u0,u1,M.L,pw); v.oy=fit1(v.oy,v.ky,v0,v1,M.T,ph);
+  }else{
+    const u1=mode==='V'?N-1:1,v1=mode==='V'?1:N-1;
+    v.ox=clamp(v.ox,W-M.R-u1*v.kx,M.L); v.oy=clamp(v.oy,H-M.B-v1*v.ky,M.T);
+  }
+  return v;
+}
+const clampView=v=>clampPan(clampScale(v));
+function setView(v,animate=true,dur=VDUR,noClamp=false){
+  if(!noClamp) v=clampView(v);
+  if(!animate||dur===0){vTo=null;Object.assign(view,v);kick();return}
+  vFrom={...view};vTo=v;vStart=performance.now();vDur=dur;kick();
+}
+function fitAll(){atFit=true;setView(fitView());rememberZoom(fitView())}
+// Evaluate geometry at the state the current animations are heading to.
+function withTarget(fn){
+  const sv=[bend,anch,sT,band];
+  if(morphStart>=0){bend=bendTo;anch=anchTo} sT=sTTo; band=bTo;
+  try{return fn()}finally{bend=sv[0];anch=sv[1];sT=sv[2];band=sv[3]}
+}
+// Fit points in the bent layout. The zoom changes the bend, so iterate a few times.
+function fitIso(getPts,frac){
+  const pw=W-M.L-M.R,ph=H-M.T-M.B,[a,b]=isoC(),kF=isoK(fitC()),kM=kMaxC();
+  let bb=morphStart>=0?bendTo:bend,v=null;
+  for(let it=0;it<4;it++){
+    const box=withTarget(()=>{bend=bb;let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;
+      for(const[sl,y]of getPts()){const[u,w]=base(sl,y);x0=Math.min(x0,u);x1=Math.max(x1,u);y0=Math.min(y0,w);y1=Math.max(y1,w)}
+      return[x0,x1,y0,y1]});
+    const wk=Math.max((box[1]-box[0])*a,0.02),hk=Math.max((box[3]-box[2])*b,0.02);
+    const k=clamp(Math.min(pw*frac/wk,ph*frac/hk),kF,kM);
+    v={kx:k*a,ky:k*b,ox:M.L+pw/2-(box[0]+box[1])/2*k*a,oy:M.T+ph/2-(box[2]+box[3])/2*k*b};
+    bb=bendFromZoom(k/kF);
+  }
+  setView(v);
+}
+function fitFocus(){
+  if(fisheye){fitAll();return}
+  atFit=false;
+  if(mode==='C'){
+    fitIso(function*(){const end=focus.pi+2*focus.count-1;
+      for(let i=focus.pi;i<end;i++){const n=pre[i];if(!isNav(n))continue;yield[toX[n.id],n.y];if(effPar[n.id])yield[toX[n.id],effPar[n.id].y]}},0.8);
+    return;
+  }
+  const pw=W-M.L-M.R,ph=H-M.T-M.B;
+  const ep=effPar[focus.id],top=G(ep?Math.max(0,ep.y-0.03):0,bTo),bot=G(Math.min(1,vMaxY[focus.id]+0.02),bTo);
+  const lo=toX[terms[tLo[focus.id]].id]-0.6,hi=toX[terms[tHi[focus.id]].id]+0.6;
+  if(mode==='V'){const kx=pw/(hi-lo),ky=ph/Math.max(bot-top,1e-3);setView({kx,ox:M.L-lo*kx,ky,oy:M.T-top*ky});return}
+  const ky=ph/(hi-lo),kx=pw/Math.max(bot-top,1e-3);setView({kx,ox:M.L-top*kx,ky,oy:M.T-lo*ky});
+}
+function focusScreen(b){return withTarget(()=>{const[u,v]=base(toX[focus.id],focusY);return[b.ox+u*b.kx,b.oy+v*b.ky]})}
+function follow(){
+  const b={...(vTo||view)},[x,y]=focusScreen(b);let moved=false;
+  if(x<M.L+40||x>W-M.R-40){b.ox+=(M.L+(W-M.R-M.L)/2)-x;moved=true}
+  if(y<M.T+20||y>H-M.B-20){b.oy+=(M.T+(H-M.B-M.T)/2)-y;moved=true}
+  if(moved){atFit=false;setView(b)}
+}
+// The zoom the person chose. Neighbour framing only ever zooms out from it, and returns to it.
+const kOf=v=>mode==='C'?isoK(v):mode==='V'?v.kx:v.ky;
+function rememberZoom(v){userK=kOf(v)}
+// Keep the focus and both sideways targets on screen: pan if that is enough,
+// zoom out only if they cannot fit at the chosen zoom.
+function frameNeighbours(){
+  const lvl=n=>sideMode==='cut'?Math.min(cutY,n.y):n.y;
+  const pts=[[toX[focus.id],focusY]];
+  for(const n of[nb.prev,nb.next]) if(n) pts.push([toX[n.id],lvl(n)]);
+  const m=40,pw=W-M.L-M.R,ph=H-M.T-M.B,cur={...(vTo||view)},uk=userK??kOf(fitView());
+  const axisFit=(o,k,a0,a1,lo,len)=>{const x0=o+a0*k,x1=o+a1*k;
+    if(x1-x0>len-2*m) return o+(lo+len/2)-(x0+x1)/2;
+    if(x0<lo+m) return o+(lo+m-x0); if(x1>lo+len-m) return o-(x1-(lo+len-m)); return o};
+  if(mode!=='C'){
+    const V=mode==='V',b={...cur},fs=toX[focus.id];
+    if(V) b.kx=uk; else b.ky=uk; clampScale(b);
+    if(V) b.ox=(cur.ox+fs*cur.kx)-fs*b.kx; else b.oy=(cur.oy+fs*cur.ky)-fs*b.ky;   // focus stays put
+    let s0=Infinity,s1=-Infinity; for(const[sl]of pts){s0=Math.min(s0,sl);s1=Math.max(s1,sl)}
+    const lo=V?M.L:M.T,len=V?pw:ph;
+    if((s1-s0)*(V?b.kx:b.ky)>len-2*m){const k=(len-2*m)/Math.max(s1-s0,1e-6);if(V)b.kx=k;else b.ky=k;clampScale(b)}
+    if(V) b.ox=axisFit(b.ox,b.kx,s0,s1,lo,len); else b.oy=axisFit(b.oy,b.ky,s0,s1,lo,len);
+    const[x,y]=focusScreen(b);
+    if(V&&(y<M.T+20||y>H-M.B-20)) b.oy+=(M.T+(H-M.B-M.T)/2)-y;
+    if(!V&&(x<M.L+20||x>W-M.R-20)) b.ox+=(M.L+(W-M.R-M.L)/2)-x;
+    setView(b); return;
+  }
+  const kF=isoK(fitC()),[a,c]=isoC();
+  const boxAt=k=>withTarget(()=>{bend=bendFromZoom(k/kF);let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;
+    for(const[sl,y]of pts){const[u,w]=base(sl,y);x0=Math.min(x0,u);x1=Math.max(x1,u);y0=Math.min(y0,w);y1=Math.max(y1,w)}return[x0,x1,y0,y1]});
+  let k=clamp(uk,kF,kMaxC()),box=boxAt(k);
+  for(let it=0;it<5;it++){
+    const need=Math.min((pw-2*m)/Math.max((box[1]-box[0])*a,1e-9),(ph-2*m)/Math.max((box[3]-box[2])*c,1e-9));
+    if(need>=k) break; k=Math.max(kF,need); box=boxAt(k);
+  }
+  const fsc=focusScreen(cur),fb=withTarget(()=>{bend=bendFromZoom(k/kF);return base(toX[focus.id],focusY)});
+  const v={kx:k*a,ky:k*c,ox:fsc[0]-fb[0]*k*a,oy:fsc[1]-fb[1]*k*c};
+  v.ox=axisFit(v.ox,v.kx,box[0],box[1],M.L,pw); v.oy=axisFit(v.oy,v.ky,box[2],box[3],M.T,ph);
+  setView(v);
+}
+function zoomAt(f,mx,my,slotOnly){
+  if(fisheye){mag=clamp(mag*Math.pow(f,0.5),0.12,0.95);relayoutNow();readout();return}
+  vTo=null;
+  if(mode==='C'){
+    const kF=isoK(fitC()),k1=clamp(isoK(view)*f,kF,kMaxC()),b0=bend,b1=bendFromZoom(k1/kF),[a,b]=isoC();
+    // while the shape is bending, zoom about the focus so it stays put
+    const pin=focus&&!(b0===1&&b1===1);
+    let ax=mx,ay=my; if(pin){const q=PG(curX[focus.id],G(focusY));ax=q[0];ay=q[1]}
+    let U=(ax-view.ox)/view.kx,V=(ay-view.oy)/view.ky;
+    view.kx=k1*a; view.ky=k1*b; bend=b1;
+    if(pin){[U,V]=baseG(curX[focus.id],G(focusY))}
+    view.ox=ax-U*view.kx; view.oy=ay-V*view.ky;
+    Object.assign(view,clampPan({...view})); atFit=false; rememberZoom(view); kick(); return;
+  }
+  const u=(mx-view.ox)/view.kx,w=(my-view.oy)/view.ky;
+  let fx=f,fy=f; if(slotOnly){if(mode==='V')fy=1;else fx=1}
+  const v=clampScale({...view,kx:view.kx*fx,ky:view.ky*fy}); v.ox=mx-u*v.kx; v.oy=my-w*v.ky;
+  Object.assign(view,clampPan(v)); atFit=false; rememberZoom(view); kick();
+}
+function setMode(m){
+  if(m===mode) return;
+  const from=mode,morph=(from==='C')!==(m==='C');
+  if(m==='C') orient=from; else orient=m;
+  mode=m; M=margins();
+  document.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===m));
+  $('spin').disabled=m!=='C';
+  if(morph){
+    bendFrom=bend; anchFrom=anch; bendTo=m==='C'?1:0; anchTo=m==='C'?0:1;
+    if(DUR===0){bend=bendTo;anch=anchTo;morphStart=-1}else morphStart=performance.now();
+  }else{bend=0;anch=1;morphStart=-1}
+  atFit=true; animateTo();
+  setView(fitView(),morph,DUR,true); rememberZoom(fitView());
+  legend(); readout(); kick();
+}
+
+/* ---------- animation loop ---------- */
+const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+function kick(){if(!raf)raf=requestAnimationFrame(frame)}
+function frame(now){
+  raf=0;let more=false;
+  if(animStart>=0){const t=Math.min(1,(now-animStart)/DUR),e=ease(t);
+    for(let i=0;i<curX.length;i++)curX[i]=fromX[i]+(toX[i]-fromX[i])*e;
+    sT=sTFrom+(sTTo-sTFrom)*e;
+    for(const k in band) band[k]=bFrom[k]+(bTo[k]-bFrom[k])*e;
+    if(t<1)more=true;else animStart=-1}
+  if(morphStart>=0){const t=Math.min(1,(now-morphStart)/DUR),e=ease(t);
+    bend=bendFrom+(bendTo-bendFrom)*e; anch=anchFrom+(anchTo-anchFrom)*e;
+    if(t<1)more=true;else{morphStart=-1;bend=bendTo;anch=anchTo}}
+  if(vTo){const t=Math.min(1,(now-vStart)/vDur),e=ease(t);for(const k in vTo)view[k]=vFrom[k]+(vTo[k]-vFrom[k])*e;if(t<1)more=true;else vTo=null}
+  if(mode==='C'&&morphStart<0) bend=bendFromZoom(isoK(view)/isoK(fitC()));
+  draw(); if(more) kick();
+}
+
+/* ---------- drawing ---------- */
+function readTheme(){
+  const cs=getComputedStyle(document.documentElement),g=k=>cs.getPropertyValue(k).trim();
+  T={bg:g('--canvas'),ink:g('--ink'),muted:g('--muted'),grid:g('--grid'),band:g('--band'),edge:g('--edge'),thread:g('--thread'),halo:g('--halo'),cut:g('--cut'),
+     clade:[1,2,3,4,5,6,7,8].map(i=>g('--c'+i))};
+  kick();
+}
+function nice(x){const p=Math.pow(10,Math.floor(Math.log10(x))),m=x/p;return(m<1.5?1:m<3.5?2:m<7.5?5:10)*p}
+// Ticks per band, each band with its own spacing, so compressed zones stay readable.
+function zoneTicks(yLo,yHi,ds){
+  const out=[];
+  for(const[z0,z1]of[[0,band.a],[band.a,band.b],[band.b,1]]){
+    const lo=Math.max(z0,yLo),hi=Math.min(z1,yHi); if(hi-lo<=1e-9) continue;
+    const px=(G(hi)-G(lo))*ds; if(px<10) continue;
+    const step=nice(Math.max((hi-lo)*Dmax/Math.max(1,px/52),1e-9)),dig=step<0.01?3:step<0.1?2:step<1?1:0;
+    for(let u=Math.ceil(lo*Dmax/step-1e-9)*step;u<=hi*Dmax+1e-9;u+=step) out.push([G(u/Dmax),u.toFixed(dig)]);
+  }
+  out.sort((a,b)=>a[0]-b[0]);
+  const kept=[];for(const t of out){if(!kept.length||(t[0]-kept[kept.length-1][0])*ds>=18)kept.push(t)}
+  return kept;
+}
+function compressedZones(){
+  if(!bandsOn) return[];
+  const z=[],{a,b,ga,gb}=band;
+  if(a>1e-6&&ga<a*0.97) z.push([0,ga,ga/a]);
+  if(b<1-1e-6&&(1-gb)<(1-b)*0.97) z.push([gb,1,(1-gb)/(1-b)]);
+  return z;
+}
+const MONO='"JetBrains Mono", ui-monospace, Menlo, Consolas, monospace';
+function pill(c,t,x,y){const w=c.measureText(t).width;const x0=c.textAlign==='right'?x-w:c.textAlign==='center'?x-w/2:x;
+  c.fillStyle=T.bg;c.globalAlpha=.85;c.fillRect(x0-3,y-7,w+6,14);c.globalAlpha=1;c.fillStyle=T.muted;c.fillText(t,x,y)}
+function drawAxisStrip(c){
+  const ds=depthScale(),zones=compressedZones();
+  c.font='10.5px '+MONO;
+  if(mode==='V'){
+    for(const[g0,g1,f]of zones){const y0=view.oy+g0*view.ky,y1=view.oy+g1*view.ky;
+      c.fillStyle=T.band;c.fillRect(M.L,y0,W-M.L-M.R,y1-y0);
+      c.fillStyle=T.muted;c.globalAlpha=.4;c.fillRect(M.L,Math.round(g0>0?y0:y1)-.5,W-M.L-M.R,1);c.globalAlpha=1;
+      if(y1-y0>16){c.textAlign='right';c.textBaseline='middle';c.fillText('×'+f.toFixed(2),W-M.R-4,(y0+y1)/2)}}
+    c.textAlign='right'; c.textBaseline='middle';
+    const yLo=Ginv(clamp((M.T-view.oy)/view.ky,0,1)),yHi=Ginv(clamp((H-M.B-view.oy)/view.ky,0,1));
+    for(const[g,t]of zoneTicks(yLo,yHi,ds)){const py=view.oy+g*view.ky;
+      c.fillStyle=T.grid;c.fillRect(M.L,Math.round(py)-.5,W-M.L-M.R,1);c.fillStyle=T.muted;c.fillText(t,M.L-8,py)}
+    c.save(); c.translate(12,M.T+(H-M.B-M.T)/2); c.rotate(-Math.PI/2); c.textAlign='center'; c.font='10px '+MONO; c.fillText('DISTANCE FROM ROOT',0,0); c.restore();
+  }else{
+    for(const[g0,g1,f]of zones){const x0=view.ox+g0*view.kx,x1=view.ox+g1*view.kx;
+      c.fillStyle=T.band;c.fillRect(x0,M.T,x1-x0,H-M.T-M.B);
+      c.fillStyle=T.muted;c.globalAlpha=.4;c.fillRect(Math.round(g0>0?x0:x1)-.5,M.T,1,H-M.T-M.B);c.globalAlpha=1;
+      if(x1-x0>40){c.textAlign='center';c.textBaseline='bottom';c.fillText('×'+f.toFixed(2),(x0+x1)/2,H-M.B-4)}}
+    c.textAlign='center'; c.textBaseline='bottom';
+    const yLo=Ginv(clamp((M.L-view.ox)/view.kx,0,1)),yHi=Ginv(clamp((W-M.R-view.ox)/view.kx,0,1));
+    for(const[g,t]of zoneTicks(yLo,yHi,ds)){const px=view.ox+g*view.kx;
+      c.fillStyle=T.grid;c.fillRect(Math.round(px)-.5,M.T,1,H-M.T-M.B);c.fillStyle=T.muted;c.fillText(t,px,M.T-6)}
+    c.textAlign='left'; c.textBaseline='top'; c.font='10px '+MONO; c.fillText('DISTANCE FROM ROOT →',M.L,4);
+  }
+}
+// Circle and in-between shapes: rings of constant depth, labelled along the anchor spoke.
+function drawAxisBent(c){
+  const ds=depthScale(),zones=compressedZones();
+  c.font='10.5px '+MONO; c.lineWidth=1;
+  for(const[g0,g1]of zones){const p=new Path2D();iso(p,g1,true,false);iso(p,g0,false,true);p.closePath();c.fillStyle=T.band;c.fill(p);
+    const e=new Path2D();iso(e,g0>0?g0:g1,true,false);c.strokeStyle=T.muted;c.globalAlpha=.4;c.stroke(e);c.globalAlpha=1}
+  const tk=zoneTicks(0,1,ds);
+  for(const[g]of tk){if(g<=0)continue;const p=new Path2D();iso(p,g,true,false);c.strokeStyle=T.grid;c.stroke(p)}
+  c.textBaseline='middle';
+  const lab=(g,t,side)=>{const[x,y]=PG(sT,g);
+    if(orient==='V'){c.textAlign=side<0?'right':'left';pill(c,t,x+side*10,y)}else{c.textAlign='center';pill(c,t,x,y+side*10)}};
+  for(const[g,t]of tk) if(g>0) lab(g,t,-1);
+  for(const[g0,g1,f]of zones) if((g1-g0)*ds>16) lab((g0+g1)/2,'×'+f.toFixed(2),1);
+}
+function clipRect(c,forLabels){
+  if(mode==='C') return;
+  c.beginPath();
+  if(mode==='V') c.rect(M.L-8,0,W-M.L+8,forLabels?H:H-M.B+3);
+  else c.rect(0,M.T-8,forLabels?W:W-M.R+3,H-M.T+8);
+  c.clip();
+}
+function slotPx(lf){
+  const[x,y]=P(curX[lf.id],lf.y);let d=Infinity;
+  for(const j of[lf.ti-1,lf.ti+1]) if(j>=0&&j<terms.length){const q=P(curX[terms[j].id],lf.y);d=Math.min(d,Math.hypot(q[0]-x,q[1]-y))}
+  return isFinite(d)?d:99;
+}
+function draw(){
+  const c=ctx; c.setTransform(dpr,0,0,dpr,0,0);
+  c.fillStyle=T.bg; c.fillRect(0,0,W,H);
+  if(isStrip()) drawAxisStrip(c); else drawAxisBent(c);
+  c.save(); clipRect(c,false);
+
+  // edges, grouped by colour and emphasis
+  const groups=new Map(),get=k=>{let p=groups.get(k);if(!p){p=new Path2D();groups.set(k,p)}return p};
+  const fl=focus?focus.leafLo:0,fh=focus?focus.leafHi:N-1,fY=focus?focus.y:0,[sa,sb]=slotRange();
+  // comb blocks: a tinted slab over the depth window each comb masks
+  for(const cb of combs){
+    let s0=Infinity,s1=-Infinity; for(const t of cb.teeth){const x=curX[t.id];if(x<s0)s0=x;if(x>s1)s1=x}
+    if(s1<sa||s0>sb) continue;
+    const g0=G(cb.head.y),g1=G(cb.bottom),m=samplesFor(s1-s0),p=new Path2D();
+    for(let i=0;i<=m;i++){const q=PG(s0+(s1-s0)*i/m,g0);i?p.lineTo(q[0],q[1]):p.moveTo(q[0],q[1])}
+    for(let i=0;i<=m;i++){const q=PG(s1-(s1-s0)*i/m,g1);p.lineTo(q[0],q[1])}
+    p.closePath(); c.fillStyle=T.edge; c.globalAlpha=Math.min(0.3,0.07+0.022*cb.abs.length); c.fill(p); c.globalAlpha=1;
+  }
+  for(const n of nodes){
+    if(!isNav(n)) continue;
+    const col=colourMode==='clade'&&n.clade>=0?n.clade:8;
+    const key=col*2+(n.leafLo>=fl&&n.leafHi<=fh&&n.y>=fY?1:0);
+    const sl=curX[n.id],ep=effPar[n.id];
+    if(ep&&sl>=sa&&sl<=sb) seg(get(key),sl,ep.y,n.y);
+    const ks=effKids[n.id];
+    if(ks.length>1){let s0=Infinity,s1=-Infinity;for(const k of ks){const x=curX[k.id];if(x<s0)s0=x;if(x>s1)s1=x}
+      if(s1>=sa&&s0<=sb) bar(get(key),n.y,Math.max(s0,sa),Math.min(s1,sb))}
+  }
+  c.lineCap='butt'; c.lineJoin='round';
+  for(const[k,p]of groups){const col=k>>1,em=k&1;
+    c.strokeStyle=col===8?T.edge:T.clade[col]; c.globalAlpha=em?1:0.42; c.lineWidth=em?1.6:1; c.stroke(p)}
+  c.globalAlpha=1;
+
+  // hover, plus a ghost of whatever a hovered comb is masking
+  if(hover){
+    const ci=hoverComb();
+    if(ci>=0){
+      const cb=combs[ci],gp=new Path2D();
+      for(const a of[...cb.abs,...cb.teeth]) seg(gp,curX[a.id],a.parent.y,a.y);
+      for(const a of[cb.head,...cb.abs]){const ks=a.children.filter(k=>!hidden[k.id]);let s0=Infinity,s1=-Infinity;for(const k of ks){const x=curX[k.id];if(x<s0)s0=x;if(x>s1)s1=x}bar(gp,a.y,s0,s1)}
+      c.setLineDash([2,3]);c.strokeStyle=T.ink;c.globalAlpha=.5;c.lineWidth=1;c.stroke(gp);c.setLineDash([]);c.globalAlpha=1;
+    }
+    if(hover!==focus){
+      const hp=new Path2D(),sl=curX[hover.id],ep=effPar[hover.id],ks=effKids[hover.id];
+      if(ep) seg(hp,sl,ep.y,hover.y);
+      if(ks.length>1){let s0=Infinity,s1=-Infinity;for(const k of ks){const x=curX[k.id];if(x<s0)s0=x;if(x>s1)s1=x}bar(hp,hover.y,s0,s1)}
+      c.strokeStyle=T.ink;c.globalAlpha=.55;c.lineWidth=2.5;c.stroke(hp);c.globalAlpha=1;
+    }
+  }
+
+  // cut line, drawn a few pixels below a fork so it reads as "the next level down"
+  const gCut=G(cutY)+(cutBelow?5/depthScale():0);
+  if(focus&&sideMode==='cut'){
+    c.setLineDash([4,4]); c.strokeStyle=T.cut; c.lineWidth=1; c.globalAlpha=.75;
+    const p=new Path2D(); iso(p,gCut,true,false); c.stroke(p); c.setLineDash([]); c.globalAlpha=1;
+  }
+
+  // the thread
+  if(threadLeaf){
+    c.lineJoin='round'; c.lineCap='round';
+    const tp=new Path2D(); let a=threadLeaf,q=P(curX[a.id],a.y); tp.moveTo(q[0],q[1]);
+    while(effPar[a.id]){const p=effPar[a.id];q=P(curX[a.id],p.y);tp.lineTo(q[0],q[1]);barTo(tp,p.y,curX[a.id],curX[p.id]);a=p}
+    const st=stubPoint(); tp.lineTo(st[0],st[1]);
+    c.strokeStyle=T.halo; c.lineWidth=10; c.stroke(tp);
+    c.strokeStyle=T.thread; c.lineWidth=2.4; c.stroke(tp);
+  }
+
+  // neighbour targets and focus marker
+  if(focus){
+    const glyph=orient==='H'?['↑','↓']:['←','→'];
+    c.font='600 11px '+MONO; c.textAlign='center'; c.textBaseline='middle';
+    [[nb.prev,glyph[0]],[nb.next,glyph[1]]].forEach(([n,gl])=>{ if(!n) return;
+      const sl=curX[n.id],g=sideMode==='cut'?Math.min(gCut,G(n.y)):G(n.y),[x,y]=PG(sl,g);
+      c.fillStyle=T.bg; c.strokeStyle=T.cut; c.lineWidth=1.6;
+      c.beginPath(); c.arc(x,y,4.5,0,TAU); c.fill(); c.stroke();
+      const o=outwardAt(sl,Ginv(g)); c.fillStyle=T.cut; c.fillText(gl,x-o[0]*12,y-o[1]*12);
+    });
+    const fg=sideMode==='cut'&&cutBelow&&focusY===cutY?Math.min(gCut,G(focus.y)):G(focusY);
+    const[fx,fy]=PG(curX[focus.id],fg);
+    c.fillStyle=T.bg; c.strokeStyle=T.thread; c.lineWidth=2.5;
+    c.beginPath(); c.arc(fx,fy,7,0,TAU); c.fill(); c.stroke();
+    c.fillStyle=T.thread; c.beginPath(); c.arc(fx,fy,2.6,0,TAU); c.fill();
+  }
+  c.restore();
+
+  // leaf labels at each tip, written outward, wherever there is room
+  c.save(); clipRect(c,true); c.textBaseline='middle';
+  const lab=lf=>{const sl=curX[lf.id],[x,y]=P(sl,lf.y);if(x<-80||x>W+80||y<-80||y>H+80)return;
+    const o=outwardAt(sl,lf.y),a=Math.atan2(o[1],o[0]);c.save();c.translate(x+o[0]*7,y+o[1]*7);
+    if(Math.cos(a)<-1e-6){c.rotate(a+Math.PI);c.textAlign='right'}else{c.rotate(a);c.textAlign='left'}
+    c.fillText(lf.label,0,0);c.restore()};
+  if(fisheye||!isStrip()||(terms.length>1&&slotPx(terms[0])>=11)){
+    c.font='10.5px '+MONO; c.fillStyle=T.muted;
+    for(const lf of terms){if(lf===threadLeaf)continue;const[x,y]=P(curX[lf.id],lf.y);if(x<-80||x>W+80||y<-80||y>H+80)continue;if(slotPx(lf)>=11)lab(lf)}
+  }
+  if(threadLeaf){c.font='600 11px '+MONO;c.fillStyle=T.thread;lab(threadLeaf)}
+  c.restore();
+
+  // hover label on top
+  if(hover){
+    const[x,y]=P(curX[hover.id],hover.y);
+    const ci=hoverComb(),hb=term[hover.id]&&!hover.leaf?hiddenBelow(hover):0;
+    const txt=(term[hover.id]?hover.label+(hb?` · ${hb} trimmed`:''):`${hover.label} · ${nTerms(hover)} tips`)+(ci>=0&&combs[ci].head===hover?` · comb masks ${combs[ci].abs.length} forks`:'');
+    c.font='11px '+MONO; c.textAlign='left'; c.textBaseline='middle';
+    const w=c.measureText(txt).width+10, tx=clamp(x+10,4,W-w-4), ty=clamp(y-14,12,H-12);
+    c.fillStyle=T.bg; c.globalAlpha=.92; c.fillRect(tx,ty-9,w,18); c.globalAlpha=1;
+    c.fillStyle=T.ink; c.fillText(txt,tx+5,ty);
+  }
+}
+
+function hoverComb(){
+  if(!hover) return -1;
+  const ci=combOf[hover.id]; if(ci>=0&&combs[ci].head===hover) return ci;
+  const p=effPar[hover.id]; if(p){const cj=combOf[p.id];if(cj>=0&&combs[cj].head===p) return cj}
+  return -1;
+}
+/* ---------- readout & key legend ---------- */
+const units=v=>(v*Dmax).toFixed(3);
+function readout(){
+  if(!focus) return;
+  $('r-focus').textContent=focus.label;
+  $('r-kind').textContent=(term[focus.id]?(focus.leaf?'leaf':`trimmed fork · ${hiddenBelow(focus)} hidden`):`cluster · ${nTerms(focus)} tips`)+(combOf[focus.id]>=0&&combs[combOf[focus.id]].head===focus?' · comb':'')+(focusY<focus.y-1e-12?' · mid-branch':'');
+  $('r-d').textContent=units(focusY);
+  $('r-below').textContent=units(vMaxY[focus.id]-focus.y);
+  $('r-depth').textContent=effDepth[focus.id];
+  $('r-simp').textContent=(cutLen>0||colLen>0)?`${N-visLeafCount} leaves trimmed · ${combs.length} combs`:'off';
+  $('r-clade').textContent=focus.clade>=0?'ABCDEFGH'[focus.clade]:'backbone';
+  $('r-thread').textContent=threadLeaf?threadLeaf.label:'–';
+  $('r-cut').textContent=sideMode==='cut'?`cut at ${units(cutY)}`:`depth ${depthRef}`;
+  $('r-mag-wrap').hidden=!fisheye; $('r-mag').textContent=Math.round(mag*100)+'% target';
+}
+function keymap(){return orient==='H'?{parent:'ArrowLeft',child:'ArrowRight',prev:'ArrowUp',next:'ArrowDown'}:{parent:'ArrowUp',child:'ArrowDown',prev:'ArrowLeft',next:'ArrowRight'}}
+function legend(){
+  const h=orient==='H',k=(a)=>`<kbd>${a}</kbd>`;
+  const wheel=fisheye?'Wheel sets magnification':mode==='C'?'Zoom in to unroll · drag pans':'Wheel zooms · drag pans';
+  $('keys').innerHTML=
+    `<span>${k(h?'←':'↑')}parent</span><span>${k(h?'→':'↓')}down the thread</span>`+
+    `<span>${k(h?'↑':'←')}${k(h?'↓':'→')}branches below the fork</span>`+
+    `<span>${k('F')}fit cluster</span><span>${k('0')}fit all</span><span>${k('V')}${k('H')}${k('C')}layout</span>`+
+    `<span>${wheel} · click a branch</span>`;
+}
+
+/* ---------- hit testing & input ---------- */
+let segT=0;
+function distSeg(px,py,ax,ay,bx,by){const dx=bx-ax,dy=by-ay,l=dx*dx+dy*dy;let t=l?((px-ax)*dx+(py-ay)*dy)/l:0;t=t<0?0:t>1?1:t;segT=t;return Math.hypot(px-ax-t*dx,py-ay-t*dy)}
+function hit(mx,my,tol){
+  let best=null,bd=tol,by=0; const[sa,sb]=slotRange(),ds=depthScale();
+  for(const n of nodes){
+    if(!isNav(n)) continue;
+    const sl=curX[n.id]; if(sl<sa-2||sl>sb+2) continue;
+    const ep=effPar[n.id],py=ep?ep.y:0,B=P(sl,n.y),A=ep?P(sl,py):stubPoint();
+    let d=distSeg(mx,my,A[0],A[1],B[0],B[1]);
+    const gp=G(py),gn=G(n.y),g=gp+segT*(gn-gp); let y=ep?Ginv(g):n.y;
+    if((gn-g)*ds<8||(ep&&(g-gp)*ds<3)) y=n.y;   // snap near the fork; never sit on the parent's bar
+    if(term[n.id]){const o=outwardAt(sl,n.y),d2=distSeg(mx,my,B[0],B[1],B[0]+o[0]*52,B[1]+o[1]*52);if(d2<d){d=d2;y=n.y}}
+    if(d<bd){bd=d;best=n;by=y}
+    const ks=effKids[n.id];
+    if(ks.length>1){let s0=Infinity,s1=-Infinity;for(const k of ks){const x=curX[k.id];if(x<s0)s0=x;if(x>s1)s1=x}
+      const m=samplesFor(s1-s0);let q0=PG(s0,gn);
+      for(let i=1;i<=m;i++){const q1=PG(s0+(s1-s0)*i/m,gn),d2=distSeg(mx,my,q0[0],q0[1],q1[0],q1[1]);if(d2<bd){bd=d2;best=n;by=n.y}q0=q1}}
+  }
+  return best?{n:best,y:by}:null;
+}
+function pos(e){const r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]}
+let drag=null;
+cv.addEventListener('pointerdown',e=>{cv.focus({preventScroll:true});drag={x:e.clientX,y:e.clientY,ox:view.ox,oy:view.oy,moved:false,touch:e.pointerType==='touch'};cv.setPointerCapture(e.pointerId)});
+cv.addEventListener('pointermove',e=>{
+  const[mx,my]=pos(e);
+  if(drag){
+    const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+    if(!drag.moved&&Math.hypot(dx,dy)>4) drag.moved=true;
+    if(drag.moved){vTo=null;view.ox=drag.ox+dx;view.oy=drag.oy+dy;Object.assign(view,clampPan({...view}));atFit=false;kick()}
+    return;
+  }
+  const h=hit(mx,my,9),hn=h&&h.n; if(hn!==hover){hover=hn;cv.classList.toggle('pick',!!hn);kick()}
+});
+cv.addEventListener('pointerup',e=>{
+  if(drag&&!drag.moved){const[mx,my]=pos(e),h=hit(mx,my,drag.touch?18:9);if(h)focusNode(h.n,{leaf:term[h.n.id]?h.n:undefined,y:h.y})}
+  drag=null;
+});
+cv.addEventListener('pointerleave',()=>{if(hover){hover=null;kick()}});
+cv.addEventListener('wheel',e=>{
+  e.preventDefault(); const[mx,my]=pos(e);
+  if(!fisheye&&mode!=='C'&&Math.abs(e.deltaX)>Math.abs(e.deltaY)){vTo=null;view.ox-=e.deltaX;Object.assign(view,clampPan({...view}));atFit=false;kick()}
+  else zoomAt(Math.exp(-(Math.abs(e.deltaY)>Math.abs(e.deltaX)?e.deltaY:e.deltaX)*(e.ctrlKey?0.01:0.0018)),mx,my,e.shiftKey);
+},{passive:false});
+
+addEventListener('keydown',e=>{
+  if((e.target.tagName==='SELECT'||(e.target.tagName==='INPUT'&&e.target.type!=='range'))||!focus||e.metaKey||e.ctrlKey||e.altKey) return;
+  const km=keymap();
+  switch(e.key){
+    case km.parent: if(effPar[focus.id]) focusNode(effPar[focus.id]); break;
+    case km.child: if(focusY<focus.y-1e-12) focusNode(focus); else if(!term[focus.id]) focusNode(effKids[focus.id].find(c=>contains(c,threadLeaf))); break;
+    case km.prev: if(nb.prev) focusNode(nb.prev,{keepRefs:true}); break;
+    case km.next: if(nb.next) focusNode(nb.next,{keepRefs:true}); break;
+    case'Home': focusNode(root); break;
+    case'f':case'F': fitFocus(); rememberZoom(vTo||view); break;
+    case'0': fitAll(); break;
+    case'v':case'V': setMode('V'); break;
+    case'h':case'H': setMode('H'); break;
+    case'c':case'C': setMode('C'); break;
+    case'+':case'=':{const[x,y]=P(curX[focus.id],focusY);zoomAt(1.5,x,y,true);break}
+    case'-':case'_':{const[x,y]=P(curX[focus.id],focusY);zoomAt(1/1.5,x,y,true);break}
+    default: return;
+  }
+  e.preventDefault();
+});
+
+/* ---------- controls ---------- */
+document.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click',()=>{setMode(b.dataset.mode);cv.focus()}));
+$('spin').addEventListener('change',e=>{spin=e.target.checked;animateTo();kick();cv.focus()});
+$('fish').addEventListener('change',e=>{
+  fisheye=e.target.checked; $('frame').disabled=fisheye;
+  if(fisheye){atFit=true;setView(fitView())}
+  animateTo(); readout(); legend(); kick(); cv.focus();
+});
+$('bands').addEventListener('change',e=>{bandsOn=e.target.checked;animateTo();kick();cv.focus()});
+$('frame').addEventListener('change',e=>{frameOn=e.target.checked;if(frameOn&&focus)frameNeighbours();cv.focus()});
+// sliders are quadratic so the fine end has more travel; max is half the tree's depth
+const sliderLen=v=>0.5*Math.pow(v/200,2);
+function sliderLabels(){$('cutV').textContent=cutLen>0?units(cutLen):'off';$('colV').textContent=colLen>0?units(colLen):'off'}
+$('cutR').addEventListener('input',e=>{cutLen=sliderLen(+e.target.value);sliderLabels();restructure()});
+$('colR').addEventListener('input',e=>{colLen=sliderLen(+e.target.value);sliderLabels();restructure()});
+$('win').addEventListener('change',e=>{winMode=e.target.value;restructure();cv.focus()});
+$('shape').addEventListener('change',e=>{shape=e.target.value;newTree();cv.focus()});
+$('size').addEventListener('change',()=>{newTree();cv.focus()});
+$('reseed').addEventListener('click',()=>{seed++;newTree();cv.focus()});
+$('order').addEventListener('change',e=>{orderMode=e.target.value;applyOrder();recomputeStructure();animateTo();if(focus){nb=neighbors();readout();if(frameOn&&!fisheye)frameNeighbours();else if(!fisheye)follow()}kick();cv.focus()});
+$('side').addEventListener('change',e=>{sideMode=e.target.value;if(focus){setRefs(focus,focusY);nb=neighbors();readout();if(frameOn&&!fisheye)frameNeighbours();kick()}cv.focus()});
+$('colour').addEventListener('change',e=>{colourMode=e.target.value;kick();cv.focus()});
+$('fitFocus').addEventListener('click',()=>{if(focus){fitFocus();rememberZoom(vTo||view)}cv.focus()});
+$('fitAll').addEventListener('click',()=>{fitAll();cv.focus()});
+
+function newTree(){
+  build(+$('size').value); userK=null; threadLeaf=null; hover=null; focus=root; setRefs(root);
+  computeLeafX(); layout(null,curX); toX.set(curX); animStart=-1; sT=sTFrom=sTTo=targetST(); band={...ID}; bFrom={...ID}; bTo={...ID};
+  nb={prev:null,next:null}; atFit=true; vTo=null; Object.assign(view,fitView()); sliderLabels(); readout(); kick();
+  const leaf=defaultLeaf(root); let f=leaf; while(f.parent&&f.parent.clade>=0) f=f.parent; f=navNode(f);
+  setTimeout(()=>focusNode(f,{leaf,noFollow:!frameOn&&!fisheye}),reduce?0:350);
+}
+function resize(){
+  const r=stage.getBoundingClientRect(); dpr=window.devicePixelRatio||1; W=Math.max(1,r.width); H=Math.max(1,r.height);
+  cv.width=Math.round(W*dpr); cv.height=Math.round(H*dpr); cv.style.width=W+'px'; cv.style.height=H+'px';
+  M=margins();
+  if(atFit) Object.assign(view,fitView()); else Object.assign(view,clampView({...view}));
+  kick();
+}
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',readTheme);
+new MutationObserver(readTheme).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+readTheme(); legend(); resize(); new ResizeObserver(resize).observe(stage);
+newTree();
+if(document.fonts) document.fonts.ready.then(kick);
+})();
+</script>
