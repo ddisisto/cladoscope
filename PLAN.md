@@ -30,7 +30,8 @@ All three feed one effective structure (`effPar` / `effKids` in the POC), so lat
 **Geometry**
 - Orientation is one of four directions: root at top, left, bottom or right.
 - Bend is a scalar from 0 to 1 that applies to any orientation. 0 is a straight strip; 1 is a closed circle.
-- "Zoom unrolls the circle" (`bendFromZoom` in the POC) is an optional linkage, not built in.
+- Zoom and bend are independent. The POC's zoom-linked bend (`bendFromZoom`) is dropped.
+- By default the spine is fixed in the viewport as well as straight in the layout (see step 6b).
 - Each leaf slot has a width. The fisheye is one source of widths; consumer lanes are another.
 
 **Content lanes.** Not split into left and right instances. Instead:
@@ -41,8 +42,7 @@ In a bent layout a lane is a wedge, so rectangular content mostly makes sense in
 
 **Navigation and input**
 - Markers on both axes: sideways neighbours, plus the parent and the next node down the spine.
-- Wheel pans along one axis, and Shift+wheel along the other. Ctrl+wheel zooms (trackpad pinch sends Ctrl+wheel).
-- In bent mode, wheel along the leaf axis may rotate.
+- Wheel scrolls along the depth axis. Ctrl+wheel zooms (trackpad pinch sends Ctrl+wheel). Leaf-axis panning (Shift+wheel, drag) applies only when the spine is not fixed.
 - With the fisheye on, Ctrl+wheel sets the magnification.
 - Input is scoped to the instance: no `window` key listeners, theme read from the container element or a theme object, no font loading.
 
@@ -87,9 +87,17 @@ In a bent layout a lane is a wedge, so rectangular content mostly makes sense in
     - **Renderer** (`src/view/render.ts`): edges by clade, comb slabs, cut line, spine with halo, focus and neighbour markers, depth ticks (margin for strips, rings for bends), and leaf labels where there is room.
     - **Demo** (`demo/`, `npm run dev`): uses the fixtures and handles arrow keys itself for now.
     - **Checked in Chrome:** strip, bends, orientations and fit focus. Cut and combs work, and 10k leaves animate at 60 fps.
-  - [ ] **6b. Input**: keys scoped to the canvas, wheel pans (Shift for the other axis, Ctrl/pinch zooms), drag to pan, click to focus, hover, hit-testing.
+  - [ ] **6b. Fixed spine, then input** (next up)
+    - **Fixed spine, the new default** (`anchor: 'spine'`): the spine is fixed on screen as well as straight in the layout. The projection origin (the spine's root point) stays at a fixed screen position for every bend, and the tree slides or turns under it. This is what a bend-1 circle already does, and it drops the camera's `1 − bend` anchor blend.
+      - **Position:** a fraction of the frame along the leaf axis, defaulting to 0.5 (centred). Apps with a content lane may want, say, 0.3.
+      - **Fit all:** fits the spine's depth range along the depth axis exactly. The slot scale fits the whole tree width W to the frame width, and anything past the frame on one side is cropped. The scale never changes on sideways moves, so nothing jumps. At bend 1, the whole circle fits.
+      - **Partial bends** fit the same way, which replaces the bounding-box fit for in-between arcs.
+      - **`anchor: 'free'`** keeps the current behaviour (camera pans freely; strip content stays still when the spine moves) for plain overviews of static trees.
+    - **Input:** keys scoped to the canvas (moved out of the demo), wheel scrolls along the depth axis, Ctrl/pinch zooms, drag pans, click to focus, hover, hit-testing.
+      - With a fixed spine there is no panning along the leaf axis (drag or wheel); keyboard and click navigation are unchanged.
+      - In `free` mode, Shift+wheel and drag pan along the leaf axis as planned.
   - [ ] **6c. Events, theming, markers on both axes**: `focuschange`, `spinechange`, `hover`; theme from the container's CSS variables or an object; parent and child markers.
-  - **Later tuning:** fits at partial bends leave more empty space than needed. Zoom-linked bend ("zoom unrolls the circle") is not built yet.
+  - **Decided:** zoom and bend stay independent; zoom-linked bend ("zoom unrolls the circle") is dropped. Zooming in near an edge approaches the flat view anyway. Fitting in-between bends is low priority: flat and round are the main shapes. The fixed spine should make the in-between fit simpler.
 - [ ] **7. Demo**: the POC controls rebuilt on the public API. Visitors can load their own data (Newick, JSON hierarchy, CSV rows) by pasting, uploading a file or dropping one on the page, as well as using the generators.
 - [ ] **8. Axis transforms** (spec still to be written, after seeing the demo): fisheye as a source of slot widths, depth bands, and the length map. Decide how they compose with the linear layout and projection before building.
 - [ ] **9. Lanes**: slot widths plus the geometry callback, with a demo of text along the spine.
