@@ -7,5 +7,7 @@ export { fromHierarchy, fromRows } from './model/build.js';
 export type { HierarchyAccessors, RowAccessors } from './model/build.js';
 export { Ordering, orderTree } from './model/order.js';
 export type { SiblingComparator, SiblingOrder } from './model/order.js';
+export { Simplified, pruneShort, reduceSubtrees, simplify } from './model/simplify.js';
+export type { SimplifyOptions } from './model/simplify.js';
 export { NewickError, fromNewick, parseNewick, parseNewickTrees } from './formats/newick.js';
 export type { FromNewickOptions, NewickNode, NewickParseOptions } from './formats/newick.js';

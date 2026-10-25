@@ -18,7 +18,12 @@ Working doc for turning `poc/cladoscope_poc.html` into the `cladoscope` library.
 **Hiding pipeline.** Hiding never moves a tip from its true depth, so the stages give the same result in any order. The stages are:
 1. **Prune**: a bottom-up measure (reduce over the subtree) plus a predicate. The POC's cut point is the case where the measure is the longest path to a tip and the predicate is a threshold. A pruned node's descendants are always pruned.
 2. **Collapse**: a set of nodes picked by the consumer, unioned with the prune result.
-3. **Combs**: data, `{head, bottom}`. The teeth are derived. Combs can come from the automatic generator (the POC slider), from the consumer, or both. Overlapping or nested combs merge.
+3. **Combs**: data, `{head, bottom}` with `bottom` an absolute distance from the root. The teeth are derived. Combs can come from the automatic generator (the POC slider), from the consumer, or both.
+   - **Region:** everything strictly below the head, down to `bottom`.
+   - **Conflict:** two combs share a head, or one's head lies inside the other's region. A head at or below another comb's bottom is ordinary nesting, not a conflict.
+   - **Structural:** a valid comb set stays valid as prune and collapse change. A comb whose head is hidden, or that absorbs nothing, is reported as inactive.
+   - **Handling:** by default (`overlap: 'error'`) a conflict throws. With `overlap: 'drop'`, combs are kept in list order, any that conflict with one already kept are dropped, and a warning is raised.
+   - **Automatic combs** stop at consumer comb heads, so the two never overlap.
 
 All three feed one effective structure (`effPar` / `effKids` in the POC), so later stages don't care where a hidden node came from. A map that changes branch lengths does move tips, so it runs before the pipeline, alongside depth bands.
 
@@ -55,7 +60,9 @@ In a bent layout a lane is a wedge, so rectangular content mostly makes sense in
   - [x] **2c. Fixtures** (`test/fixtures/`): the seven POC generators as seeded builders, plus three new shapes: `nary` (2–6 children, single-child nodes, zero-length branches), `chains` (token-trie-like single-child runs) and `flat` (directory-like wide forks). Every shape returns exactly the requested leaf count. Tests check that a tree grown node by node equals the bulk build.
   - [x] **2d. Sibling order** (`src/model/order.ts`): `orderTree(tree, order, prev?)` returns an `Ordering` snapshot with ordered children, pre-order with each node's position and range end (`contains(a, b)` is exact for any nodes, replacing the POC's binary-only `pi+2*count-1`), leaf order, and each node's leaf interval. The presets are `deepest-first`, `deepest-last`, `largest-first` and `insertion`; a custom comparator also works. Ties keep insertion order. `prev` is reused while the tree version and order match.
   - [x] **2e. Newick parser** (`src/formats/newick.ts`): `parseNewick`, `parseNewickTrees` (files with many trees) and `fromNewick` (straight to a Tree; datum is the `NewickNode`, keys are indices). Lenient about spaces in names, double quotes and a missing `;`. Keeps `[...]` comments on their node. Iterative. Errors give line and column. A missing length is 1 in a tree with no lengths at all and 0 otherwise; negative lengths become 0 unless `negativeLengths: 'error'` is set. Tested by round-tripping every fixture shape.
-- [ ] **3. Hiding pipeline**: prune (measure plus predicate), collapse set, combs as data with the automatic generator. Tests that tips keep their depth and that the stages commute.
+- [ ] **3. Hiding pipeline**
+  - [x] **3a. Prune and collapse** (`src/model/simplify.ts`): `simplify(ordering, { prune, collapsed })` returns a `Simplified` with hidden and collapsed flags, and the effective structure: parent, children, depth, terminals in display order, terminal intervals, deepest visible tip, hidden-leaf counts and `navNode`. `pruneShort(tree, minLength)` is the POC cut point; `reduceSubtrees` builds any bottom-up measure for custom predicates.
+  - [ ] **3b. Combs**: consumer combs `{head, bottom}` with overlap checking, the automatic generator (anchored or grid windows), absorbed nodes in the effective structure. Tests that combs never change the set of terminals.
 - [ ] **4. Layout and projection**: spine layout, orientation × bend, per-slot widths (the fisheye becomes a width source), depth bands. Test that nothing crosses.
 - [ ] **5. Navigation**: rename thread to spine, focus state machine, both sideways modes, memory of the last spine through each node, markers on both axes.
 - [ ] **6. View**: canvas renderer, per-instance state, scoped input with the new wheel mapping, theming, events (`focuschange`, `spinechange`, `hover`), indexed hit-testing.
