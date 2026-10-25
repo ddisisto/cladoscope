@@ -19,6 +19,7 @@
       h1 { margin: 0 auto 0 0; font-size: 17px; font-weight: 600; }
       .ctl { display: flex; flex-direction: column; gap: 3px; }
       .ctl label { font-size: 10.5px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+      .ctl .check { display: flex; align-items: center; gap: 6px; font-size: 13px; text-transform: none; letter-spacing: 0; color: var(--ink); margin-top: 5px; }
       .val { font-family: ui-monospace, monospace; text-transform: none; color: var(--ink); margin-left: 4px; }
       select, button { font: inherit; font-size: 13px; color: var(--ink); background: var(--panel); border: 1px solid var(--rule); border-radius: 5px; padding: 5px 9px; }
       button { cursor: pointer; }
@@ -73,8 +74,10 @@
           <select id="side"><option value="cut" selected>Depth line</option><option value="depth">Fork count</option></select></div>
         <div class="ctl"><label for="cut">Cut<span class="val" id="cutV">off</span></label>
           <input type="range" id="cut" min="0" max="200" value="0" /></div>
-        <div class="ctl"><label for="snap">Grid spacing<span class="val" id="snapV">off</span></label>
-          <input type="range" id="snap" min="0" max="200" value="0" /></div>
+        <div class="ctl"><label for="grid">Grid spacing<span class="val" id="gridV">auto</span></label>
+          <input type="range" id="grid" min="0" max="200" value="0" /></div>
+        <div class="ctl"><label for="snap">Snap</label>
+          <label class="check"><input type="checkbox" id="snap" /> forks to grid</label></div>
         <div class="ctl"><label>&nbsp;</label>
           <div style="display:flex;gap:6px"><button id="reseed" type="button">New tree</button><button id="fitFocus" type="button">Fit focus</button><button id="fitAll" type="button">Fit all</button></div></div>
       </header>

@@ -26,6 +26,13 @@ export interface CladoscopeOptions<T> {
   order?: SiblingOrder<T>;
   /** Prune, collapse and comb settings. */
   simplify?: SimplifyOptions;
+  /**
+   * Spacing of the depth grid: the grid lines and axis labels fall on its
+   * multiples. Left out or 0, they fall on round numbers that suit the zoom.
+   */
+  grid?: number;
+  /** Snap forks to the depth grid (see `SimplifyOptions.snap`). Needs `grid`. */
+  snap?: boolean;
   sideways?: SidewaysMode;
   orientation?: Orientation;
   /** 0 is a straight strip, 1 a closed circle. */
@@ -282,7 +289,9 @@ export class Cladoscope<T = unknown> {
     // so start again from fitting everything.
     const refit = (['orientation', 'anchor', 'spineAt'] as const).some((k) => k in next && next[k] !== prev[k]);
     if (refit) this.atFit = true;
-    if ('order' in next || 'simplify' in next) this.rebuild(true);
+    // The grid spacing only changes the drawing, unless forks snap to it.
+    const resnap = this.snapSpacing(prev) !== this.snapSpacing(this.opts);
+    if ('order' in next || 'simplify' in next || resnap) this.rebuild(true);
     else if (next.bend !== undefined || refit) this.relayout(true);
     if (!this.atFit && pinned && next.bend !== undefined && next.bend !== prev.bend) {
       const now = this.focusScreen()!;
@@ -506,7 +515,7 @@ export class Cladoscope<T = unknown> {
   private rebuild(animate: boolean): void {
     const tree = this.tree_;
     this.ordering_ = orderTree(tree, this.opts.order ?? 'deepest-first', this.ordering_?.tree === tree ? this.ordering_ : undefined);
-    this.simplified_ = simplify(this.ordering_, this.opts.simplify ?? {});
+    this.simplified_ = simplify(this.ordering_, this.simplifyOptions());
     this.clades = this.opts.colourClades === false ? new Int16Array(tree.size).fill(-1) : topClades(this.ordering_);
     if (!this.nav) this.nav = new Navigator(this.simplified_, this.opts.sideways ? { sideways: this.opts.sideways } : {});
     else this.nav.update(this.simplified_);
@@ -553,6 +562,16 @@ export class Cladoscope<T = unknown> {
   private currentShape(): Shape {
     const o = this.opts.orientation ?? 'down';
     return { orientation: o, bend: clamp01(this.sc.bend), width: this.sc.width, depth: this.sc.depth, centre: this.sc.centre };
+  }
+
+  private snapSpacing(o: CladoscopeOptions<T>): number {
+    return o.snap && o.grid && o.grid > 0 ? o.grid : 0;
+  }
+
+  // The view's snap setting, applied over the consumer's simplify options.
+  private simplifyOptions(): SimplifyOptions {
+    const snap = this.snapSpacing(this.opts), base = this.opts.simplify ?? {};
+    return snap ? { ...base, snap } : base;
   }
 
   private anchor(): Anchor {
@@ -667,7 +686,7 @@ export class Cladoscope<T = unknown> {
       depth: this.sc.depth,
       theme: this.theme,
       clades: this.clades,
-      snap: this.opts.simplify?.snap ?? 0,
+      grid: this.opts.grid ?? 0,
       hover: this.hover >= 0 && this.hover < tree.size && this.simplified_.navigable(this.hover) ? this.hover : -1,
       label: label ? (i) => label(i, tree) : (i) => String(tree.key(i)),
       canvasWidth: this.width,

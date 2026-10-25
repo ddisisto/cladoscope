@@ -4,7 +4,7 @@ import type { Projection } from '../layout/projection.js';
 import type { Simplified } from '../model/simplify.js';
 import type { Navigator } from '../nav/navigator.js';
 import type { Frame } from './camera.js';
-import { depthTicks } from './helpers.js';
+import { depthTicks, gridTicks } from './helpers.js';
 import type { Theme } from './theme.js';
 
 export interface Scene<T> {
@@ -18,8 +18,8 @@ export interface Scene<T> {
   depth: number;
   theme: Theme;
   clades: Int16Array;
-  /** Snap grid spacing, drawn as faint depth lines; 0 for none. */
-  snap: number;
+  /** Grid spacing for the depth lines and labels; 0 for automatic round-number ticks. */
+  grid: number;
   /** Node under the pointer, or -1. Its thread to the root is highlighted. */
   hover: number;
   label: (i: number) => string;
@@ -280,64 +280,52 @@ function drawAxis<T>(c: CanvasRenderingContext2D, sc: Scene<T>, isoLine: (p: Pat
   const { projection: P, theme: th, frame: fr } = sc;
   const o = P.point(0, 0), one = P.point(0, 1);
   const pxPerUnit = Math.hypot(one[0] - o[0], one[1] - o[1]);
-  const { values, digits } = depthTicks(0, sc.depth, pxPerUnit);
+  // A set grid spacing places the lines and labels; otherwise ticks fall on round numbers.
+  let lines: number[], labels: number[], format: (v: number) => string;
+  if (sc.grid > 0) ({ lines, labels, format } = gridTicks(0, sc.depth, sc.grid, pxPerUnit));
+  else {
+    const { values, digits } = depthTicks(0, sc.depth, pxPerUnit);
+    lines = labels = values;
+    format = (v) => v.toFixed(digits);
+  }
   c.font = `10.5px ${th.monoFont}`;
   c.lineWidth = 1;
-  // The snap grid, where its lines are far enough apart to read.
-  const grid: number[] = [];
-  if (sc.snap > 0 && sc.snap * pxPerUnit >= 8) for (let v = sc.snap; v <= sc.depth + 1e-9; v += sc.snap) grid.push(v);
-  if (P.bend < STRIP) {
-    const vertical = P.orientation === 'down' || P.orientation === 'up';
-    c.fillStyle = th.grid;
-    c.globalAlpha = 0.6;
-    for (const v of grid) {
-      const q = P.point(0, v);
-      if (vertical) c.fillRect(fr.left, Math.round(q[1]) - 0.5, fr.width, 1);
-      else c.fillRect(Math.round(q[0]) - 0.5, fr.top, 1, fr.height);
-    }
-    c.globalAlpha = 1;
-  } else if (grid.length) {
-    c.strokeStyle = th.grid;
-    c.globalAlpha = 0.6;
-    const p = new Path2D();
-    for (const v of grid) isoLine(p, v);
-    c.stroke(p);
-    c.globalAlpha = 1;
-  }
   if (P.bend < STRIP) {
     const vertical = P.orientation === 'down' || P.orientation === 'up';
     c.textBaseline = vertical ? 'middle' : 'bottom';
     c.textAlign = vertical ? 'right' : 'center';
-    for (const v of values) {
-      const q = P.point(0, v);
-      c.fillStyle = th.grid;
-      if (vertical) {
-        if (q[1] < fr.top - 1 || q[1] > fr.top + fr.height + 1) continue;
-        c.fillRect(fr.left, Math.round(q[1]) - 0.5, fr.width, 1);
-        c.fillStyle = th.muted;
-        c.fillText(v.toFixed(digits), fr.left - 8, q[1]);
-      } else {
-        if (q[0] < fr.left - 1 || q[0] > fr.left + fr.width + 1) continue;
-        c.fillRect(Math.round(q[0]) - 0.5, fr.top, 1, fr.height);
-        c.fillStyle = th.muted;
-        c.fillText(v.toFixed(digits), q[0], fr.top - 6);
-      }
+    // Screen position along the depth axis, or null when outside the plot.
+    const at = (v: number) => {
+      const q = P.point(0, v), a = vertical ? q[1] : q[0];
+      const lo = vertical ? fr.top : fr.left, hi = lo + (vertical ? fr.height : fr.width);
+      return a < lo - 1 || a > hi + 1 ? null : a;
+    };
+    c.fillStyle = th.grid;
+    for (const v of lines) {
+      const a = at(v);
+      if (a === null) continue;
+      if (vertical) c.fillRect(fr.left, Math.round(a) - 0.5, fr.width, 1);
+      else c.fillRect(Math.round(a) - 0.5, fr.top, 1, fr.height);
+    }
+    c.fillStyle = th.muted;
+    for (const v of labels) {
+      const a = at(v);
+      if (a === null) continue;
+      if (vertical) c.fillText(format(v), fr.left - 8, a);
+      else c.fillText(format(v), a, fr.top - 6);
     }
     return;
   }
   c.strokeStyle = th.grid;
-  for (const v of values) {
-    if (v <= 0) continue;
-    const p = new Path2D();
-    isoLine(p, v);
-    c.stroke(p);
-  }
+  const rings = new Path2D();
+  for (const v of lines) if (v > 0) isoLine(rings, v);
+  c.stroke(rings);
   c.textBaseline = 'middle';
   c.textAlign = 'center';
   const centre = sc.nav.spine >= 0 ? sc.x[sc.nav.spine]! : 0;
-  for (const v of values) {
+  for (const v of labels) {
     if (v <= 0) continue;
-    const [px, py] = P.point(centre, v), text = v.toFixed(digits), w = c.measureText(text).width;
+    const [px, py] = P.point(centre, v), text = format(v), w = c.measureText(text).width;
     // Offset across the spine so the label doesn't sit on the spine itself.
     const side = P.orientation === 'down' || P.orientation === 'up' ? [-(w / 2 + 10), 0] : [0, -10];
     c.fillStyle = th.background;

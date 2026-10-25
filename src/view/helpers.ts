@@ -22,6 +22,29 @@ export function depthTicks(lo: number, hi: number, pxPerUnit: number, minGapPx =
 }
 
 /**
+ * Depth lines and labels for a fixed grid spacing: lines on multiples of the
+ * spacing, thinned to every 2nd, 5th, 10th... line until they are at least
+ * `minLineGapPx` apart, and labels on a subset of those at least
+ * `minLabelGapPx` apart. Values are exact multiples of the spacing.
+ */
+export function gridTicks(lo: number, hi: number, spacing: number, pxPerUnit: number, minLineGapPx = 8, minLabelGapPx = 52): { lines: number[]; labels: number[]; format: (v: number) => string } {
+  const format = (v: number) => String(+v.toFixed(Math.max(0, Math.min(6, Math.ceil(-Math.log10(spacing)) + 2))));
+  if (!(hi > lo) || !(spacing > 0) || !(pxPerUnit > 0)) return { lines: [], labels: [], format };
+  // Smallest of 1, 2, 5, 10, 20, 50... lines per step that is at least `gap` pixels.
+  const every = (gap: number, base = 1) => {
+    for (let m = 1; ; m *= 10) for (const k of [1, 2, 5]) if (base * k * m * spacing * pxPerUnit >= gap || k * m > 1e9) return base * k * m;
+  };
+  const line = every(minLineGapPx), label = every(minLabelGapPx, line);
+  const lines: number[] = [], labels: number[] = [];
+  // `+ 0` turns the -0 from ceil of a tiny negative into 0.
+  for (let k = Math.ceil(lo / spacing - 1e-9) + 0; k * spacing <= hi + spacing * 1e-9; k++) {
+    if (k % line === 0) lines.push(k * spacing);
+    if (k % label === 0) labels.push(k * spacing);
+  }
+  return { lines, labels, format };
+}
+
+/**
  * Colour groups for the biggest clades: start from the root and keep
  * splitting the clade with the most leaves into its children, while that
  * gives no more than `max` groups. Returns a group index per node, -1 for

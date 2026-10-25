@@ -14,12 +14,10 @@ const sliderLen = (id: string) => 0.5 * Math.pow(+$<HTMLInputElement>(id).value 
 const fmt = (v: number) => v.toFixed(3);
 
 function simplifyOptions(): SimplifyOptions {
-  const cut = sliderLen('cut'), snap = sliderLen('snap'), t = view.tree;
+  const cut = sliderLen('cut'), t = view.tree;
   $('cutV').textContent = cut > 0 ? fmt(cut) : 'off';
-  $('snapV').textContent = snap > 0 ? fmt(snap) : 'off';
   return {
     ...(cut > 0 ? { prune: pruneShort(t, cut) } : {}),
-    ...(snap > 0 ? { snap } : {}),
   };
 }
 
@@ -44,10 +42,20 @@ const resim = () => {
   readout();
 };
 $('cut').addEventListener('input', resim);
-$('snap').addEventListener('input', resim);
+// Grid spacing runs up to the full depth: one grid cell over the whole tree folds every fork into the root.
+const gridSpacing = () => Math.pow(+$<HTMLInputElement>('grid').value / 200, 2) * view.tree.maxDistance;
+const regrid = () => {
+  const g = gridSpacing();
+  $('gridV').textContent = g > 0 ? fmt(g) : 'auto';
+  view.setOptions({ grid: g, snap: $<HTMLInputElement>('snap').checked });
+  readout();
+};
+$('grid').addEventListener('input', regrid);
+$('snap').addEventListener('change', regrid);
 const reload = () => {
   view.setTree(newTree());
-  view.setOptions({ simplify: simplifyOptions() });
+  $('gridV').textContent = gridSpacing() > 0 ? fmt(gridSpacing()) : 'auto';
+  view.setOptions({ simplify: simplifyOptions(), grid: gridSpacing(), snap: $<HTMLInputElement>('snap').checked });
   readout();
 };
 $('shape').addEventListener('change', reload);

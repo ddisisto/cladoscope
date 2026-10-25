@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fitAll, fitRegion, lerpCamera, maxRatio, projectionFor, type Frame, type Shape } from '../../src/view/camera.js';
-import { depthTicks, niceStep, topClades } from '../../src/view/helpers.js';
+import { depthTicks, gridTicks, niceStep, topClades } from '../../src/view/helpers.js';
 import { orderTree } from '../../src/model/order.js';
 import { generate } from '../fixtures/generators.js';
 import type { Orientation } from '../../src/layout/projection.js';
@@ -172,6 +172,19 @@ describe('helpers', () => {
     expect(depthTicks(0, 1, 260)).toEqual({ values: [0, 0.2, 0.4, 0.6, 0.8, 1], digits: 1 });
     expect(depthTicks(0.31, 0.5, 1000).values.map((v) => +v.toFixed(3))).toEqual([0.35, 0.4, 0.45, 0.5]);
     expect(depthTicks(1, 1, 100).values).toEqual([]);
+  });
+
+  it('puts grid lines and labels on multiples of the spacing, thinned by pixels', () => {
+    // 0.25 apart at 100 px per unit: lines every 25 px, labels every 2nd line (50 px is under 52, so every 5th).
+    let g = gridTicks(0, 2, 0.25, 100);
+    expect(g.lines).toEqual([0, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]);
+    expect(g.labels).toEqual([0, 1.25]);
+    // At 10 px per unit, lines 2.5 px apart thin to every 5th step (12.5 px), labels to every 25th (62.5 px).
+    g = gridTicks(0, 20, 0.25, 10);
+    expect(g.lines.slice(0, 3)).toEqual([0, 1.25, 2.5]);
+    expect(g.labels).toEqual([0, 6.25, 12.5, 18.75]);
+    expect(g.format(3 * 0.819)).toBe('2.457');
+    expect(gridTicks(0, 1, 0, 100).lines).toEqual([]);
   });
 
   it('colours the biggest clades and leaves the backbone uncoloured', () => {
