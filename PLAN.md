@@ -49,7 +49,12 @@ In a bent layout a lane is a wedge, so rectangular content mostly makes sense in
 
 - [x] **0. Initial commit**: the POC as-is.
 - [x] **1. Scaffold**: package, TypeScript, Vitest, licence, README, this plan, POC moved to `poc/`.
-- [ ] **2. Tree model**: n-ary nodes, data adapter, ids and labels, adding nodes to a live tree, sibling ordering. The random generators move to `test/fixtures`.
+- [ ] **2. Tree model**
+  - [x] **2a. Node store** (`src/model/tree.ts`): any number of children, consumer keys mapped to dense indices, distance and depth, subtree totals (node count, leaf count, deepest tip). After a single add, the totals are updated by walking up the ancestors; after a bulk load, by one O(N) pass. A parent's index is always lower than its children's, and later steps can rely on that.
+  - [ ] **2b. Builders**: from a nested hierarchy with accessors, and from rows with a parent column (like d3's `stratify`). Default key and length handling.
+  - [ ] **2c. Fixtures**: port the POC generators to `test/fixtures` as seeded builders, add generators with more than two children per node, and test that an incremental build equals a bulk build.
+  - [ ] **2d. Sibling order**: comparator presets (deepest tip first or last, most leaves first, insertion order) plus custom comparators. Pre-order and leaf order, each node's leaf interval and pre-order range (replacing the POC's binary-only `pi+2*count-1`). Recomputed lazily after growth.
+  - [ ] **2e. Newick parser** (optional): the standard phylogeny format, useful for real demo data.
 - [ ] **3. Hiding pipeline**: prune (measure plus predicate), collapse set, combs as data with the automatic generator. Tests that tips keep their depth and that the stages commute.
 - [ ] **4. Layout and projection**: spine layout, orientation × bend, per-slot widths (the fisheye becomes a width source), depth bands. Test that nothing crosses.
 - [ ] **5. Navigation**: rename thread to spine, focus state machine, both sideways modes, memory of the last spine through each node, markers on both axes.
@@ -60,6 +65,10 @@ In a bent layout a lane is a wedge, so rectangular content mostly makes sense in
 Steps 2–5 are pure logic with no DOM.
 
 ## Open questions
+
+- **Zero-length branches** are allowed in the model; real data has them, e.g. unresolved polytomies. In the POC, generated lengths are clamped to at least 1e-4, and the sideways neighbour test `parentY < c <= y` never includes a node at the same depth as its parent. Step 5 has to handle this.
+- **Deferred:** removing nodes, changing a node's length after it is added, and forests (several roots). Removal or reparenting would break the parent-before-child index order.
+- **Labels** are a view concern: a `label(datum, key)` accessor in the view options, not stored in the model.
 
 - How lanes behave in bent layouts.
 - Whether a React (or other framework) wrapper ships in this package or a separate one. Probably separate and later.
