@@ -1,0 +1,94 @@
+import { describe, expect, it } from 'vitest';
+import { Projection, circleDepthScale, type Orientation, type ProjectionParams } from '../../src/layout/projection.js';
+
+const base: ProjectionParams = { slotScale: 10, depthScale: 50, width: 40, depth: 4, centre: 12.5, originX: 300, originY: 100 };
+const ORIENTS: Orientation[] = ['down', 'up', 'right', 'left'];
+// Screen direction of growing depth for each orientation.
+const DEPTH_DIR: Record<Orientation, [number, number]> = { down: [0, 1], up: [0, -1], right: [1, 0], left: [-1, 0] };
+const dist = (a: [number, number], b: [number, number]) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+
+describe('Projection', () => {
+  it.each([
+    ['down', [320, 250]],
+    ['up', [320, -50]],
+    ['right', [450, 120]],
+    ['left', [150, 120]],
+  ] as const)('maps the strip linearly, %s', (orientation, expected) => {
+    const p = new Projection({ ...base, orientation });
+    expect(p.point(14.5, 3)).toEqual(expected);
+    expect(p.point(12.5, 0)).toEqual([300, 100]);
+    expect(p.steps(0, 40)).toBe(1);
+    expect(p.outward(3)).toEqual(DEPTH_DIR[orientation]);
+    expect(p.tipRadius).toBe(Infinity);
+  });
+
+  const bends = [0, 1e-7, 0.05, 0.3, 0.7, 1];
+
+  it.each(ORIENTS.flatMap((o) => bends.map((b) => [o, b] as const)))('%s, bend %s: keeps the centre column straight and depth exact', (orientation, bend) => {
+    const p = new Projection({ ...base, orientation, bend, depthScale: 20 });
+    const [dx, dy] = DEPTH_DIR[orientation];
+    for (const v of [0, 0.5, 2, 4, 5]) {
+      const q = p.point(base.centre, v);
+      expect(q[0]).toBeCloseTo(300 + dx * v * 20, 9);
+      expect(q[1]).toBeCloseTo(100 + dy * v * 20, 9);
+    }
+    // every column is a straight line along which distance keeps its scale
+    for (const u of [0, 7.3, 30, 40]) {
+      const a = p.point(u, 0.5), b = p.point(u, 2.5), c = p.point(u, 4);
+      expect(dist(a, b)).toBeCloseTo(40, 6);
+      expect(dist(a, c)).toBeCloseTo(dist(a, b) + dist(b, c), 6);
+      const o = p.outward(u);
+      expect((b[0] - a[0]) / 40).toBeCloseTo(o[0], 9);
+      expect((b[1] - a[1]) / 40).toBeCloseTo(o[1], 9);
+    }
+  });
+
+  it.each(bends)('bend %s: arc length is exact at the reference depth', (bend) => {
+    const p = new Projection({ ...base, bend, depthScale: 20 });
+    for (const u of [0, 12.5, 25, 39.99]) expect(dist(p.point(u, 4), p.point(u + 1e-4, 4)) / 1e-4).toBeCloseTo(10, 4);
+  });
+
+  it('bends continuously from the strip', () => {
+    const flat = new Projection(base), slight = new Projection({ ...base, bend: 1e-7 });
+    for (const [u, v] of [[0, 0], [40, 4], [20, 1.5]] as const) expect(dist(flat.point(u, v), slight.point(u, v))).toBeLessThan(1e-3);
+  });
+
+  it('closes into a circle at bend 1', () => {
+    const depthScale = circleDepthScale(base.slotScale, base.width, base.depth);
+    const p = new Projection({ ...base, bend: 1, depthScale });
+    expect(p.valid).toBe(true);
+    expect(p.rootRadius / p.tipRadius).toBeCloseTo(0.06, 12);
+    // the circle's centre sits above the root by the root radius
+    const c: [number, number] = [300, 100 - p.rootRadius];
+    for (const u of [0, 5, 12.5, 33]) {
+      expect(dist(p.point(u, base.depth), c)).toBeCloseTo(p.tipRadius, 9);
+      expect(dist(p.point(u, 0), c)).toBeCloseTo(p.rootRadius, 9);
+    }
+    // going all the way round, slots plus the seam gap, comes back to the start
+    const once = base.width + 1;
+    expect(dist(p.point(base.centre + once, 2), p.point(base.centre, 2))).toBeLessThan(1e-9);
+    expect(dist(p.point(base.centre + once / 2, 2), p.point(base.centre - once / 2, 2))).toBeLessThan(1e-9);
+    // half way round from the spine is straight up past the centre
+    expect(p.point(base.centre + once / 2, base.depth)[1]).toBeCloseTo(c[1] - p.tipRadius, 9);
+  });
+
+  it('samples bent constant-depth lines finely enough', () => {
+    const p = new Projection({ ...base, bend: 1, depthScale: 1 });
+    expect(p.steps(0, base.width + 1)).toBe(Math.ceil((2 * Math.PI) / 0.04));
+    expect(p.steps(3, 3)).toBe(1);
+    expect(p.steps(5, 4)).toBe(p.steps(4, 5));
+  });
+
+  it('reports when the depth scale folds the shape over its centre', () => {
+    expect(new Projection({ ...base, bend: 1, depthScale: 1000 }).valid).toBe(false);
+    expect(new Projection({ ...base, bend: 0.2, depthScale: 1000 }).valid).toBe(false);
+    expect(new Projection({ ...base, bend: 0.01, depthScale: 1000 }).valid).toBe(true);
+    expect(new Projection({ ...base, depthScale: 1e9 }).valid).toBe(true);
+  });
+
+  it('rejects a bend outside 0 to 1', () => {
+    expect(() => new Projection({ ...base, bend: 1.1 })).toThrow(/between 0 and 1/);
+    expect(() => new Projection({ ...base, bend: -0.1 })).toThrow(/between 0 and 1/);
+    expect(() => new Projection({ ...base, bend: NaN })).toThrow(/between 0 and 1/);
+  });
+});

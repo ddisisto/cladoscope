@@ -13,3 +13,5 @@ export { NewickError, fromNewick, parseNewick, parseNewickTrees } from './format
 export type { FromNewickOptions, NewickNode, NewickParseOptions } from './formats/newick.js';
 export { Layout, layoutSpine } from './layout/spine.js';
 export type { LayoutOptions } from './layout/spine.js';
+export { Projection, circleDepthScale } from './layout/projection.js';
+export type { Orientation, ProjectionParams } from './layout/projection.js';
