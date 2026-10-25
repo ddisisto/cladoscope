@@ -19,7 +19,7 @@ import { fitAll, fitRegion, leafDirection, lerpCamera, projectionFor, type Ancho
 import { topClades } from './helpers.js';
 import { hitTest } from './hit.js';
 import { drawScene } from './render.js';
-import { systemTheme, type Theme } from './theme.js';
+import { resolveTheme, type Scheme, type Theme } from './theme.js';
 
 export interface CladoscopeOptions<T> {
   /** Sibling order. Defaults to `deepest-first`; growing trees usually want `insertion`. */
@@ -55,6 +55,15 @@ export interface CladoscopeOptions<T> {
   wheel?: 'scroll' | 'navigate';
   /** Text for a terminal's label. Defaults to its key. */
   label?: (i: number, tree: Tree<T>) => string;
+  /**
+   * Colour scheme for the defaults: `auto` (the default) follows the page's
+   * light or dark preference and changes with it.
+   */
+  scheme?: Scheme;
+  /**
+   * Theme fields that override the defaults and any `--cladoscope-*` CSS
+   * custom properties on the container (see `cssTheme`).
+   */
   theme?: Partial<Theme>;
   /** Colour the biggest clades. Defaults to true. */
   colourClades?: boolean;
@@ -69,7 +78,36 @@ export interface ChangeEvent {
   spine: number;
 }
 
-type Listener = (e: ChangeEvent) => void;
+export interface FocusChangeEvent {
+  focus: number;
+  /** Distance from the root of the focus point: below the node itself when partway up its branch. */
+  at: number;
+  previous: number;
+}
+
+export interface SpineChangeEvent {
+  spine: number;
+  previous: number;
+}
+
+export interface HoverEvent {
+  /** The node under the pointer, or -1 when it leaves. */
+  node: number;
+  /** Distance from the root along the node's branch under the pointer. */
+  at: number;
+}
+
+export interface CladoscopeEvents {
+  /** The focus or the spine changed. */
+  change: ChangeEvent;
+  /** The focus moved, including along its branch. */
+  focuschange: FocusChangeEvent;
+  spinechange: SpineChangeEvent;
+  /** The node under the pointer changed. */
+  hover: HoverEvent;
+}
+
+type Listeners = { [K in keyof CladoscopeEvents]: Set<(e: CladoscopeEvents[K]) => void> };
 
 // Arrow keys follow the orientation: along the depth axis is parent/child, across it is sideways.
 const KEYS: Record<Orientation, Record<string, Direction>> = {
@@ -118,7 +156,7 @@ export class Cladoscope<T = unknown> {
   readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
   private readonly resizeObserver: ResizeObserver;
-  private readonly listeners = new Set<Listener>();
+  private readonly listeners: Listeners = { change: new Set(), focuschange: new Set(), spinechange: new Set(), hover: new Set() };
   private opts: CladoscopeOptions<T>;
   private theme: Theme;
   private duration: number;
@@ -150,6 +188,7 @@ export class Cladoscope<T = unknown> {
   private dpr = 1;
   private raf = 0;
   private lastFocus = -1;
+  private lastFocusAt = 0;
   private lastSpine = -1;
   private readonly abort = new AbortController();
   private hover = -1;
@@ -163,7 +202,7 @@ export class Cladoscope<T = unknown> {
   ) {
     this.tree_ = tree;
     this.opts = options;
-    this.theme = { ...systemTheme(), ...options.theme };
+    this.theme = resolveTheme(container, options.scheme, options.theme);
     const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.duration = options.duration ?? (reduced ? 0 : 560);
     this.sc.bend = this.scTo.bend = options.bend ?? 0;
@@ -211,11 +250,21 @@ export class Cladoscope<T = unknown> {
     return this.opts;
   }
 
-  /** Listen for focus and spine changes. Returns a function that stops listening. */
-  on(type: 'change', fn: Listener): () => void {
-    void type;
-    this.listeners.add(fn);
-    return () => this.listeners.delete(fn);
+  /** Listen for an event. Returns a function that stops listening. */
+  on<K extends keyof CladoscopeEvents>(type: K, fn: (e: CladoscopeEvents[K]) => void): () => void {
+    const set = this.listeners[type] as Set<typeof fn>;
+    set.add(fn);
+    return () => set.delete(fn);
+  }
+
+  /** Read the theme again, e.g. after the page's `--cladoscope-*` properties change. */
+  refreshTheme(): void {
+    this.theme = resolveTheme(this.container, this.opts.scheme, this.opts.theme);
+    this.kick();
+  }
+
+  private emit<K extends keyof CladoscopeEvents>(type: K, e: CladoscopeEvents[K]): void {
+    for (const fn of this.listeners[type] as Set<(e: CladoscopeEvents[K]) => void>) fn(e);
   }
 
   /** Change options. Pipeline stages rerun only as far as the change needs. */
@@ -224,7 +273,7 @@ export class Cladoscope<T = unknown> {
     // Where the focus is on screen now, to hold it there if the bend changes while zoomed in.
     const pinned = this.focusScreen();
     this.opts = { ...prev, ...next };
-    if (next.theme) this.theme = { ...systemTheme(), ...this.opts.theme };
+    if ('theme' in next || 'scheme' in next) this.refreshTheme();
     if (next.duration !== undefined) this.duration = next.duration;
     if ('keyboard' in next) this.canvas.tabIndex = next.keyboard === false ? -1 : 0;
     if (next.sideways && next.sideways !== prev.sideways) this.nav.setSideways(next.sideways);
@@ -299,7 +348,7 @@ export class Cladoscope<T = unknown> {
     this.resizeObserver.disconnect();
     this.abort.abort();
     this.canvas.remove();
-    this.listeners.clear();
+    for (const set of Object.values(this.listeners)) set.clear();
   }
 
   /** Pan the camera by a screen offset. Without `panAcross`, a fixed spine only moves along the depth axis. */
@@ -343,6 +392,10 @@ export class Cladoscope<T = unknown> {
     cv.addEventListener('pointerup', (e) => this.onPointerUp(e), { signal });
     cv.addEventListener('pointercancel', () => (this.press = null), { signal });
     cv.addEventListener('pointerleave', () => this.setHover(-1), { signal });
+    // Follow the page between light and dark, unless the scheme is fixed.
+    if (typeof matchMedia === 'function') {
+      matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => (this.opts.scheme ?? 'auto') === 'auto' && this.refreshTheme(), { signal });
+    }
   }
 
   private onKey(e: KeyboardEvent): void {
@@ -413,8 +466,8 @@ export class Cladoscope<T = unknown> {
       this.setHover(-1);
       return;
     }
-    const [x, y] = this.local(e);
-    this.setHover(this.hitAt(x, y)?.node ?? -1);
+    const [x, y] = this.local(e), hit = this.hitAt(x, y);
+    this.setHover(hit?.node ?? -1, hit?.at ?? 0);
   }
 
   private onPointerUp(e: PointerEvent): void {
@@ -431,11 +484,12 @@ export class Cladoscope<T = unknown> {
     return hitTest(this.simplified_, this.x, projectionFor(this.cam, this.currentShape(), this.anchor()), x, y, 7);
   }
 
-  private setHover(node: number): void {
+  private setHover(node: number, at = 0): void {
     if (node === this.hover) return;
     this.hover = node;
     this.canvas.style.cursor = node >= 0 ? 'pointer' : '';
     this.kick();
+    this.emit('hover', { node, at });
   }
 
   // Pointer position in CSS pixels relative to the canvas.
@@ -549,11 +603,16 @@ export class Cladoscope<T = unknown> {
 
   private afterChange(): void {
     this.kick();
-    const { focus, spine } = this.nav;
-    if (focus === this.lastFocus && spine === this.lastSpine) return;
+    const { focus, spine, focusDistance: at } = this.nav;
+    const focused = focus !== this.lastFocus || at !== this.lastFocusAt, spined = spine !== this.lastSpine;
+    if (!focused && !spined) return;
+    const previousFocus = this.lastFocus, previousSpine = this.lastSpine;
     this.lastFocus = focus;
+    this.lastFocusAt = at;
     this.lastSpine = spine;
-    for (const fn of this.listeners) fn({ focus, spine });
+    if (focused) this.emit('focuschange', { focus, at, previous: previousFocus });
+    if (spined) this.emit('spinechange', { spine, previous: previousSpine });
+    this.emit('change', { focus, spine });
   }
 
   private resize(): void {

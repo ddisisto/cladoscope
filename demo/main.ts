@@ -33,7 +33,10 @@ function readout() {
   $('r-spine').textContent = 'n' + nav.spine;
   $('r-simp').textContent = s.visibleLeafCount < t.leafCount(t.root) || s.combs.length ? `${t.leafCount(t.root) - s.visibleLeafCount} leaves trimmed · ${s.combs.length} combs` : 'off';
 }
+// Handy from the console.
+(window as unknown as { view: typeof view }).view = view;
 view.on('change', readout);
+view.on('hover', (e) => ($('r-hover').textContent = e.node < 0 ? '–' : `n${e.node} at ${fmt(e.at)}`));
 readout();
 
 const resim = () => {

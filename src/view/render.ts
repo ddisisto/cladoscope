@@ -172,28 +172,35 @@ export function drawScene<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
     p.lineTo(pt[0] - o[0] * 18, pt[1] - o[1] * 18);
     c.lineJoin = 'round';
     c.lineCap = 'round';
-    c.strokeStyle = th.halo;
+    c.strokeStyle = th.halo ?? th.spine;
+    if (!th.halo) c.globalAlpha = 0.17;
     c.lineWidth = 10;
     c.stroke(p);
+    c.globalAlpha = 1;
     c.strokeStyle = th.spine;
     c.lineWidth = 2.4;
     c.stroke(p);
   }
 
-  // Neighbour markers and the focus.
+  // Neighbour markers on both axes, then the focus. Sideways neighbours sit
+  // on the level line; the parent and child sit on the spine.
   if (f >= 0) {
-    for (const n of [nav.prev, nav.next]) {
-      if (n < 0) continue;
-      const v = nav.sideways === 'cut' ? Math.min(cutV, t.distance(n)) : t.distance(n);
+    const marker = (n: number, v: number, colour: string) => {
       P.point(x[n]!, v, pt);
       c.fillStyle = th.background;
-      c.strokeStyle = th.cut;
+      c.strokeStyle = colour;
       c.lineWidth = 1.6;
       c.beginPath();
       c.arc(pt[0], pt[1], 4.5, 0, Math.PI * 2);
       c.fill();
       c.stroke();
+    };
+    for (const n of [nav.prev, nav.next]) {
+      if (n >= 0) marker(n, nav.sideways === 'cut' ? Math.min(cutV, t.distance(n)) : t.distance(n), th.cut);
     }
+    const up = nav.parentTarget, down = nav.childTarget;
+    if (up >= 0) marker(up, t.distance(up), th.spine);
+    if (down >= 0) marker(down, t.distance(down), th.spine);
     const fv = nav.sideways === 'cut' && nav.cutBelow && !nav.midBranch ? Math.min(cutV, t.distance(f)) : fy;
     P.point(x[f]!, fv, pt);
     c.fillStyle = th.background;

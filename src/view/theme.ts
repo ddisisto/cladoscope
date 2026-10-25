@@ -6,7 +6,8 @@ export interface Theme {
   grid: string;
   edge: string;
   spine: string;
-  halo: string;
+  /** Glow behind the spine. Defaults to the spine colour, faint. */
+  halo?: string;
   /** Sideways level and neighbour markers. */
   cut: string;
   /** Colours for the top clades, in order. */
@@ -25,7 +26,6 @@ export const LIGHT: Theme = {
   grid: '#e3e9e5',
   edge: '#8f9c95',
   spine: '#c4123f',
-  halo: 'rgba(196,18,63,.15)',
   cut: '#2f63ad',
   clades: ['#2e7d6b', '#b06f1f', '#4d5fb8', '#8c4fa3', '#4f8a2b', '#2f86a8', '#857a25', '#7a5c4a'],
   font: FONT,
@@ -39,7 +39,6 @@ export const DARK: Theme = {
   grid: '#1d2421',
   edge: '#5f6d67',
   spine: '#ff5577',
-  halo: 'rgba(255,85,119,.18)',
   cut: '#7ea8ec',
   clades: ['#5cc2a9', '#e0a050', '#8b9bf0', '#c48ade', '#8cc463', '#6cc3e6', '#c9b955', '#b8937c'],
   font: FONT,
@@ -49,4 +48,53 @@ export const DARK: Theme = {
 /** The light or dark theme to match the page's colour scheme. */
 export function systemTheme(): Theme {
   return typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches ? DARK : LIGHT;
+}
+
+export type Scheme = 'auto' | 'light' | 'dark';
+
+/** The CSS custom property for each theme field, read from the container. */
+const VARS: [keyof Omit<Theme, 'clades'>, string][] = [
+  ['background', '--cladoscope-background'],
+  ['ink', '--cladoscope-ink'],
+  ['muted', '--cladoscope-muted'],
+  ['grid', '--cladoscope-grid'],
+  ['edge', '--cladoscope-edge'],
+  ['spine', '--cladoscope-spine'],
+  ['halo', '--cladoscope-halo'],
+  ['cut', '--cladoscope-cut'],
+  ['font', '--cladoscope-font'],
+  ['monoFont', '--cladoscope-mono-font'],
+];
+
+/**
+ * Theme fields set as CSS custom properties on an element (or inherited by
+ * it): `--cladoscope-background`, `--cladoscope-spine` and so on, one per
+ * field, with `--cladoscope-mono-font` for `monoFont` and
+ * `--cladoscope-clade-1` to `--cladoscope-clade-8` for the clade colours.
+ */
+export function cssTheme(el: Element): Partial<Theme> {
+  const style = getComputedStyle(el), out: Partial<Theme> = {};
+  for (const [key, name] of VARS) {
+    const v = style.getPropertyValue(name).trim();
+    if (v) out[key] = v;
+  }
+  const clades: string[] = [];
+  for (let k = 1; k <= 8; k++) {
+    const v = style.getPropertyValue(`--cladoscope-clade-${k}`).trim();
+    if (!v) break;
+    clades.push(v);
+  }
+  if (clades.length) out.clades = clades;
+  return out;
+}
+
+/**
+ * The theme for an element: the light or dark default for the scheme, then
+ * any `--cladoscope-*` properties on the element, then `overrides`.
+ */
+export function resolveTheme(el: Element | null, scheme: Scheme = 'auto', overrides: Partial<Theme> = {}): Theme {
+  const base = scheme === 'light' ? LIGHT : scheme === 'dark' ? DARK : systemTheme();
+  const theme: Theme = { ...base, ...(el ? cssTheme(el) : {}), ...overrides };
+  if (!theme.clades.length) theme.clades = base.clades;
+  return theme;
 }

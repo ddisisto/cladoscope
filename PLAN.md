@@ -79,7 +79,7 @@ In a bent layout a lane is a wedge, so rectangular content mostly makes sense in
   - **`update(simplified)`** keeps focus and spine on visible nodes after prune, collapse, comb, order or tree changes.
   - **Zero-length branches** never cross a depth line, so sideways moves treat them as part of the parent's polytomy. A fork whose spine path is all zero-length falls back to its own depth.
   - Neighbour lists are an O(N) scan per move, which is fine at 10k nodes. Indexing waits for the view if profiling asks for it.
-- [ ] **6. View**
+- [x] **6. View**
   - [x] **6a. Instance, renderer and bare demo**:
     - **`Cladoscope`** (`src/view/cladoscope.ts`): `new Cladoscope(container, tree, options)` runs order → simplify → navigate → layout. It animates node positions, the spine column, width, depth, bend and camera; nodes added to a live tree grow out of their parent. Methods: `move`, `focusOn`, `setSpine`, `setOptions`, `setTree`, `refresh` (after growth), `fitAll`, `fitFocus`, `on('change')`, `destroy`.
     - **Camera** (`src/view/camera.ts`): stores the strip position of slot 0 and blends the projection origin by `1 − bend`, so a strip stays still and a circle turns to put the spine on a fixed spoke. `fitRegion` fits any bend exactly, including arc extremes. Its depth-to-slot ratio blends from the strip's fill ratio at bend 0 to the deepest non-folding ratio at bend 1.
@@ -101,9 +101,12 @@ In a bent layout a lane is a wedge, so rectangular content mostly makes sense in
       - **Not done:** two-finger touch pinch (one-finger drag works); add it if a touch consumer needs it.
       - With a fixed spine, leaf-axis panning (drag or Shift+wheel) is off by default but can be enabled by option. When enabled, the spine stays wherever the user drags it, and navigation keeps it there; fit all puts it back at the set fraction. Keyboard and click navigation are unchanged.
       - In `free` mode, Shift+wheel and drag pan along the leaf axis as planned.
-  - [ ] **6c. Events, theming, markers on both axes** (next up): `focuschange`, `spinechange`, `hover`; theme from the container's CSS variables or an object; parent and child markers.
+  - [x] **6c. Events, theming, markers on both axes**:
+    - **Events:** `on(type, fn)` is typed per event: `focuschange` (`focus`, `at`, `previous`; fires on moves along a branch too), `spinechange` (`spine`, `previous`), `hover` (`node`, `at`; -1 on leaving), and `change` for either of the first two.
+    - **Theme** (`resolveTheme`, `cssTheme`): the light or dark default for `scheme` (`auto` follows the page and changes with it), then `--cladoscope-*` custom properties on the container (one per field, `--cladoscope-clade-1..8`), then the `theme` object. `refreshTheme()` re-reads after page CSS changes. The halo defaults to the spine colour, faint, so setting the spine is enough.
+    - **Markers:** parent and child (where up and down go) as rings in the spine colour; sideways neighbours stay in the cut colour. On very short branches the child marker sits under the focus ring.
   - **Decided:** zoom and bend stay independent; zoom-linked bend ("zoom unrolls the circle") is dropped. Zooming in near an edge approaches the flat view anyway. Fitting in-between bends is low priority: flat and round are the main shapes. The fixed spine should make the in-between fit simpler.
-- [ ] **7. Demo**: the POC controls rebuilt on the public API. Visitors can load their own data (Newick, JSON hierarchy, CSV rows) by pasting, uploading a file or dropping one on the page, as well as using the generators.
+- [ ] **7. Demo** (next up): the POC controls rebuilt on the public API. Visitors can load their own data (Newick, JSON hierarchy, CSV rows) by pasting, uploading a file or dropping one on the page, as well as using the generators.
 - [ ] **8. Axis transforms** (spec still to be written, after seeing the demo): fisheye as a source of slot widths, depth bands, and the length map. Decide how they compose with the linear layout and projection before building.
 - [ ] **9. Lanes**: slot widths plus the geometry callback, with a demo of text along the spine.
 

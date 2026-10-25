@@ -23,7 +23,9 @@
       select, button { font: inherit; font-size: 13px; color: var(--ink); background: var(--panel); border: 1px solid var(--rule); border-radius: 5px; padding: 5px 9px; }
       button { cursor: pointer; }
       input[type=range] { accent-color: var(--accent); width: 120px; margin: 6px 0; }
-      #stage { position: relative; min-height: 260px; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
+      /* The view reads --cladoscope-* properties from its container. */
+      #stage { --cladoscope-background: var(--panel);
+        position: relative; min-height: 260px; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
       #stage:focus-within { border-color: var(--muted); }
       footer { display: flex; flex-wrap: wrap; gap: 6px 22px; color: var(--muted); font-size: 12.5px; }
       footer b { color: var(--ink); font-family: ui-monospace, monospace; font-weight: 500; }
@@ -85,6 +87,7 @@
         <span>From root <b id="r-d">–</b></span>
         <span>Spine <b id="r-spine" class="spine">–</b></span>
         <span>Simplified <b id="r-simp">–</b></span>
+        <span>Hover <b id="r-hover">–</b></span>
         <span><kbd>arrows</kbd> move · <kbd>Home</kbd> root · <kbd>F</kbd> fit focus · <kbd>0</kbd> fit all · click a branch · wheel steps (<kbd>Shift</kbd> sideways) · <kbd>Ctrl</kbd>+wheel zooms · drag pans</span>
       </footer>
     </div>
