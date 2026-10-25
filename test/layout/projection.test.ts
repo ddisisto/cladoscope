@@ -92,3 +92,29 @@ describe('Projection', () => {
     expect(() => new Projection({ ...base, bend: NaN })).toThrow(/between 0 and 1/);
   });
 });
+
+describe('Projection.invert', () => {
+  it.each(ORIENTS)('undoes point at every bend, %s', (orientation) => {
+    for (const bend of [0, 1e-7, 0.3, 0.8, 1]) {
+      const P = new Projection({ ...base, orientation, bend, depthScale: bend ? circleDepthScale(10, 40, 4) * 0.9 : 50 });
+      for (const u of [0, 5.25, 12.5, 30, 40]) {
+        for (const v of [0, 1.3, 4]) {
+          const [x, y] = P.point(u, v), [iu, iv] = P.invert(x, y);
+          const turn = P.anglePerSlot > 0 ? (2 * Math.PI) / P.anglePerSlot : 0;
+          // A closed circle can return the same column a whole turn away.
+          const du = turn ? Math.min(Math.abs(iu - u), Math.abs(iu - u - turn), Math.abs(iu - u + turn)) : Math.abs(iu - u);
+          expect(du).toBeLessThan(1e-6);
+          expect(iv).toBeCloseTo(v, 6);
+        }
+      }
+    }
+  });
+
+  it('reports the room a slot has at each depth', () => {
+    const strip = new Projection(base);
+    expect(strip.slotPixels(3)).toBe(10);
+    const P = new Projection({ ...base, bend: 1, depthScale: circleDepthScale(10, 40, 4) });
+    expect(P.slotPixels(4)).toBeCloseTo(10, 9);
+    expect(P.slotPixels(0)).toBeCloseTo(10 * (P.rootRadius / P.tipRadius), 9);
+  });
+});

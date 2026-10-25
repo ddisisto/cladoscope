@@ -50,6 +50,9 @@ export class Projection {
   readonly rootRadius: number;
   /** Radians per slot unit; 0 when straight. */
   readonly anglePerSlot: number;
+  /** Pixels per slot unit at the reference depth, and per distance unit. */
+  readonly slotScale: number;
+  readonly depthScale: number;
   private readonly p: Required<ProjectionParams>;
 
   constructor(params: ProjectionParams) {
@@ -58,6 +61,8 @@ export class Projection {
     if (!(bend >= 0 && bend <= 1)) throw new Error(`Bend must be between 0 and 1, got ${bend}`);
     this.orientation = this.p.orientation;
     this.bend = bend;
+    this.slotScale = slotScale;
+    this.depthScale = depthScale;
     if (bend < FLAT) {
       this.tipRadius = this.rootRadius = Infinity;
       this.anglePerSlot = 0;
@@ -101,6 +106,38 @@ export class Projection {
     out[0] += originX;
     out[1] += originY;
     return out;
+  }
+
+  /**
+   * Slot position and distance at a screen point: the inverse of `point`.
+   * When bent, the slot position is the one within half a turn of the
+   * centre column; a closed circle also reaches it a whole turn
+   * (`2π / anglePerSlot` slots) either side.
+   */
+  invert(x: number, y: number, out: [number, number] = [0, 0]): [number, number] {
+    const { centre, originX, originY } = this.p;
+    const sx = x - originX, sy = y - originY;
+    let a: number, d: number;
+    switch (this.orientation) {
+      case 'down': a = sx; d = sy; break;
+      case 'up': a = sx; d = -sy; break;
+      case 'right': a = sy; d = sx; break;
+      case 'left': a = sy; d = -sx; break;
+    }
+    if (this.bend < FLAT) {
+      out[0] = centre + a / this.slotScale;
+      out[1] = d / this.depthScale;
+    } else {
+      const dc = d + this.rootRadius;
+      out[0] = centre + Math.atan2(a, dc) / this.anglePerSlot;
+      out[1] = (Math.hypot(a, dc) - this.rootRadius) / this.depthScale;
+    }
+    return out;
+  }
+
+  /** Pixels per slot unit at distance `v`: the room a slot has across the depth axis there. */
+  slotPixels(v: number): number {
+    return this.bend < FLAT ? this.slotScale : Math.max(0, this.rootRadius + v * this.depthScale) * this.anglePerSlot;
   }
 
   /** Unit vector pointing towards greater depth at slot position `u`, for placing labels outward. */

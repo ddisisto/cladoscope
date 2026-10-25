@@ -46,7 +46,7 @@ In a bent layout a lane is a wedge, so rectangular content mostly makes sense in
 - With the fisheye on, Ctrl+wheel sets the magnification.
 - Input is scoped to the instance: no `window` key listeners, theme read from the container element or a theme object, no font loading.
 
-**Performance.** Index the sideways neighbour lists and hit-testing, which today scan every node on each keypress and each `pointermove`.
+**Performance.** Sideways neighbour lists and hit-testing scan every node on each keypress and each `pointermove`. That's fast enough at 10k nodes; index them if profiling asks for it.
 
 **Tooling.** TypeScript, ESM, no runtime dependencies, npm, Vitest. Apache-2.0.
 
@@ -87,16 +87,20 @@ In a bent layout a lane is a wedge, so rectangular content mostly makes sense in
     - **Renderer** (`src/view/render.ts`): edges by clade, comb slabs, cut line, spine with halo, focus and neighbour markers, depth ticks (margin for strips, rings for bends), and leaf labels where there is room.
     - **Demo** (`demo/`, `npm run dev`): uses the fixtures and handles arrow keys itself for now.
     - **Checked in Chrome:** strip, bends, orientations and fit focus. Cut and combs work, and 10k leaves animate at 60 fps.
-  - [ ] **6b. Fixed spine, then input**
+  - [x] **6b. Fixed spine, then input**
     - [x] **Fixed spine, the new default** (`anchor: 'spine'`, `spineAt`; `fitAll` and `fitRegion` take `{ spineAt }`, `projectionFor` takes the anchor): the spine is fixed on screen as well as straight in the layout. The projection origin (the spine's root point) stays at a fixed screen position for every bend, and the tree slides or turns under it. This is what a bend-1 circle already does, and it drops the camera's `1 − bend` anchor blend.
       - **Position:** a fraction of the frame along the leaf axis, defaulting to 0.5 (centred). Apps with a content lane may want, say, 0.3.
       - **Fit all:** fits the spine's depth range along the depth axis exactly. The slot scale fits the whole tree width W to the frame width, and anything past the frame on one side is cropped. The scale never changes on sideways moves, so nothing jumps. At bend 1, the whole circle fits.
       - **Partial bends** fit the same way: the scale is the one that fits the tree with its spine in the middle, so it doesn't change on sideways moves, and the far side is cropped. Fit focus holds the spine in place and scales until the region's far side fits.
       - **`anchor: 'free'`** keeps the current behaviour (camera pans freely; strip content stays still when the spine moves) for plain overviews of static trees.
-    - [ ] **Input** (next up): keys scoped to the canvas (moved out of the demo), wheel scrolls along the depth axis, Ctrl/pinch zooms, drag pans, click to focus, hover, hit-testing.
+    - [x] **Input**: keys scoped to the canvas (moved out of the demo), wheel scrolls along the depth axis, Ctrl/pinch zooms, drag pans, click to focus, hover, hit-testing. Options `keyboard`, `pointer` and `panAcross`; methods `panBy` and `zoomBy`.
+      - **Hit-testing** (`src/view/hit.ts`) inverts the projection (`Projection.invert`, `slotPixels`) and checks each branch and fork bar in layout space. It's a linear scan, about 10k cheap checks per pointer move, so no index yet. Clicking a branch focuses it mid-branch where clicked, snapping to the node near its end; clicking a fork bar focuses the fork.
+      - **Hover** highlights the thread to the root and shows a pointer cursor. The `hover` event comes in 6c.
+      - **Zoom** pivots on the pointer, except along the leaf axis with a fixed spine, where it pivots on the spine. Ctrl+wheel deltas are capped so a mouse wheel and a trackpad pinch both feel right.
+      - **Not done:** two-finger touch pinch (one-finger drag works); add it if a touch consumer needs it.
       - With a fixed spine, leaf-axis panning (drag or Shift+wheel) is off by default but can be enabled by option. When enabled, the spine stays wherever the user drags it, and navigation keeps it there; fit all puts it back at the set fraction. Keyboard and click navigation are unchanged.
       - In `free` mode, Shift+wheel and drag pan along the leaf axis as planned.
-  - [ ] **6c. Events, theming, markers on both axes**: `focuschange`, `spinechange`, `hover`; theme from the container's CSS variables or an object; parent and child markers.
+  - [ ] **6c. Events, theming, markers on both axes** (next up): `focuschange`, `spinechange`, `hover`; theme from the container's CSS variables or an object; parent and child markers.
   - **Decided:** zoom and bend stay independent; zoom-linked bend ("zoom unrolls the circle") is dropped. Zooming in near an edge approaches the flat view anyway. Fitting in-between bends is low priority: flat and round are the main shapes. The fixed spine should make the in-between fit simpler.
 - [ ] **7. Demo**: the POC controls rebuilt on the public API. Visitors can load their own data (Newick, JSON hierarchy, CSV rows) by pasting, uploading a file or dropping one on the page, as well as using the generators.
 - [ ] **8. Axis transforms** (spec still to be written, after seeing the demo): fisheye as a source of slot widths, depth bands, and the length map. Decide how they compose with the linear layout and projection before building.

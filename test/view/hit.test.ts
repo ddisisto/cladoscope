@@ -1,0 +1,77 @@
+import { describe, expect, it } from 'vitest';
+import { fromHierarchy } from '../../src/model/build.js';
+import { orderTree } from '../../src/model/order.js';
+import { simplify } from '../../src/model/simplify.js';
+import { layoutSpine } from '../../src/layout/spine.js';
+import { Projection, circleDepthScale, type Orientation } from '../../src/layout/projection.js';
+import { hitTest } from '../../src/view/hit.js';
+import { generate } from '../fixtures/generators.js';
+
+interface N {
+  name: string;
+  length?: number;
+  children?: N[];
+}
+//      r
+//    /   \\
+//   a     d
+//  / \\
+// b   c
+const tree = fromHierarchy<N>(
+  { name: 'r', children: [{ name: 'a', length: 1, children: [{ name: 'b', length: 2 }, { name: 'c', length: 1 }] }, { name: 'd', length: 2 }] },
+  { key: (n) => n.name, length: (n) => n.length ?? 1 },
+);
+const ix = (k: string) => tree.indexOf(k);
+const s = simplify(orderTree(tree, 'insertion'));
+const layout = layoutSpine(s, { spine: ix('b') });
+
+function projection(orientation: Orientation, bend: number) {
+  return new Projection({ orientation, bend, slotScale: 60, depthScale: bend ? 0.9 * circleDepthScale(60, layout.width, 3) / bend : 80, width: layout.width, depth: 3, centre: layout.x[ix('b')]!, originX: 200, originY: 50 });
+}
+
+describe('hitTest', () => {
+  for (const orientation of ['down', 'up', 'right', 'left'] as Orientation[]) {
+    for (const bend of [0, 0.5, 1]) {
+      it(`finds branches and fork bars, ${orientation} bend ${bend}`, () => {
+        const P = projection(orientation, bend);
+        const at = (k: string, v: number) => P.point(layout.x[ix(k)]!, v);
+        // Middle of d's branch.
+        let [x, y] = at('d', 1);
+        expect(P.valid).toBe(true);
+        let hit = hitTest(s, layout.x, P, x, y)!;
+        expect(hit.node).toBe(ix('d'));
+        expect(hit.at).toBeCloseTo(1, 9);
+        // A few pixels off c's branch, near its end: snaps to c itself.
+        [x, y] = at('c', 1.95);
+        hit = hitTest(s, layout.x, P, x + 3, y)!;
+        expect(hit.node).toBe(ix('c'));
+        expect(hit.at).toBe(2);
+        // a's fork bar, halfway between b and c.
+        [x, y] = P.point((layout.x[ix('b')]! + layout.x[ix('c')]!) / 2, 1);
+        hit = hitTest(s, layout.x, P, x, y)!;
+        expect(hit.node).toBe(ix('a'));
+        expect(hit.at).toBe(1);
+        // Nothing far away.
+        expect(hitTest(s, layout.x, P, x + 5000, y + 5000)).toBeNull();
+      });
+    }
+  }
+
+  it('hits every branch at its middle, on a generated tree', () => {
+    const t = generate('bd', 300, 4), ss = simplify(orderTree(t)), l = layoutSpine(ss, { spine: ss.terminals[100]! });
+    for (const bend of [0, 0.6, 1]) {
+      const ds = bend ? (0.9 * circleDepthScale(3, l.width, t.maxDistance)) / bend : 40;
+      const P = new Projection({ bend, slotScale: 3, depthScale: ds, width: l.width, depth: t.maxDistance, centre: l.x[l.spine]!, originX: 500, originY: 20 });
+      expect(P.valid).toBe(true);
+      for (let i = 1; i < t.size; i++) {
+        const v = (t.distance(t.parent(i)) + t.distance(i)) / 2;
+        // Branches shorter than the snap distance resolve to the node's end instead.
+        if ((t.distance(i) - v) * ds < 8) continue;
+        const [x, y] = P.point(l.x[i]!, v), hit = hitTest(ss, l.x, P, x, y)!;
+        expect(hit.distance).toBeLessThan(1e-6);
+        expect(hit.node).toBe(i);
+        expect(hit.at).toBeCloseTo(v, 6);
+      }
+    }
+  });
+});

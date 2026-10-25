@@ -18,6 +18,8 @@ export interface Scene<T> {
   depth: number;
   theme: Theme;
   clades: Int16Array;
+  /** Node under the pointer, or -1. Its thread to the root is highlighted. */
+  hover: number;
   label: (i: number) => string;
   /** Canvas size in CSS pixels, and the plot area inside it. */
   canvasWidth: number;
@@ -121,6 +123,24 @@ export function drawScene<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
     c.stroke(p);
   }
   c.globalAlpha = 1;
+
+  // The hovered node's thread to the root.
+  if (sc.hover >= 0) {
+    const p = new Path2D();
+    let a = sc.hover;
+    moveTo(p, x[a]!, t.distance(a));
+    for (let q = s.effParent[a]!; q >= 0; a = q, q = s.effParent[a]!) {
+      lineTo(p, x[a]!, t.distance(q));
+      arcTo(p, t.distance(q), x[a]!, x[q]!);
+    }
+    c.lineJoin = 'round';
+    c.lineCap = 'round';
+    c.strokeStyle = th.ink;
+    c.globalAlpha = 0.55;
+    c.lineWidth = 2;
+    c.stroke(p);
+    c.globalAlpha = 1;
+  }
 
   // The sideways level: a dashed depth line, nudged below a fork so it reads as "the next level down".
   const ds = Math.abs(P.point(0, 1)[0] - P.point(0, 0)[0]) + Math.abs(P.point(0, 1)[1] - P.point(0, 0)[1]);

@@ -3,8 +3,10 @@
  * straight and every change animated.
  *
  * It runs the pipeline (order, simplify, navigate, lay out), animates from
- * the current picture to the new one, and draws. Inputs other than the
- * methods here (keys, wheel, pointer) arrive in a later step.
+ * the current picture to the new one, and draws. Input is scoped to the
+ * canvas: arrow keys navigate, the wheel scrolls along the depth axis,
+ * Ctrl+wheel (or a trackpad pinch) zooms, dragging pans, and clicking a
+ * branch focuses it.
  */
 
 import { layoutSpine, type Layout } from '../layout/spine.js';
@@ -13,8 +15,9 @@ import { orderTree, type Ordering, type SiblingOrder } from '../model/order.js';
 import { simplify, type Simplified, type SimplifyOptions } from '../model/simplify.js';
 import type { Tree } from '../model/tree.js';
 import { Navigator, type FocusOptions, type SidewaysMode } from '../nav/navigator.js';
-import { fitAll, fitRegion, lerpCamera, projectionFor, type Anchor, type Camera, type FitOptions, type Frame, type Shape } from './camera.js';
+import { fitAll, fitRegion, leafDirection, lerpCamera, projectionFor, type Anchor, type Camera, type FitOptions, type Frame, type Shape } from './camera.js';
 import { topClades } from './helpers.js';
+import { hitTest } from './hit.js';
 import { drawScene } from './render.js';
 import { systemTheme, type Theme } from './theme.js';
 
@@ -35,6 +38,15 @@ export interface CladoscopeOptions<T> {
   anchor?: Anchor;
   /** Where the fixed spine sits, as a fraction of the plot along the leaf axis. Defaults to 0.5. */
   spineAt?: number;
+  /**
+   * Allow panning along the leaf axis (drag, Shift+wheel) with a fixed spine.
+   * The spine then stays wherever it is dragged to. A free camera always pans.
+   */
+  panAcross?: boolean;
+  /** Arrow keys (following the orientation), Home, F (fit focus) and 0 (fit all) on the focused canvas. Defaults to true. */
+  keyboard?: boolean;
+  /** Wheel, pinch, drag, click and hover. Defaults to true. */
+  pointer?: boolean;
   /** Text for a terminal's label. Defaults to its key. */
   label?: (i: number, tree: Tree<T>) => string;
   theme?: Partial<Theme>;
@@ -52,6 +64,22 @@ export interface ChangeEvent {
 }
 
 type Listener = (e: ChangeEvent) => void;
+
+// Arrow keys follow the orientation: along the depth axis is parent/child, across it is sideways.
+const KEYS: Record<Orientation, Record<string, Direction>> = {
+  down: { ArrowUp: 'parent', ArrowDown: 'child', ArrowLeft: 'prev', ArrowRight: 'next' },
+  up: { ArrowDown: 'parent', ArrowUp: 'child', ArrowLeft: 'prev', ArrowRight: 'next' },
+  right: { ArrowLeft: 'parent', ArrowRight: 'child', ArrowUp: 'prev', ArrowDown: 'next' },
+  left: { ArrowRight: 'parent', ArrowLeft: 'child', ArrowUp: 'prev', ArrowDown: 'next' },
+};
+
+/** Screen direction of increasing depth. */
+function depthDirection(o: Orientation): [number, number] {
+  return o === 'down' ? [0, 1] : o === 'up' ? [0, -1] : o === 'right' ? [1, 0] : [-1, 0];
+}
+
+/** Pointer travel, in CSS pixels, before a press becomes a drag rather than a click. */
+const DRAG_SLOP = 4;
 
 /** Margins around the plot, in CSS pixels, leaving room for axis and leaf labels. */
 function margins(o: Orientation, strip: boolean) {
@@ -113,6 +141,9 @@ export class Cladoscope<T = unknown> {
   private raf = 0;
   private lastFocus = -1;
   private lastSpine = -1;
+  private readonly abort = new AbortController();
+  private hover = -1;
+  private press: { id: number; x: number; y: number; dragged: boolean } | null = null;
 
   constructor(
     readonly container: HTMLElement,
@@ -130,6 +161,8 @@ export class Cladoscope<T = unknown> {
     this.canvas.style.display = 'block';
     this.canvas.style.width = '100%';
     this.canvas.style.height = '100%';
+    this.canvas.style.outline = 'none';
+    this.canvas.style.touchAction = 'none';
     container.appendChild(this.canvas);
     const ctx = this.canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas 2D context is not available');
@@ -139,6 +172,7 @@ export class Cladoscope<T = unknown> {
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(container);
     this.resize();
+    this.listen();
   }
 
   get tree(): Tree<T> {
@@ -181,6 +215,7 @@ export class Cladoscope<T = unknown> {
     this.opts = { ...prev, ...next };
     if (next.theme) this.theme = { ...systemTheme(), ...this.opts.theme };
     if (next.duration !== undefined) this.duration = next.duration;
+    if ('keyboard' in next) this.canvas.tabIndex = next.keyboard === false ? -1 : 0;
     if (next.sideways && next.sideways !== prev.sideways) this.nav.setSideways(next.sideways);
     // A new orientation turns the whole picture, and a new anchor changes what the camera means,
     // so start again from fitting everything.
@@ -251,8 +286,129 @@ export class Cladoscope<T = unknown> {
   destroy(): void {
     cancelAnimationFrame(this.raf);
     this.resizeObserver.disconnect();
+    this.abort.abort();
     this.canvas.remove();
     this.listeners.clear();
+  }
+
+  /** Pan the camera by a screen offset. Without `panAcross`, a fixed spine only moves along the depth axis. */
+  panBy(dx: number, dy: number): void {
+    const [lx, ly] = leafDirection(this.opts.orientation ?? 'down');
+    if (this.anchor() === 'spine' && !this.opts.panAcross) {
+      const along = dx * lx + dy * ly;
+      dx -= along * lx;
+      dy -= along * ly;
+    }
+    this.setCamera({ ...this.camTo, x: this.camTo.x + dx, y: this.camTo.y + dy });
+  }
+
+  /** Zoom by `factor` about a screen point (the plot's centre by default). A fixed spine keeps its place along the leaf axis. */
+  zoomBy(factor: number, at?: [number, number]): void {
+    const fr = this.frame(), c = this.camTo;
+    let [px, py] = at ?? [fr.left + fr.width / 2, fr.top + fr.height / 2];
+    if (this.anchor() === 'spine' && !this.opts.panAcross) {
+      // Pivot on the spine's line, so the zoom doesn't move it sideways.
+      const [lx, ly] = leafDirection(this.opts.orientation ?? 'down');
+      if (lx) px = c.x;
+      if (ly) py = c.y;
+    }
+    this.setCamera({ slotScale: c.slotScale * factor, depthScale: c.depthScale * factor, x: px + (c.x - px) * factor, y: py + (c.y - py) * factor });
+  }
+
+  // Move the camera straight away, leaving "fit all".
+  private setCamera(cam: Camera): void {
+    this.atFit = false;
+    this.animateCamera(cam, false);
+  }
+
+  private listen(): void {
+    const cv = this.canvas, signal = this.abort.signal;
+    cv.tabIndex = this.opts.keyboard === false ? -1 : 0;
+    if (!cv.hasAttribute('aria-label')) cv.setAttribute('aria-label', 'Tree. Arrow keys move the focus.');
+    cv.addEventListener('keydown', (e) => this.onKey(e), { signal });
+    cv.addEventListener('wheel', (e) => this.onWheel(e), { signal, passive: false });
+    cv.addEventListener('pointerdown', (e) => this.onPointerDown(e), { signal });
+    cv.addEventListener('pointermove', (e) => this.onPointerMove(e), { signal });
+    cv.addEventListener('pointerup', (e) => this.onPointerUp(e), { signal });
+    cv.addEventListener('pointercancel', () => (this.press = null), { signal });
+    cv.addEventListener('pointerleave', () => this.setHover(-1), { signal });
+  }
+
+  private onKey(e: KeyboardEvent): void {
+    if (this.opts.keyboard === false || e.metaKey || e.ctrlKey || e.altKey) return;
+    const dir = KEYS[this.opts.orientation ?? 'down'][e.key];
+    if (dir) this.move(dir);
+    else if (e.key === 'Home') this.move('root');
+    else if (e.key === 'f' || e.key === 'F') this.fitFocus();
+    else if (e.key === '0') this.fitAll();
+    else return;
+    e.preventDefault();
+  }
+
+  private onWheel(e: WheelEvent): void {
+    if (this.opts.pointer === false) return;
+    e.preventDefault();
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? this.height : 1;
+    const dy = e.deltaY * unit, dx = e.deltaX * unit;
+    if (e.ctrlKey) {
+      // Trackpad pinches arrive as Ctrl+wheel with small deltas; a mouse wheel's are large, so cap them.
+      const [x, y] = this.local(e);
+      this.zoomBy(Math.exp(-Math.max(-50, Math.min(50, dy)) * 0.006), [x, y]);
+      return;
+    }
+    const o = this.opts.orientation ?? 'down', [ax, ay] = depthDirection(o), [lx, ly] = leafDirection(o);
+    const depth = e.shiftKey ? 0 : dy, across = e.shiftKey ? dy || dx : dx;
+    this.panBy(-ax * depth - lx * across, -ay * depth - ly * across);
+  }
+
+  private onPointerDown(e: PointerEvent): void {
+    if (this.opts.pointer === false || e.button !== 0) return;
+    this.canvas.focus({ preventScroll: true });
+    this.canvas.setPointerCapture(e.pointerId);
+    this.press = { id: e.pointerId, x: e.clientX, y: e.clientY, dragged: false };
+  }
+
+  private onPointerMove(e: PointerEvent): void {
+    if (this.opts.pointer === false) return;
+    const p = this.press;
+    if (p && p.id === e.pointerId) {
+      if (!p.dragged && Math.hypot(e.clientX - p.x, e.clientY - p.y) < DRAG_SLOP) return;
+      p.dragged = true;
+      this.panBy(e.clientX - p.x, e.clientY - p.y);
+      p.x = e.clientX;
+      p.y = e.clientY;
+      this.setHover(-1);
+      return;
+    }
+    const [x, y] = this.local(e);
+    this.setHover(this.hitAt(x, y)?.node ?? -1);
+  }
+
+  private onPointerUp(e: PointerEvent): void {
+    const p = this.press;
+    if (!p || p.id !== e.pointerId) return;
+    this.press = null;
+    if (p.dragged) return;
+    const [x, y] = this.local(e), hit = this.hitAt(x, y);
+    if (hit) this.focusOn(hit.node, { at: hit.at });
+  }
+
+  private hitAt(x: number, y: number) {
+    if (!this.tree_.size) return null;
+    return hitTest(this.simplified_, this.x, projectionFor(this.cam, this.currentShape(), this.anchor()), x, y, 7);
+  }
+
+  private setHover(node: number): void {
+    if (node === this.hover) return;
+    this.hover = node;
+    this.canvas.style.cursor = node >= 0 ? 'pointer' : '';
+    this.kick();
+  }
+
+  // Pointer position in CSS pixels relative to the canvas.
+  private local(e: MouseEvent): [number, number] {
+    const r = this.canvas.getBoundingClientRect();
+    return [e.clientX - r.left, e.clientY - r.top];
   }
 
   // Run order, simplify and navigation, then lay out.
@@ -415,6 +571,7 @@ export class Cladoscope<T = unknown> {
       depth: this.sc.depth,
       theme: this.theme,
       clades: this.clades,
+      hover: this.hover >= 0 && this.hover < tree.size && this.simplified_.navigable(this.hover) ? this.hover : -1,
       label: label ? (i) => label(i, tree) : (i) => String(tree.key(i)),
       canvasWidth: this.width,
       canvasHeight: this.height,

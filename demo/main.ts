@@ -1,5 +1,5 @@
-// Bare demo for the view, built on the public API. Keyboard handling lives here until the library has its own.
-import { Cladoscope, pruneShort, type Anchor, type Direction, type Orientation, type SiblingOrder, type SidewaysMode, type SimplifyOptions } from '../src/index.js';
+// Bare demo for the view, built on the public API.
+import { Cladoscope, pruneShort, type Orientation, type SiblingOrder, type SidewaysMode, type SimplifyOptions } from '../src/index.js';
 import { generate, type GenNode, type Shape } from '../test/fixtures/generators.js';
 
 const $ = <E extends HTMLElement>(id: string) => document.getElementById(id) as E;
@@ -62,7 +62,10 @@ $('bend').addEventListener('input', (e) => {
   $('bendV').textContent = b.toFixed(2);
   view.setOptions({ bend: b });
 });
-$('anchor').addEventListener('change', (e) => view.setOptions({ anchor: (e.target as HTMLSelectElement).value as Anchor }));
+$('anchor').addEventListener('change', (e) => {
+  const v = (e.target as HTMLSelectElement).value;
+  view.setOptions({ anchor: v === 'free' ? 'free' : 'spine', panAcross: v === 'spine-pan' });
+});
 $('spineAt').addEventListener('input', (e) => {
   const v = +(e.target as HTMLInputElement).value / 100;
   $('spineAtV').textContent = v.toFixed(2);
@@ -71,21 +74,4 @@ $('spineAt').addEventListener('input', (e) => {
 $('fitFocus').addEventListener('click', () => view.fitFocus());
 $('fitAll').addEventListener('click', () => view.fitAll());
 
-// Arrow keys follow the orientation: along the depth axis is parent/child, across it is sideways.
-const keymap: Record<Orientation, Record<string, Direction>> = {
-  down: { ArrowUp: 'parent', ArrowDown: 'child', ArrowLeft: 'prev', ArrowRight: 'next' },
-  up: { ArrowDown: 'parent', ArrowUp: 'child', ArrowLeft: 'prev', ArrowRight: 'next' },
-  right: { ArrowLeft: 'parent', ArrowRight: 'child', ArrowUp: 'prev', ArrowDown: 'next' },
-  left: { ArrowRight: 'parent', ArrowLeft: 'child', ArrowUp: 'prev', ArrowDown: 'next' },
-};
-stage.addEventListener('keydown', (e) => {
-  if (e.metaKey || e.ctrlKey || e.altKey) return;
-  const dir = keymap[view.options.orientation ?? 'down'][e.key];
-  if (dir) view.move(dir);
-  else if (e.key === 'Home') view.move('root');
-  else if (e.key === 'f' || e.key === 'F') view.fitFocus();
-  else if (e.key === '0') view.fitAll();
-  else return;
-  e.preventDefault();
-});
-stage.focus();
+view.canvas.focus();

@@ -1,0 +1,67 @@
+/** Finding the branch or fork bar under a screen point. */
+
+import type { Projection } from '../layout/projection.js';
+import type { Simplified } from '../model/simplify.js';
+
+export interface Hit {
+  /** The navigable node whose branch or fork bar was hit. */
+  node: number;
+  /** Distance from the root along the node's branch: the node's own distance for its fork bar or near its end. */
+  at: number;
+  /** Pixels from the point to the hit. */
+  distance: number;
+}
+
+/**
+ * The nearest branch or fork bar within `tolerance` pixels of a screen point,
+ * or null. Works in layout space, so each node costs a few arithmetic steps;
+ * fine for tens of thousands of nodes per pointer move.
+ */
+export function hitTest<T>(s: Simplified<T>, x: ArrayLike<number>, P: Projection, px: number, py: number, tolerance = 6): Hit | null {
+  const t = s.tree;
+  if (!t.size) return null;
+  const [u, v] = P.invert(px, py);
+  const ds = P.depthScale;
+  // A closed circle reaches slot positions a whole turn away too.
+  const turn = P.anglePerSlot > 0 ? (2 * Math.PI) / P.anglePerSlot : 0;
+  const us = turn > 0 ? [u, u - turn, u + turn] : [u];
+  // Pixels between u and a, along the depth arc at distance w.
+  const across = (a: number, w: number) => {
+    let best = Infinity;
+    for (const c of us) best = Math.min(best, Math.abs(c - a));
+    return best * P.slotPixels(w);
+  };
+
+  let hit = -1, at = 0, best = tolerance;
+  for (let i = 0; i < t.size; i++) {
+    if (!s.navigable(i)) continue;
+    const y = t.distance(i), ep = s.effParent[i]!;
+    if (ep >= 0) {
+      const top = t.distance(ep), w = Math.min(Math.max(v, top), y);
+      const d = Math.hypot(across(x[i]!, w), (v - w) * ds);
+      if (d < best) {
+        best = d;
+        hit = i;
+        // Snap to the node when close to its end, so clicks land on the node itself.
+        at = (y - w) * ds < 8 ? y : w;
+      }
+    }
+    const ks = s.effChildren(i);
+    if (ks.length > 1) {
+      let u0 = Infinity, u1 = -Infinity;
+      for (const k of ks) {
+        u0 = Math.min(u0, x[k]!);
+        u1 = Math.max(u1, x[k]!);
+      }
+      let along = Infinity;
+      for (const c of us) along = Math.min(along, c < u0 ? u0 - c : c > u1 ? c - u1 : 0);
+      const d = Math.hypot(along * P.slotPixels(y), (v - y) * ds);
+      if (d < best) {
+        best = d;
+        hit = i;
+        at = y;
+      }
+    }
+  }
+  return hit < 0 ? null : { node: hit, at, distance: best };
+}
