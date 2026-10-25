@@ -1,44 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Tree } from '../../src/model/tree.js';
-
-// Small seeded RNG so failures reproduce. The full generators arrive with the fixtures.
-function rng(seed: number) {
-  let s = seed | 0;
-  return () => {
-    s = (s + 0x6d2b79f5) | 0;
-    let t = Math.imul(s ^ (s >>> 15), 1 | s);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-// Reference subtree totals computed recursively from the children lists.
-function reference(t: Tree) {
-  const sub: number[] = [], leaves: number[] = [], deep: number[] = [];
-  const visit = (i: number): void => {
-    const ks = t.children(i);
-    sub[i] = 1;
-    leaves[i] = ks.length ? 0 : 1;
-    deep[i] = t.distance(i);
-    for (const k of ks) {
-      visit(k);
-      sub[i]! += sub[k]!;
-      leaves[i]! += leaves[k]!;
-      deep[i] = Math.max(deep[i]!, deep[k]!);
-    }
-  };
-  if (t.size) visit(t.root);
-  return { sub, leaves, deep };
-}
-
-function expectTotals(t: Tree) {
-  const r = reference(t);
-  for (let i = 0; i < t.size; i++) {
-    expect(t.subtreeSize(i), `subtreeSize(${i})`).toBe(r.sub[i]);
-    expect(t.leafCount(i), `leafCount(${i})`).toBe(r.leaves[i]);
-    expect(t.deepest(i), `deepest(${i})`).toBeCloseTo(r.deep[i]!, 12);
-  }
-}
+import { rng } from '../fixtures/generators.js';
+import { expectTotals } from '../fixtures/reference.js';
 
 // Random tree with any number of children per node, growing at random existing nodes.
 function grow(t: Tree, n: number, seed: number, onAdd?: () => void) {
