@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cladoscope demo</title>
+    <style>
+      :root {
+        --bg: #eef1ef; --panel: #f9fbfa; --ink: #18211d; --muted: #5b6862; --rule: #cfd8d3; --accent: #c4123f;
+        font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root { --bg: #0f1312; --panel: #151a18; --ink: #e3ebe7; --muted: #93a19a; --rule: #2a3330; --accent: #ff5577; color-scheme: dark; }
+      }
+      html, body { height: 100%; margin: 0; }
+      body { background: var(--bg); color: var(--ink); font-size: 14px; }
+      .app { height: 100%; display: grid; grid-template-rows: auto 1fr auto; gap: 10px; padding: 12px 16px; box-sizing: border-box; }
+      header { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; }
+      h1 { margin: 0 auto 0 0; font-size: 17px; font-weight: 600; }
+      .ctl { display: flex; flex-direction: column; gap: 3px; }
+      .ctl label { font-size: 10.5px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+      .val { font-family: ui-monospace, monospace; text-transform: none; color: var(--ink); margin-left: 4px; }
+      select, button { font: inherit; font-size: 13px; color: var(--ink); background: var(--panel); border: 1px solid var(--rule); border-radius: 5px; padding: 5px 9px; }
+      button { cursor: pointer; }
+      input[type=range] { accent-color: var(--accent); width: 120px; margin: 6px 0; }
+      #stage { position: relative; min-height: 260px; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
+      #stage:focus-within { border-color: var(--muted); }
+      footer { display: flex; flex-wrap: wrap; gap: 6px 22px; color: var(--muted); font-size: 12.5px; }
+      footer b { color: var(--ink); font-family: ui-monospace, monospace; font-weight: 500; }
+      footer b.spine { color: var(--accent); font-weight: 600; }
+      kbd { font-family: ui-monospace, monospace; font-size: 11px; border: 1px solid var(--rule); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; color: var(--ink); background: var(--panel); }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <header>
+        <h1>Cladoscope</h1>
+        <div class="ctl"><label for="shape">Tree shape</label>
+          <select id="shape">
+            <option value="bd" selected>Birth–death</option>
+            <option value="rates">Uneven rates</option>
+            <option value="random">Random lengths</option>
+            <option value="burst">Bursts</option>
+            <option value="comb">Comb</option>
+            <option value="ultra">Clustering</option>
+            <option value="coal">Coalescent</option>
+            <option value="nary">Wide forks</option>
+            <option value="chains">Token trie</option>
+            <option value="flat">Directory</option>
+          </select></div>
+        <div class="ctl"><label for="size">Leaves</label>
+          <select id="size"><option>30</option><option selected>120</option><option>500</option><option>2000</option><option>10000</option></select></div>
+        <div class="ctl"><label for="order">Sibling order</label>
+          <select id="order">
+            <option value="deepest-first" selected>Deepest tip first</option>
+            <option value="deepest-last">Deepest tip last</option>
+            <option value="largest-first">Most leaves first</option>
+            <option value="insertion">Insertion</option>
+          </select></div>
+        <div class="ctl"><label for="orient">Orientation</label>
+          <select id="orient"><option value="down" selected>Down</option><option value="right">Right</option><option value="up">Up</option><option value="left">Left</option></select></div>
+        <div class="ctl"><label for="bend">Bend<span class="val" id="bendV">0.00</span></label>
+          <input type="range" id="bend" min="0" max="100" value="0" /></div>
+        <div class="ctl"><label for="side">Sideways by</label>
+          <select id="side"><option value="cut" selected>Depth line</option><option value="depth">Fork count</option></select></div>
+        <div class="ctl"><label for="cut">Cut<span class="val" id="cutV">off</span></label>
+          <input type="range" id="cut" min="0" max="200" value="0" /></div>
+        <div class="ctl"><label for="comb">Comb depth<span class="val" id="combV">off</span></label>
+          <input type="range" id="comb" min="0" max="200" value="0" /></div>
+        <div class="ctl"><label for="win">Comb windows</label>
+          <select id="win"><option value="anchored" selected>Anchored</option><option value="grid">Grid</option></select></div>
+        <div class="ctl"><label>&nbsp;</label>
+          <div style="display:flex;gap:6px"><button id="reseed" type="button">New tree</button><button id="fitFocus" type="button">Fit focus</button><button id="fitAll" type="button">Fit all</button></div></div>
+      </header>
+      <div id="stage" tabindex="0" aria-label="Tree. Use arrow keys to navigate."></div>
+      <footer>
+        <span>Focus <b id="r-focus">–</b></span>
+        <span>Kind <b id="r-kind">–</b></span>
+        <span>From root <b id="r-d">–</b></span>
+        <span>Spine <b id="r-spine" class="spine">–</b></span>
+        <span>Simplified <b id="r-simp">–</b></span>
+        <span><kbd>arrows</kbd> move · <kbd>Home</kbd> root · <kbd>F</kbd> fit focus · <kbd>0</kbd> fit all</span>
+      </footer>
+    </div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

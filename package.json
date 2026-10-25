@@ -25,14 +25,17 @@
   ],
   "sideEffects": false,
   "scripts": {
+    "dev": "vite demo",
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "prepublishOnly": "npm run typecheck && npm test && npm run build"
+    "prepublishOnly": "npm run typecheck && npm test && npm run build",
+    "build:demo": "vite build demo --outDir ../dist-demo --emptyOutDir"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
+    "vite": "^8.3.5",
     "vitest": "^5.0.5"
   }
 }

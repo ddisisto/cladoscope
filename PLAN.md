@@ -79,7 +79,17 @@ In a bent layout a lane is a wedge, so rectangular content mostly makes sense in
   - **`update(simplified)`** keeps focus and spine on visible nodes after prune, collapse, comb, order or tree changes.
   - **Zero-length branches** never cross a depth line, so sideways moves treat them as part of the parent's polytomy. A fork whose spine path is all zero-length falls back to its own depth.
   - Neighbour lists are an O(N) scan per move, which is fine at 10k nodes. Indexing waits for the view if profiling asks for it.
-- [ ] **6. View**: canvas renderer, per-instance state, scoped input with the new wheel mapping, theming, events (`focuschange`, `spinechange`, `hover`), indexed hit-testing, markers on both axes. Linear axes only at first.
+- [ ] **6. View**
+  - [x] **6a. Instance, renderer and bare demo**:
+    - **`Cladoscope`** (`src/view/cladoscope.ts`): `new Cladoscope(container, tree, options)` runs order → simplify → navigate → layout. It animates node positions, the spine column, width, depth, bend and camera; nodes added to a live tree grow out of their parent. Methods: `move`, `focusOn`, `setSpine`, `setOptions`, `setTree`, `refresh` (after growth), `fitAll`, `fitFocus`, `on('change')`, `destroy`.
+    - **Camera** (`src/view/camera.ts`): stores the strip position of slot 0 and blends the projection origin by `1 − bend`, so a strip stays still and a circle turns to put the spine on a fixed spoke. `fitRegion` fits any bend exactly, including arc extremes. Its depth-to-slot ratio blends from the strip's fill ratio at bend 0 to the deepest non-folding ratio at bend 1.
+    - **Behaviour:** changing orientation re-fits; changing bend while zoomed keeps the focus where it is on screen.
+    - **Renderer** (`src/view/render.ts`): edges by clade, comb slabs, cut line, spine with halo, focus and neighbour markers, depth ticks (margin for strips, rings for bends), and leaf labels where there is room.
+    - **Demo** (`demo/`, `npm run dev`): uses the fixtures and handles arrow keys itself for now.
+    - **Checked in Chrome:** strip, bends, orientations and fit focus. Cut and combs work, and 10k leaves animate at 60 fps.
+  - [ ] **6b. Input**: keys scoped to the canvas, wheel pans (Shift for the other axis, Ctrl/pinch zooms), drag to pan, click to focus, hover, hit-testing.
+  - [ ] **6c. Events, theming, markers on both axes**: `focuschange`, `spinechange`, `hover`; theme from the container's CSS variables or an object; parent and child markers.
+  - **Later tuning:** fits at partial bends leave more empty space than needed. Zoom-linked bend ("zoom unrolls the circle") is not built yet.
 - [ ] **7. Demo**: the POC controls rebuilt on the public API. Visitors can load their own data (Newick, JSON hierarchy, CSV rows) by pasting, uploading a file or dropping one on the page, as well as using the generators.
 - [ ] **8. Axis transforms** (spec still to be written, after seeing the demo): fisheye as a source of slot widths, depth bands, and the length map. Decide how they compose with the linear layout and projection before building.
 - [ ] **9. Lanes**: slot widths plus the geometry callback, with a demo of text along the spine.
