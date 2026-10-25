@@ -1,0 +1,38 @@
+{
+  "name": "cladoscope",
+  "version": "0.0.0",
+  "description": "Navigable tree viewer that pulls the path to the focus straight and rearranges the rest of the tree around it without crossings.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "keywords": [
+    "tree",
+    "dendrogram",
+    "phylogeny",
+    "visualization",
+    "canvas",
+    "navigation"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "prepublishOnly": "npm run typecheck && npm test && npm run build"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "vitest": "^5.0.5"
+  }
+}
