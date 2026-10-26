@@ -5,6 +5,7 @@ import type { Simplified } from '../model/simplify.js';
 import type { Navigator } from '../nav/navigator.js';
 import type { Frame } from './camera.js';
 import { depthTicks, gridTicks } from './helpers.js';
+import { laneOf } from './lane.js';
 import type { Theme } from './theme.js';
 
 export interface Scene<T> {
@@ -276,19 +277,17 @@ const BRANCH_FONT_PX = 11;
  */
 function drawBranchLabels<T>(c: CanvasRenderingContext2D, sc: Scene<T>, text: (i: number) => string | null | undefined): void {
   const { simplified: s, x, projection: P, theme: th, nav } = sc;
-  const t = s.tree, ord = s.ordering, wu = P.warpU, wv = P.warpV, pt: [number, number] = [0, 0], q: [number, number] = [0, 0];
+  const t = s.tree, ord = s.ordering;
   const W = sc.canvasWidth, H = sc.canvasHeight, band = P.spineGap, spine = nav.spine;
   c.save();
   c.textAlign = 'left';
   for (let i = 0; i < t.size; i++) {
-    const ep = s.effParent[i]!;
-    if (ep < 0 || !s.navigable(i)) continue;
+    if (s.effParent[i]! < 0 || !s.navigable(i)) continue;
     const str = text(i);
     if (!str) continue;
-    const v0 = s.y[ep]!, v1 = s.y[i]!, along = (wv.map(v1) - wv.map(v0)) * P.depthScale;
-    if (along < 12) continue;
-    P.point(x[i]!, v0, pt);
-    P.point(x[i]!, v1, q);
+    const lane = laneOf(s, x, sc.slotStart, sc.width, P, i);
+    if (!lane || lane.along < 12) continue;
+    const along = lane.along, pt = lane.start, q = lane.end;
     if (Math.max(pt[0], q[0]) < -50 || Math.min(pt[0], q[0]) > W + 50 || Math.max(pt[1], q[1]) < -50 || Math.min(pt[1], q[1]) > H + 50) continue;
     // Reading direction: along the branch, flipped if that would read right to left.
     const dx = (q[0] - pt[0]) / along, dy = (q[1] - pt[1]) / along, angle = Math.atan2(dy, dx), flip = Math.cos(angle) < -1e-6;
@@ -301,9 +300,8 @@ function drawBranchLabels<T>(c: CanvasRenderingContext2D, sc: Scene<T>, text: (i
       const w = c.measureText(str).width;
       if (w > along - 8) size = Math.max(9, (size * (along - 8)) / w);
     } else {
-      // Room across, between the line and the lane's lower edge, at the branch's narrowest (its start, when bent).
-      const lo = sc.slotStart[s.termLo[i]!]!, across = (wu.map(x[i]!) - wu.map(lo)) * P.slotPixelsWarped(wv.map(v0));
-      if (across < BRANCH_FONT_PX + 4) continue;
+      // Room across, between the line and the lane's lower edge.
+      if (lane.before < BRANCH_FONT_PX + 4) continue;
       size = BRANCH_FONT_PX;
     }
     c.font = `${inBand ? '600 ' : ''}${size}px ${th.font}`;
@@ -318,7 +316,7 @@ function drawBranchLabels<T>(c: CanvasRenderingContext2D, sc: Scene<T>, text: (i
       c.fillStyle = th.ink;
     } else {
       // The side of lower slots, square to the branch.
-      const side = sideOf(P, x[i]!, v0, pt);
+      const side = sideOf(P, x[i]!, lane.v0, pt);
       c.translate(pt[0] + dx * 4 + side[0] * 3, pt[1] + dy * 4 + side[1] * 3);
       c.rotate(flip ? angle + Math.PI : angle);
       if (flip) c.textAlign = 'right';

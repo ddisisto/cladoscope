@@ -18,6 +18,7 @@ import { Navigator, type FocusOptions, type SidewaysMode } from '../nav/navigato
 import { fitAll, fitRegion, leafDirection, lerpCamera, projectionFor, type Anchor, type Camera, type FitOptions, type Frame, type Shape } from './camera.js';
 import { topClades } from './helpers.js';
 import { hitTest } from './hit.js';
+import { laneOf, type Lane } from './lane.js';
 import { lensWarps, NO_LENS, type Lens, type LensWarps } from './lens.js';
 import { blendWarps } from '../layout/warp.js';
 import { drawScene } from './render.js';
@@ -366,6 +367,16 @@ export class Cladoscope<T = unknown> {
     const changed = this.nav.setSpine(terminal);
     if (changed) this.navigated();
     return changed;
+  }
+
+  /**
+   * The lane of node `i` as drawn now: the rectangle its branch owns, where
+   * the line runs, and its room in pixels. Null for the root and for hidden
+   * or absorbed nodes. For drawing content of your own over the view.
+   */
+  lane(i: number): Lane | null {
+    if (!(i >= 0 && i < this.x.length)) return null;
+    return laneOf(this.simplified_, this.x, this.layout_.slotStart, this.sc.width, projectionFor(this.cam, this.currentShape(), this.anchor()), i);
   }
 
   /** Fit the whole tree, and keep fitting it as things change. */

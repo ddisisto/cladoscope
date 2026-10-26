@@ -21,6 +21,8 @@ export { Navigator } from './nav/navigator.js';
 export type { FocusOptions, NavigatorOptions, SidewaysMode } from './nav/navigator.js';
 export { Cladoscope } from './view/cladoscope.js';
 export type { ChangeEvent, CladoscopeEvents, CladoscopeOptions, Direction, FocusChangeEvent, HoverEvent, SpineChangeEvent } from './view/cladoscope.js';
+export { laneOf } from './view/lane.js';
+export type { Lane } from './view/lane.js';
 export { cladeSpans, lensWarps } from './view/lens.js';
 export type { Lens, LensWarps } from './view/lens.js';
 export { fitAll, fitRegion, projectionFor } from './view/camera.js';

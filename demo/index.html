@@ -28,6 +28,9 @@
       #stage { --cladoscope-background: var(--panel);
         position: relative; min-height: 260px; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
       #stage:focus-within { border-color: var(--muted); }
+      /* A Cladoscope as a control: five values, the chosen one in the spine band. */
+      #dial { --cladoscope-background: var(--panel); width: 150px; height: 120px; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
+      #dial:focus-within { border-color: var(--muted); }
       footer { display: flex; flex-wrap: wrap; gap: 6px 22px; color: var(--muted); font-size: 12.5px; }
       footer b { color: var(--ink); font-family: ui-monospace, monospace; font-weight: 500; }
       footer b.spine { color: var(--accent); font-weight: 600; }
@@ -64,6 +67,7 @@
           <select id="orient"><option value="down" selected>Down</option><option value="right">Right</option><option value="up">Up</option><option value="left">Left</option></select></div>
         <div class="ctl"><label for="bend">Bend<span class="val" id="bendV">0.00</span></label>
           <input type="range" id="bend" min="0" max="100" value="0" /></div>
+        <div class="ctl"><label>Bend dial</label><div id="dial"></div></div>
         <div class="ctl"><label for="anchor">Anchor</label>
           <select id="anchor"><option value="spine" selected>Spine fixed</option><option value="spine-pan">Spine, pan across</option><option value="free">Free</option><option value="still">Still</option></select></div>
         <div class="ctl"><label for="wheel">Wheel</label>

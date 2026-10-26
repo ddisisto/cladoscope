@@ -1,5 +1,5 @@
 // Bare demo for the view, built on the public API.
-import { Cladoscope, pruneShort, type Orientation, type SiblingOrder, type SidewaysMode, type SimplifyOptions } from '../src/index.js';
+import { Cladoscope, fromHierarchy, pruneShort, type Orientation, type SiblingOrder, type SidewaysMode, type SimplifyOptions } from '../src/index.js';
 import { generate, type GenNode, type Shape } from '../test/fixtures/generators.js';
 
 const $ = <E extends HTMLElement>(id: string) => document.getElementById(id) as E;
@@ -69,6 +69,27 @@ $('orient').addEventListener('change', (e) => view.setOptions({ orientation: (e.
 $('side').addEventListener('change', (e) => view.setOptions({ sideways: (e.target as HTMLSelectElement).value as SidewaysMode }));
 $('bend').addEventListener('input', (e) => {
   const b = +(e.target as HTMLInputElement).value / 100;
+  $('bendV').textContent = b.toFixed(2);
+  view.setOptions({ bend: b });
+});
+
+// The bend dial: a root with five branches of length 1, one per value. Turning the wheel over it
+// steps sideways; the chosen value is the spine, shown in the band.
+const BENDS = ['0', '0.25', '0.5', '0.75', '1'];
+const dialTree = fromHierarchy<{ v?: string; children?: { v: string }[] }>({ children: BENDS.map((v) => ({ v })) }, { key: (d) => d.v ?? 'root' });
+const dial = new Cladoscope($('dial'), dialTree, {
+  orientation: 'right',
+  wheel: 'navigate',
+  spineWidth: 30,
+  colourClades: false,
+  label: () => '',
+  branchLabel: (i, t) => String(t.key(i)),
+  duration: 260,
+});
+dial.focusOn(dialTree.indexOf('0'));
+dial.on('spinechange', ({ spine }) => {
+  const b = +String(dialTree.key(spine));
+  $<HTMLInputElement>('bend').value = String(b * 100);
   $('bendV').textContent = b.toFixed(2);
   view.setOptions({ bend: b });
 });
