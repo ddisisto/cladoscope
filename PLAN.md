@@ -120,7 +120,7 @@ In a bent layout a lane is a wedge, so rectangular content mostly makes sense in
   - **Still frame:** the lens's natural home is a fitted tree that doesn't move while the lens slides to the focus. Check how `anchor: 'free'` serves this in bent views, and add a mode if needed. A fixed spine with a lens stays allowed.
   - **Parked:** tilt and cone projections (perspective, the "tunnel"), and hyperbolic layouts.
   - **Open:** the length map (log, square root or unit branch lengths), as a view option or a consumer-side helper.
-  - [ ] **7a. Stretch maps** (`src/layout/warp.ts`): piecewise-linear `Warp` with `map`, `unmap`, `slope` and blending; builders for the clade steps and the smooth fisheye.
+  - [x] **7a. Stretch maps** (`src/layout/warp.ts`): piecewise-linear `Warp` with `map`, `unmap`, `slope` and blending; builders for the clade steps and the smooth fisheye.
   - [ ] **7b. Projection, camera and hit-testing** take the stretch.
   - [ ] **7c. Ticks** thin by local magnification.
   - [ ] **7d. View option `lens`**, animation, leaf labels, demo controls.
