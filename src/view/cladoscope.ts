@@ -56,6 +56,12 @@ export interface CladoscopeOptions<T> {
    * highlights move: the natural setting for a lens over a whole tree.
    */
   anchor?: Anchor;
+  /**
+   * Open the spine into a band this many pixels wide: everything on either
+   * side moves half of it away, at every bend and zoom, and the spine's
+   * branch labels draw inside it. Defaults to 0, a plain line.
+   */
+  spineWidth?: number;
   /** Where the fixed spine sits, as a fraction of the plot along the leaf axis. Defaults to 0.5. */
   spineAt?: number;
   /**
@@ -312,7 +318,7 @@ export class Cladoscope<T = unknown> {
     // The grid spacing only changes the drawing, unless forks snap to it.
     const resnap = this.snapSpacing(prev) !== this.snapSpacing(this.opts);
     if ('order' in next || 'simplify' in next || resnap) this.rebuild(true);
-    else if (next.bend !== undefined || refit || ('trace' in next && next.trace !== prev.trace)) this.relayout(true);
+    else if (next.bend !== undefined || refit || ('trace' in next && next.trace !== prev.trace) || ('spineWidth' in next && next.spineWidth !== prev.spineWidth)) this.relayout(true);
     else if ('lens' in next) this.retargetLens(true);
     if (!this.atFit && pinned && next.bend !== undefined && next.bend !== prev.bend) {
       const now = this.focusScreen()!;
@@ -618,14 +624,14 @@ export class Cladoscope<T = unknown> {
   private targetShape(): Shape {
     const o = this.opts.orientation ?? 'down';
     const u = this.lensTo.u, centre = this.anchor() === 'still' ? u.unmap(this.scTo.centre) : this.scTo.centre;
-    return { orientation: o, bend: clamp01(this.scTo.bend), width: this.scTo.width, depth: this.scTo.depth, centre, warpU: u, warpV: this.lensTo.v };
+    return { orientation: o, bend: clamp01(this.scTo.bend), width: this.scTo.width, depth: this.scTo.depth, centre, warpU: u, warpV: this.lensTo.v, spineGap: this.spineGap() };
   }
 
   private currentShape(): Shape {
     const o = this.opts.orientation ?? 'down';
     // A still picture keeps its straight column in the middle of the stretched axis, wherever the lens is.
     const u = this.lens.u, centre = this.anchor() === 'still' ? u.unmap(this.sc.centre) : this.sc.centre;
-    return { orientation: o, bend: clamp01(this.sc.bend), width: this.sc.width, depth: this.sc.depth, centre, warpU: u, warpV: this.lens.v };
+    return { orientation: o, bend: clamp01(this.sc.bend), width: this.sc.width, depth: this.sc.depth, centre, warpU: u, warpV: this.lens.v, spineGap: this.spineGap() };
   }
 
   private snapSpacing(o: CladoscopeOptions<T>): number {
@@ -636,6 +642,11 @@ export class Cladoscope<T = unknown> {
   private simplifyOptions(): SimplifyOptions {
     const snap = this.snapSpacing(this.opts), base = this.opts.simplify ?? {};
     return snap ? { ...base, snap } : base;
+  }
+
+  // The band only opens along the spine: with a still picture the straight column isn't the spine.
+  private spineGap(): number {
+    return this.anchor() === 'still' || this.nav?.spine < 0 ? 0 : Math.max(0, this.opts.spineWidth ?? 0);
   }
 
   private anchor(): Anchor {

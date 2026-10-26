@@ -46,6 +46,8 @@ export interface Shape {
    */
   warpU?: Warp;
   warpV?: Warp;
+  /** Pixels opened along the spine column (see `ProjectionParams.spineGap`); fitting leaves room for them. */
+  spineGap?: number;
 }
 
 export interface Frame {
@@ -89,10 +91,20 @@ export function maxRatio(shape: Shape): number {
   return ((1 - HOLE) * tipPerSlotScale) / Math.max(shape.depth, Number.MIN_VALUE);
 }
 
-// The shape in stretched coordinates, with no lens: fitting works there.
+// The shape in stretched coordinates, with no lens or band: fitting works there.
 function stretched(shape: Shape): Shape {
-  const { warpU, warpV, ...rest } = shape;
+  const { warpU, warpV, spineGap, ...rest } = shape;
   return warpU ? { ...rest, centre: warpU.map(shape.centre) } : rest;
+}
+
+// The frame less the spine band along the leaf axis, so the rest of the shape fits beside it.
+function besideBand(frame: Frame, shape: Shape): Frame {
+  const g = Math.max(0, shape.spineGap ?? 0);
+  if (!g) return frame;
+  const vertical = shape.orientation === 'down' || shape.orientation === 'up';
+  return vertical
+    ? { ...frame, left: frame.left + g / 2, width: Math.max(1, frame.width - g) }
+    : { ...frame, top: frame.top + g / 2, height: Math.max(1, frame.height - g) };
 }
 
 /** The projection for a camera and shape, limiting the depth scale if it would fold the shape. */
@@ -112,6 +124,7 @@ export function projectionFor(cam: Camera, shape: Shape, anchor: Anchor = 'free'
     originX: cam.x + dx * shift,
     originY: cam.y + dy * shift,
     seamGap: shape.seamGap ?? SEAM,
+    ...(shape.spineGap ? { spineGap: shape.spineGap } : {}),
     ...(shape.warpU ? { warpU: shape.warpU } : {}),
     ...(shape.warpV ? { warpV: shape.warpV } : {}),
   });
@@ -188,13 +201,14 @@ function pinned(frame: Frame, shape: Shape, spineAt: number, k: number, r: numbe
  * region is scaled until its far side from the spine fits.
  */
 export function fitRegion(frame: Frame, shape: Shape, region: Region, opts: FitOptions = {}): Camera {
-  // Fit in stretched coordinates, where the projection is plain.
+  // Fit in stretched coordinates, where the projection is plain, beside the spine band.
   const { warpU, warpV } = shape;
+  frame = besideBand(frame, shape);
   if (warpU || warpV) {
     const mu = (u: number) => (warpU ? warpU.map(u) : u), mv = (v: number) => (warpV ? warpV.map(v) : v);
     region = { u0: mu(region.u0), u1: mu(region.u1), v0: mv(region.v0), v1: mv(region.v1) };
-    shape = stretched(shape);
   }
+  shape = stretched(shape);
   const { k, r, box } = fitBox(frame, shape, region, opts.ratio);
   const [x0, x1, y0, y1] = box;
   if (opts.spineAt === undefined) {
@@ -234,6 +248,7 @@ function scaleDepth(box: Fit['box'], vertical: boolean, leaf: number, depth: num
  * on the spine's far side is cropped. A closed circle fits whole.
  */
 export function fitAll(frame: Frame, shape: Shape, opts: FitOptions = {}): Camera {
+  frame = besideBand(frame, shape);
   shape = stretched(shape);
   const region = { u0: 0, u1: shape.width, v0: 0, v1: Math.max(shape.depth, 1e-9) };
   if (opts.spineAt === undefined) return fitRegion(frame, shape, region, opts);

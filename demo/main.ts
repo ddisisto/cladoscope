@@ -96,6 +96,11 @@ const relens = () => {
 };
 for (const id of ['lensShape', 'lensDepth', 'lensLeaf']) $(id).addEventListener('input', relens);
 $('trace').addEventListener('change', (e) => view.setOptions({ trace: (e.target as HTMLInputElement).checked }));
+$('spineWidth').addEventListener('input', (e) => {
+  const w = +(e.target as HTMLInputElement).value;
+  $('spineWidthV').textContent = w ? w + 'px' : 'line';
+  view.setOptions({ spineWidth: w });
+});
 $('fitFocus').addEventListener('click', () => view.fitFocus());
 $('fitAll').addEventListener('click', () => view.fitAll());
 

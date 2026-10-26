@@ -138,4 +138,29 @@ describe('Projection.invert', () => {
       expect(P.steps(18, 22)).toBeGreaterThanOrEqual(plain.steps(18, 22));
     }
   });
+
+  it('opens a band of constant width along the centre column, and inverts across it', () => {
+    for (const bend of [0, 0.6, 1]) {
+      for (const orientation of ['down', 'right'] as const) {
+        const params = { ...base, orientation, bend, depthScale: bend ? circleDepthScale(10, 40, 4) : 50 };
+        const plain = new Projection(params), P = new Projection({ ...params, spineGap: 30 });
+        // The centre column doesn't move; each side moves 15 px away from it, square to the column.
+        expect(P.point(12.5, 2)).toEqual(plain.point(12.5, 2));
+        const [lx, ly] = orientation === 'down' ? [1, 0] : [0, 1];
+        for (const [u, side] of [[5, -1], [20, 1]] as const) {
+          const q = plain.point(u, 1.5), r = P.point(u, 1.5);
+          expect(r[0] - q[0]).toBeCloseTo(side * 15 * lx, 9);
+          expect(r[1] - q[1]).toBeCloseTo(side * 15 * ly, 9);
+          const [iu, iv] = P.invert(r[0], r[1]);
+          expect(iu).toBeCloseTo(u, 6);
+          expect(iv).toBeCloseTo(1.5, 6);
+        }
+        // Anywhere across the band is on the centre column.
+        const m = P.point(12.5, 3);
+        const [cu, cv] = P.invert(m[0] + 10 * lx, m[1] + 10 * ly);
+        expect(cu).toBe(12.5);
+        expect(cv).toBeCloseTo(3, 6);
+      }
+    }
+  });
 });

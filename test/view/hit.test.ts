@@ -73,6 +73,17 @@ describe('hitTest', () => {
     }
   });
 
+  it('hits the spine anywhere across an open band', () => {
+    const base = projection('down', 0), P = new Projection({ orientation: 'down', bend: 0, slotScale: 60, depthScale: base.depthScale, width: layout.width, depth: 3, centre: layout.x[ix('b')]!, originX: 200, originY: 50, spineGap: 40 });
+    const [x, y] = P.point(layout.x[ix('b')]!, 2);
+    const hit = hitTest(s, layout.x, P, x + 18, y)!;
+    expect(hit.node).toBe(ix('b'));
+    expect(hit.distance).toBe(0);
+    // c sits beside the band, moved 20 px away with its side.
+    const [cx, cy] = P.point(layout.x[ix('c')]!, 1.5);
+    expect(hitTest(s, layout.x, P, cx, cy)!.node).toBe(ix('c'));
+  });
+
   it('hits every branch at its middle, on a generated tree', () => {
     const t = generate('bd', 300, 4), ss = simplify(orderTree(t)), l = layoutSpine(ss, { spine: ss.terminals[100]! });
     for (const bend of [0, 0.6, 1]) {

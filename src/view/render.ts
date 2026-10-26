@@ -51,11 +51,20 @@ export function drawScene<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
   };
   // A constant-depth line from u0 to u1, sampled evenly in stretched space so it bends smoothly through a lens.
   const arcTo = (p: Path2D, v: number, u0: number, u1: number) => {
-    const a = P.warpU.map(u0), b = P.warpU.map(u1), w = P.warpV.map(v), n = P.stepsWarped(a, b);
-    for (let k = 1; k <= n; k++) {
-      P.pointWarped(a + ((b - a) * k) / n, w, pt);
-      p.lineTo(pt[0], pt[1]);
-    }
+    const w = P.warpV.map(v), c = P.centreWarped;
+    const run = (a: number, b: number) => {
+      const n = P.stepsWarped(a, b);
+      for (let k = 1; k <= n; k++) {
+        P.pointWarped(a + ((b - a) * k) / n, w, pt);
+        p.lineTo(pt[0], pt[1]);
+      }
+    };
+    const a = P.warpU.map(u0), b = P.warpU.map(u1);
+    // Across an open spine band, pass through the spine itself so the line crosses the band straight.
+    if (P.spineGap && (a - c) * (b - c) < 0) {
+      run(a, c);
+      run(c, b);
+    } else run(a, b);
   };
   const isoLine = (p: Path2D, v: number) => {
     const gap = strip ? 0 : 0.5;
@@ -176,16 +185,42 @@ export function drawScene<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
     const o = P.outward(x[a]!);
     P.point(x[a]!, 0, pt);
     p.lineTo(pt[0] - o[0] * 18, pt[1] - o[1] * 18);
-    c.lineJoin = 'round';
-    c.lineCap = 'round';
-    c.strokeStyle = th.halo ?? th.spine;
-    if (!th.halo) c.globalAlpha = 0.17;
-    c.lineWidth = 10;
-    c.stroke(p);
-    c.globalAlpha = 1;
-    c.strokeStyle = th.spine;
-    c.lineWidth = 2.4;
-    c.stroke(p);
+    if (P.spineGap) {
+      // An open band: a rectangle from the stub above the root to the tip, edged in the spine colour.
+      const cw = P.centreWarped, e = 1e-9, tip = P.warpV.map(s.y[sp]!), band = new Path2D(), edges = new Path2D();
+      const corner = (side: number, v: number, stub: boolean) => {
+        P.pointWarped(cw + side * e, v, pt);
+        return stub ? [pt[0] - o[0] * 18, pt[1] - o[1] * 18] : [pt[0], pt[1]];
+      };
+      const [a0, a1] = corner(-1, 0, true), [b0, b1] = corner(-1, tip, false), [c0, c1] = corner(1, tip, false), [d0, d1] = corner(1, 0, true);
+      band.moveTo(a0!, a1!);
+      band.lineTo(b0!, b1!);
+      band.lineTo(c0!, c1!);
+      band.lineTo(d0!, d1!);
+      band.closePath();
+      edges.moveTo(a0!, a1!);
+      edges.lineTo(b0!, b1!);
+      edges.moveTo(d0!, d1!);
+      edges.lineTo(c0!, c1!);
+      c.fillStyle = th.halo ?? th.spine;
+      if (!th.halo) c.globalAlpha = 0.17;
+      c.fill(band);
+      c.globalAlpha = 1;
+      c.strokeStyle = th.spine;
+      c.lineWidth = 1.4;
+      c.stroke(edges);
+    } else {
+      c.lineJoin = 'round';
+      c.lineCap = 'round';
+      c.strokeStyle = th.halo ?? th.spine;
+      if (!th.halo) c.globalAlpha = 0.17;
+      c.lineWidth = 10;
+      c.stroke(p);
+      c.globalAlpha = 1;
+      c.strokeStyle = th.spine;
+      c.lineWidth = 2.4;
+      c.stroke(p);
+    }
   }
 
   // Neighbour markers on both axes, then the focus. Sideways neighbours sit

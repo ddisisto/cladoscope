@@ -134,7 +134,7 @@ In a bent layout a lane is a wedge, so rectangular content mostly makes sense in
   - **Spine band** (`spineWidth`, pixels): the projection splits the picture along the spine, shifting each side by half the width, so the spine becomes a true rectangle of constant width from the root stub to the tip, at every bend and zoom. Only the spine's fork bars cross it. The whole band hit-tests as the spine. Static: content doesn't resize it.
   - **Branch labels** (`branchLabel(i, tree)`): text along each branch from its fork, beside the line, where the lane has room across; otherwise only the line. Internal branches clip at their fork with an ellipsis (past the fork lie the fork bar and the children's lanes). The spine's segments draw their labels centred in the band, sized to it.
   - **Demo:** directory-like labels on a tree, and a dial: five branches of length 1 from the root, the band showing the selected number.
-  - [ ] **8a. Spine band** in the projection, camera fit, hit-testing and drawing.
+  - [x] **8a. Spine band** (`spineWidth`; `ProjectionParams.spineGap`, `Shape.spineGap`): projection, fitting beside the band, hit-testing across it, drawn as a filled rectangle edged in the spine colour from the root stub to the tip. Fork bars crossing it pass through the spine, so they cross straight. Off with the `still` anchor, whose straight column isn't the spine. Demo: "Spine width" slider. Checked in Chrome, strip and bent.
   - [ ] **8b. Branch labels**, and labels in the band.
   - [ ] **8c. Lane geometry** for consumers (`lane(n)`: rectangle, line position, screen room) and the demo dial.
 

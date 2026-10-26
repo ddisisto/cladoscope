@@ -44,6 +44,12 @@ export interface ProjectionParams {
   warpU?: Warp;
   /** Lens stretch of distances, applied before projecting. Defaults to none. */
   warpV?: Warp;
+  /**
+   * Width in pixels to open along the `centre` column: everything on either
+   * side moves half of it away, so the column becomes a band of constant
+   * width at every bend. Defaults to 0.
+   */
+  spineGap?: number;
 }
 
 /** Below this bend the shape is treated as exactly straight. */
@@ -65,15 +71,21 @@ export class Projection {
   readonly depthScale: number;
   readonly warpU: Warp;
   readonly warpV: Warp;
+  /** Width in pixels of the band opened along the centre column. */
+  readonly spineGap: number;
+  /** Stretched slot position of the column that stays straight. */
+  readonly centreWarped: number;
   private readonly p: Required<ProjectionParams>;
   /** The straight column's stretched slot position. */
   private readonly c: number;
 
   constructor(params: ProjectionParams) {
-    this.p = { orientation: 'down', bend: 0, seamGap: 1, warpU: IDENTITY, warpV: IDENTITY, ...params };
+    this.p = { orientation: 'down', bend: 0, seamGap: 1, warpU: IDENTITY, warpV: IDENTITY, spineGap: 0, ...params };
+    this.spineGap = Math.max(0, this.p.spineGap);
     this.warpU = this.p.warpU;
     this.warpV = this.p.warpV;
     this.c = this.warpU.map(this.p.centre);
+    this.centreWarped = this.c;
     const { bend, slotScale, depthScale, width, depth, seamGap } = this.p;
     if (!(bend >= 0 && bend <= 1)) throw new Error(`Bend must be between 0 and 1, got ${bend}`);
     this.orientation = this.p.orientation;
@@ -124,6 +136,8 @@ export class Projection {
       // Same as r·cos(phi) − rootRadius, written to stay accurate when the radius is huge.
       d = v * depthScale * Math.cos(phi) - 2 * this.rootRadius * s * s;
     }
+    // Each side of the centre column moves half the band away from it.
+    if (this.spineGap) a += u < centre ? -this.spineGap / 2 : u > centre ? this.spineGap / 2 : 0;
     this.orient(a, d, out);
     out[0] += originX;
     out[1] += originY;
@@ -154,6 +168,9 @@ export class Projection {
       case 'right': a = sy; d = sx; break;
       case 'left': a = sy; d = -sx; break;
     }
+    // Close the band: a point inside it is on the centre column.
+    const half = this.spineGap / 2;
+    if (half) a = a > half ? a - half : a < -half ? a + half : 0;
     if (this.bend < FLAT) {
       out[0] = centre + a / this.slotScale;
       out[1] = d / this.depthScale;

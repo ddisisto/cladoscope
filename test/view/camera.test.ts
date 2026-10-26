@@ -175,6 +175,16 @@ describe('fitRegion and projectionFor', () => {
     }
   });
 
+  it('fits beside a spine band', () => {
+    for (const bend of [0, 1]) {
+      for (const spineAt of [undefined, 0.5]) {
+        const opts = spineAt === undefined ? {} : { spineAt }, s = shape({ bend, spineGap: 100 });
+        const narrow = { ...frame, left: frame.left + 50, width: frame.width - 100 };
+        expect(fitAll(frame, s, opts)).toEqual(fitAll(narrow, shape({ bend }), opts));
+      }
+    }
+  });
+
   it('interpolates cameras', () => {
     expect(lerpCamera({ slotScale: 1, depthScale: 2, x: 0, y: 10 }, { slotScale: 3, depthScale: 4, x: 10, y: 20 }, 0.5)).toEqual({ slotScale: 2, depthScale: 3, x: 5, y: 15 });
   });
