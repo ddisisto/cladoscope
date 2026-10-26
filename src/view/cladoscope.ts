@@ -110,8 +110,13 @@ export interface CladoscopeOptions<T> {
 
 /** What the view draws. The tree's lines and everything besides it are on by default; lanes are off. */
 export interface DrawOptions {
-  /** The tree's branches and fork bars, or `none` to let lanes show the structure alone. */
-  lines?: 'branches' | 'none';
+  /**
+   * The tree's branches and fork bars: `branches` (the default) through the
+   * middle of each clade, `gutter` along each lane's edge so the rest of the
+   * lane is clear for content, as in a file explorer, or `none` to let lanes
+   * show the structure alone.
+   */
+  lines?: 'branches' | 'gutter' | 'none';
   /**
    * Each node's lane as a box: `fill` tints them edge to edge (an icicle in
    * a strip, a sunburst when bent), `outline` draws their edges. Clicks and
@@ -359,7 +364,7 @@ export class Cladoscope<T = unknown> {
     // The grid spacing only changes the drawing, unless forks snap to it.
     const resnap = this.snapSpacing(prev) !== this.snapSpacing(this.opts);
     if ('order' in next || 'simplify' in next || resnap) this.rebuild(true);
-    else if (next.bend !== undefined || refit || ('trace' in next && next.trace !== prev.trace) || ('spineWidth' in next && next.spineWidth !== prev.spineWidth)) this.relayout(true);
+    else if (next.bend !== undefined || refit || ('trace' in next && next.trace !== prev.trace) || ('spineWidth' in next && next.spineWidth !== prev.spineWidth) || ('draw' in next && (next.draw?.lines === 'gutter') !== (prev.draw?.lines === 'gutter'))) this.relayout(true);
     else if ('lens' in next) this.retargetLens(true);
     if (!this.atFit && pinned && next.bend !== undefined && next.bend !== prev.bend) {
       const now = this.focusScreen()!;
@@ -623,6 +628,7 @@ export class Cladoscope<T = unknown> {
     this.layout_ = layoutSpine(s, {
       ...(this.nav.spine >= 0 ? { spine: this.nav.spine } : {}),
       ...(prev ? { keep: prev.x, previousSpine: prev.spine } : {}),
+      ...(this.opts.draw?.lines === 'gutter' ? { place: 'edge' as const } : {}),
     });
     const to: Scalars = {
       centre: this.nav.spine >= 0 && this.anchor() !== 'still' ? this.layout_.x[this.nav.spine]! : this.layout_.width / 2,

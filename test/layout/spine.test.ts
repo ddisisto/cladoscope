@@ -74,6 +74,14 @@ describe('layoutSpine on a small tree', () => {
     expect(xs(layoutSpine(sm, { keep: kept }), ['a', 'c', 'r'])).toEqual([1.5, 5.5, 5.5]);
   });
 
+  it('places nodes at the lower edge of their slots', () => {
+    const l = layoutSpine(sm, { place: 'edge' });
+    expect(xs(l, ['a1', 'a2', 'b', 'c1', 'c2', 'c3'])).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(xs(l, ['a', 'c', 'r'])).toEqual([0, 3, 0]);
+    const sp = layoutSpine(sm, { place: 'edge', spine: ix('c2') });
+    expect(xs(sp, ['r', 'c', 'c2', 'a'])).toEqual([4, 4, 4, 0]);
+  });
+
   it('rejects a spine that is not a visible terminal, and bad widths', () => {
     expect(() => layoutSpine(sm, { spine: ix('a') })).toThrow(/visible terminal/);
     const s = simplify(orderTree(small, 'insertion'), { collapsed: [ix('c')] });
@@ -161,6 +169,7 @@ describe('layoutSpine invariants on fixtures', () => {
       const keep = Float64Array.from({ length: t.size }, () => r() * l.width);
       const previousSpine = s.terminals[Math.floor(r() * s.terminals.length)]!;
       const k = layoutSpine(s, { ...(spine >= 0 ? { spine } : {}), keep, previousSpine });
+      expect(crossings(s, layoutSpine(s, { ...(spine >= 0 ? { spine } : {}), place: 'edge' }), strict)).toEqual([]);
       for (let a = spine; a >= 0; a = t.parent(a)) expect(k.x[a]).toBe(k.x[spine]);
       if (spine >= 0) {
         // The abandoned part of the previous spine is one column.

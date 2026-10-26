@@ -21,6 +21,13 @@ export interface LayoutOptions {
   /** Width of each terminal's slot, by node index. Defaults to 1. */
   slotWidth?: (i: number) => number;
   /**
+   * Where each node sits across its slots: `middle` (the default) midway
+   * across its children and centred in a terminal's slot, or `edge` at the
+   * lower edge of its slots, so every line runs along its lane's edge and
+   * leaves the rest of the lane clear. Spine nodes stay on the spine.
+   */
+  place?: 'middle' | 'edge';
+  /**
    * Positions to keep, by node index, normally the previous layout's `x`.
    * Each node off the spine stays as near its kept position as its children
    * allow, instead of moving to their middle; nodes past the end of `keep`
@@ -59,20 +66,20 @@ export class Layout<T = unknown> {
     this.spine = spine;
 
     this.slotStart = new Float64Array(terms.length);
-    const centre = new Float64Array(terms.length);
+    const slotX = new Float64Array(terms.length), edge = opts.place === 'edge';
     let acc = 0;
     for (let k = 0; k < terms.length; k++) {
       const w = opts.slotWidth ? opts.slotWidth(terms[k]!) : 1;
       if (!(w >= 0) || !Number.isFinite(w)) throw new Error(`Slot width must be finite and non-negative, got ${w} for node ${terms[k]}`);
       this.slotStart[k] = acc;
-      centre[k] = acc + w / 2;
+      slotX[k] = edge ? acc : acc + w / 2;
       acc += w;
     }
     this.width = acc;
 
     this.onSpine = new Uint8Array(n);
     for (let a = spine; a >= 0; a = tree.parent(a)) this.onSpine[a] = 1;
-    const spineX = spine >= 0 ? centre[s.termLo[spine]!]! : 0;
+    const spineX = spine >= 0 ? slotX[s.termLo[spine]!]! : 0;
 
     // The abandoned part of the previous spine: its nodes not on the new one.
     const left = new Uint8Array(n), prev = opts.previousSpine ?? -1;
@@ -85,7 +92,7 @@ export class Layout<T = unknown> {
     for (let k = n - 1; k >= 0; k--) {
       const i = pre[k]!;
       if (s.hidden[i]) continue;
-      if (s.terminal[i]) x[i] = centre[s.termLo[i]!]!;
+      if (s.terminal[i]) x[i] = slotX[s.termLo[i]!]!;
       else if (this.onSpine[i]) x[i] = spineX;
       else {
         // An absorbed fork is placed over its own visible children, for drawing it as a ghost.
@@ -97,7 +104,8 @@ export class Layout<T = unknown> {
         }
         // Children come first, so the column is set by the abandoned spine's lowest fork. Each node
         // above it has a child in the column, so the column lies across its children too.
-        const kept = s.absorbed[i] ? NaN : left[i] ? (Number.isNaN(column) ? spineX : column) : opts.keep && i < opts.keep.length ? opts.keep[i]! : NaN;
+        // At the edge, a fork sits on its first child, so a line continues straight into it.
+        const kept = edge ? lo : s.absorbed[i] ? NaN : left[i] ? (Number.isNaN(column) ? spineX : column) : opts.keep && i < opts.keep.length ? opts.keep[i]! : NaN;
         x[i] = Number.isFinite(kept) ? Math.min(Math.max(kept, lo), hi) : (lo + hi) / 2;
         if (left[i] && Number.isNaN(column)) column = x[i]!;
       }

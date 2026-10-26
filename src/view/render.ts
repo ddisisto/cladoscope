@@ -375,7 +375,8 @@ const BRANCH_FONT_PX = 11;
 
 /**
  * Text along each branch, in its lane: from the fork, beside the line on the
- * side of lower slots, where the lane has room across; clipped at the branch's
+ * side of lower slots (or higher, if only that has room), where the lane has
+ * room across; clipped at the branch's
  * end with an ellipsis. With an open spine band, the spine's segments draw
  * their text centred in the band instead, sized to it.
  */
@@ -404,8 +405,8 @@ function drawBranchLabels<T>(c: CanvasRenderingContext2D, sc: Scene<T>, text: (i
       const w = c.measureText(str).width;
       if (w > along - 8) size = Math.max(9, (size * (along - 8)) / w);
     } else {
-      // Room across, between the line and the lane's lower edge.
-      if (lane.before < BRANCH_FONT_PX + 4) continue;
+      // Room across, between the line and one of the lane's edges: the lower side if it fits, else the higher.
+      if (Math.max(lane.before, lane.after) < BRANCH_FONT_PX + 4) continue;
       size = BRANCH_FONT_PX;
     }
     c.font = `${inBand ? '600 ' : ''}${size}px ${th.font}`;
@@ -419,8 +420,8 @@ function drawBranchLabels<T>(c: CanvasRenderingContext2D, sc: Scene<T>, text: (i
       c.textBaseline = 'middle';
       c.fillStyle = th.ink;
     } else {
-      // The side of lower slots, square to the branch.
-      const side = sideOf(P, x[i]!, lane.v0, pt);
+      // The side with room, square to the branch.
+      const lower = sideOf(P, x[i]!, lane.v0, pt), side: [number, number] = lane.before >= BRANCH_FONT_PX + 4 ? lower : [-lower[0], -lower[1]];
       c.translate(pt[0] + dx * 4 + side[0] * 3, pt[1] + dy * 4 + side[1] * 3);
       c.rotate(flip ? angle + Math.PI : angle);
       if (flip) c.textAlign = 'right';

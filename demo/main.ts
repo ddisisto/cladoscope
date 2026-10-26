@@ -136,7 +136,7 @@ $('branchLabels').addEventListener('change', (e) => {
 });
 $('drawMode').addEventListener('change', (e) => {
   const m = (e.target as HTMLSelectElement).value;
-  view.setOptions({ draw: { lines: m === 'boxes' ? 'none' : 'branches', lanes: m === 'lines' ? 'none' : m === 'outline' ? 'outline' : 'fill' } });
+  view.setOptions({ draw: { lines: m === 'boxes' ? 'none' : m === 'gutter' ? 'gutter' : 'branches', lanes: m === 'lines' ? 'none' : m === 'outline' ? 'outline' : 'fill' } });
 });
 $('fitFocus').addEventListener('click', () => view.fitFocus());
 $('fitAll').addEventListener('click', () => view.fitAll());
