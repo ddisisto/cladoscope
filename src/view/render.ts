@@ -72,10 +72,9 @@ export function drawScene<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
     c.clip();
   }
 
-  // Comb slabs: a tint over the depth window each comb masks.
+  // Comb slabs: a tint over each comb's depth window, where the forks it folds (and its own head,
+  // when snapped) really are. Deeper tint for more folded forks.
   for (const comb of s.combs) {
-    // A snapped fork that folds nothing is still a comb, but has no window to show.
-    if (!comb.absorbed.length) continue;
     let u0 = Infinity, u1 = -Infinity;
     for (const k of comb.teeth) {
       u0 = Math.min(u0, x[k]!);

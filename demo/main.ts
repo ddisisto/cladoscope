@@ -26,7 +26,7 @@ function readout() {
   if (f < 0) return;
   $('r-focus').textContent = 'n' + f;
   const kind = s.terminal[f] ? (t.isLeaf(f) ? 'leaf' : `terminal · ${s.hiddenLeaves(f)} hidden`) : `fork · ${s.termCount(f)} tips`;
-  $('r-kind').textContent = kind + (s.combAt(f)?.absorbed.length ? ' · snapped' : '') + (nav.midBranch ? ' · mid-branch' : '');
+  $('r-kind').textContent = kind + (s.combAt(f) ? ' · snapped' : '') + (nav.midBranch ? ' · mid-branch' : '');
   $('r-d').textContent = fmt(nav.focusDistance);
   $('r-spine').textContent = 'n' + nav.spine;
   $('r-simp').textContent = s.visibleLeafCount < t.leafCount(t.root) || s.combs.length ? `${t.leafCount(t.root) - s.visibleLeafCount} leaves trimmed · ${s.combs.reduce((a, c) => a + c.absorbed.length, 0)} forks folded` : 'off';
