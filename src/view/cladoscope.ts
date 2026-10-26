@@ -18,7 +18,7 @@ import { Navigator, type FocusOptions, type SidewaysMode } from '../nav/navigato
 import { fitAll, fitRegion, leafDirection, lerpCamera, projectionFor, type Anchor, type Camera, type FitOptions, type Frame, type Shape } from './camera.js';
 import { topClades } from './helpers.js';
 import { hitTest } from './hit.js';
-import { laneOf, type Lane } from './lane.js';
+import { laneAt, laneOf, type Lane } from './lane.js';
 import { lensWarps, NO_LENS, type Lens, type LensWarps } from './lens.js';
 import { blendWarps } from '../layout/warp.js';
 import { drawScene } from './render.js';
@@ -108,8 +108,18 @@ export interface CladoscopeOptions<T> {
   duration?: number;
 }
 
-/** What the view draws besides the tree. Everything is on by default. */
+/** What the view draws. The tree's lines and everything besides it are on by default; lanes are off. */
 export interface DrawOptions {
+  /** The tree's branches and fork bars, or `none` to let lanes show the structure alone. */
+  lines?: 'branches' | 'none';
+  /**
+   * Each node's lane as a box: `fill` tints them edge to edge (an icicle in
+   * a strip, a sunburst when bent), `outline` draws their edges. Clicks and
+   * hover then find the lane under the pointer. Defaults to `none`.
+   */
+  lanes?: 'none' | 'outline' | 'fill';
+  /** How far tips' lanes run: to the tip, or on to the deepest tip. Defaults to `full` when lanes are drawn. */
+  reach?: 'tip' | 'full';
   /** Depth ticks, their labels and the grid lines. */
   axis?: boolean;
   /** The dashed sideways level line. */
@@ -399,7 +409,13 @@ export class Cladoscope<T = unknown> {
    */
   lane(i: number): Lane | null {
     if (!(i >= 0 && i < this.x.length)) return null;
-    return laneOf(this.simplified_, this.x, this.layout_.slotStart, this.sc.width, projectionFor(this.cam, this.currentShape(), this.anchor()), i);
+    return laneOf(this.simplified_, this.x, this.layout_.slotStart, this.sc.width, projectionFor(this.cam, this.currentShape(), this.anchor()), i, this.reach());
+  }
+
+  // The depth tips' lanes run on to, or undefined for their own depth.
+  private reach(): number | undefined {
+    const d = this.opts.draw, full = (d?.reach ?? ((d?.lanes ?? 'none') !== 'none' ? 'full' : 'tip')) === 'full';
+    return full ? this.sc.depth : undefined;
   }
 
   /** Fit the whole tree, and keep fitting it as things change. */
@@ -569,6 +585,10 @@ export class Cladoscope<T = unknown> {
 
   private hitAt(x: number, y: number) {
     if (!this.tree_.size) return null;
+    // With lanes drawn, the whole lane is the target.
+    if ((this.opts.draw?.lanes ?? 'none') !== 'none') {
+      return laneAt(this.simplified_, this.layout_.slotStart, this.sc.width, projectionFor(this.cam, this.currentShape(), this.anchor()), x, y, this.reach());
+    }
     return hitTest(this.simplified_, this.x, projectionFor(this.cam, this.currentShape(), this.anchor()), x, y, 7);
   }
 
@@ -811,6 +831,7 @@ export class Cladoscope<T = unknown> {
       clades: this.clades,
       grid: this.opts.grid ?? 0,
       draw: this.opts.draw ?? {},
+      reach: this.reach(),
       hover: this.hover >= 0 && this.hover < tree.size && this.simplified_.navigable(this.hover) ? this.hover : -1,
       label: label ? (i) => label(i, tree) : (i) => String(tree.key(i)),
       branchLabel: branchLabel ? (i) => branchLabel(i, tree) : null,

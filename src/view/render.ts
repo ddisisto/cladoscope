@@ -22,8 +22,10 @@ export interface Scene<T> {
   clades: Int16Array;
   /** Grid spacing for the depth lines and labels; 0 for automatic round-number ticks. */
   grid: number;
-  /** What to draw besides the tree. */
+  /** What to draw. */
   draw: DrawOptions;
+  /** Depth tips' lanes run on to, or undefined for their own. */
+  reach: number | undefined;
   /** Node under the pointer, or -1. Its thread to the root is highlighted. */
   hover: number;
   label: (i: number) => string;
@@ -121,6 +123,81 @@ export function drawScene<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
   }
   c.globalAlpha = 1;
 
+  // Lanes as boxes, grouped by fill so a big tree is a few fills; edged in the background colour so they read as tiles.
+  const f = nav.focus, fy = nav.focusDistance, ord = s.ordering, lanesMode = draw.lanes ?? 'none';
+  if (lanesMode !== 'none') {
+    const fills = new Map<string, Path2D>(), edges = new Path2D();
+    let hovered: Path2D | null = null;
+    // A constant-depth edge of a box, across the band rather than stopping at it.
+    const across = (p: Path2D, v: number, u0: number, u1: number) => {
+      const w = P.warpV.map(v), c = P.centreWarped, a = P.warpU.map(u0), b = P.warpU.map(u1);
+      const run = (from: number, to: number) => {
+        const n = P.stepsWarped(from, to);
+        for (let k = 1; k <= n; k++) {
+          P.pointWarped(from + ((to - from) * k) / n, w, pt);
+          p.lineTo(pt[0], pt[1]);
+        }
+      };
+      if (P.spineGap && (a - c) * (b - c) < 0) {
+        run(a, c);
+        run(c, b);
+      } else run(a, b);
+    };
+    const n = s.terminals.length;
+    const boxInto = (box: Path2D, u0: number, u1: number, v0: number, v1: number) => {
+      moveTo(box, u0, v0);
+      across(box, v0, u0, u1);
+      lineTo(box, u1, v1);
+      across(box, v1, u1, u0);
+      // Closed by a line rather than closePath, which gets slow in a path holding thousands of boxes in Chrome.
+      lineTo(box, u0, v0);
+    };
+    for (let i = 0; i < t.size; i++) {
+      const ep = s.effParent[i]!;
+      if (ep < 0 || !s.navigable(i)) continue;
+      const hiK = s.termHi[i]! + 1, u0 = sc.slotStart[s.termLo[i]!]!, u1 = hiK < n ? sc.slotStart[hiK]! : sc.width;
+      const v0 = s.y[ep]!, v1 = sc.reach !== undefined && s.terminal[i] ? Math.max(sc.reach, s.y[i]!) : s.y[i]!;
+      if (v1 <= v0) continue;
+      if (i === sc.hover) boxInto((hovered = new Path2D()), u0, u1, v0, v1);
+      if (lanesMode !== 'fill') {
+        boxInto(edges, u0, u1, v0, v1);
+        continue;
+      }
+      const spineward = nav.spine >= 0 && ord.contains(i, nav.spine), below = ord.contains(f, i);
+      const colour = spineward ? th.spine : sc.clades[i]! >= 0 ? th.clades[sc.clades[i]! % th.clades.length]! : th.edge;
+      const key = `${colour}|${i === f ? 0.42 : spineward ? 0.16 : below ? 0.3 : 0.14}`;
+      let p = fills.get(key);
+      if (!p) fills.set(key, (p = new Path2D()));
+      boxInto(p, u0, u1, v0, v1);
+    }
+    for (const [key, p] of fills) {
+      const [colour, alpha] = key.split('|');
+      c.fillStyle = colour!;
+      c.globalAlpha = +alpha!;
+      c.fill(p);
+    }
+    c.lineWidth = 1;
+    c.lineJoin = 'miter';
+    if (lanesMode === 'fill') {
+      // Edged in the background colour, so the boxes read as tiles.
+      c.globalAlpha = 1;
+      c.strokeStyle = th.background;
+      for (const p of fills.values()) c.stroke(p);
+    } else {
+      c.globalAlpha = 0.6;
+      c.strokeStyle = th.edge;
+      c.stroke(edges);
+    }
+    c.globalAlpha = 1;
+    if (hovered) {
+      c.strokeStyle = th.ink;
+      c.globalAlpha = 0.6;
+      c.lineWidth = 1.5;
+      c.stroke(hovered);
+      c.globalAlpha = 1;
+    }
+  }
+
   // Edges, grouped by colour and by whether they lie below the focus.
   const groups = new Map<number, Path2D>();
   const path = (k: number) => {
@@ -128,8 +205,8 @@ export function drawScene<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
     if (!p) groups.set(k, (p = new Path2D()));
     return p;
   };
-  const f = nav.focus, fy = nav.focusDistance, ord = s.ordering;
-  for (let i = 0; i < t.size; i++) {
+  const lines = draw.lines !== 'none';
+  for (let i = 0; i < t.size && lines; i++) {
     if (!s.navigable(i)) continue;
     const below = ord.contains(f, i) && s.y[i]! >= fy - 1e-12 ? 1 : 0;
     const p = path((sc.clades[i]! + 1) * 2 + below), xi = x[i]!, ep = s.effParent[i]!;
@@ -161,7 +238,7 @@ export function drawScene<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
   c.globalAlpha = 1;
 
   // The hovered node's thread to the root.
-  if (sc.hover >= 0) {
+  if (sc.hover >= 0 && lines) {
     const p = new Path2D();
     let a = sc.hover;
     moveTo(p, x[a]!, s.y[a]!);
@@ -312,7 +389,7 @@ function drawBranchLabels<T>(c: CanvasRenderingContext2D, sc: Scene<T>, text: (i
     if (s.effParent[i]! < 0 || !s.navigable(i)) continue;
     const str = text(i);
     if (!str) continue;
-    const lane = laneOf(s, x, sc.slotStart, sc.width, P, i);
+    const lane = laneOf(s, x, sc.slotStart, sc.width, P, i, sc.reach);
     if (!lane || lane.along < 12) continue;
     const along = lane.along, pt = lane.start, q = lane.end;
     if (Math.max(pt[0], q[0]) < -50 || Math.min(pt[0], q[0]) > W + 50 || Math.max(pt[1], q[1]) < -50 || Math.min(pt[1], q[1]) > H + 50) continue;

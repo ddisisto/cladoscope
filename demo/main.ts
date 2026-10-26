@@ -134,6 +134,10 @@ $('branchLabels').addEventListener('change', (e) => {
   const on = (e.target as HTMLInputElement).checked;
   view.setOptions(on ? { branchLabel: (i) => 'n' + i } : { branchLabel: () => null });
 });
+$('drawMode').addEventListener('change', (e) => {
+  const m = (e.target as HTMLSelectElement).value;
+  view.setOptions({ draw: { lines: m === 'boxes' ? 'none' : 'branches', lanes: m === 'lines' ? 'none' : m === 'outline' ? 'outline' : 'fill' } });
+});
 $('fitFocus').addEventListener('click', () => view.fitFocus());
 $('fitAll').addEventListener('click', () => view.fitAll());
 

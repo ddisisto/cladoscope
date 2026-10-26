@@ -3,8 +3,8 @@ import { fromHierarchy } from '../../src/model/build.js';
 import { orderTree } from '../../src/model/order.js';
 import { simplify } from '../../src/model/simplify.js';
 import { layoutSpine } from '../../src/layout/spine.js';
-import { Projection } from '../../src/layout/projection.js';
-import { laneOf } from '../../src/view/lane.js';
+import { Projection, circleDepthScale } from '../../src/layout/projection.js';
+import { laneAt, laneOf } from '../../src/view/lane.js';
 import { generate } from '../fixtures/generators.js';
 
 interface N {
@@ -60,4 +60,36 @@ describe('laneOf', () => {
       }
     }
   });
+
+  it('runs tip lanes on to a reach depth', () => {
+    const P = new Projection(params), c = laneOf(s, layout.x, layout.slotStart, layout.width, P, ix('c'), 4)!;
+    expect([c.v0, c.v1, c.along]).toEqual([1, 4, 150]);
+    expect(c.end).toEqual(P.point(layout.x[ix('c')]!, 2));
+    // Internal lanes don't change.
+    expect(laneOf(s, layout.x, layout.slotStart, layout.width, P, ix('a'), 4)!.v1).toBe(1);
+  });
+});
+
+describe('laneAt', () => {
+  for (const bend of [0, 1]) {
+    it(`finds the lane holding a point, bend ${bend}`, () => {
+      const P = new Projection({ ...params, bend, depthScale: bend ? circleDepthScale(20, layout.width, 4) : 50, spineGap: 20 });
+      expect(P.valid).toBe(true);
+      const at = (u: number, v: number, reach?: number) => {
+        const [px, py] = P.point(u, v);
+        return laneAt(s, layout.slotStart, layout.width, P, px, py, reach);
+      };
+      expect(at(1.5, 1.5)!.node).toBe(ix('c'));
+      expect(at(1.5, 1.5)!.at).toBeCloseTo(1.5, 9);
+      expect(at(1.2, 0.4)!.node).toBe(ix('a'));
+      expect(at(2.5, 3)!.node).toBe(ix('d'));
+      // Past c's tip: empty, unless tips reach further.
+      expect(at(1.5, 2.5)).toBeNull();
+      expect(at(1.5, 2.5, 4)!.node).toBe(ix('c'));
+      expect(at(1.5, 2.5, 4)!.at).toBe(2);
+      // The spine band belongs to the spine's lanes.
+      const [bx, by] = P.point(layout.x[ix('b')]!, 2);
+      expect(laneAt(s, layout.slotStart, layout.width, P, bx + 8, by)!.node).toBe(ix('b'));
+    });
+  }
 });
