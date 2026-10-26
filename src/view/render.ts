@@ -494,7 +494,7 @@ function drawLabels<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
     c.fillStyle = th.muted;
     for (const i of s.terminals) if (i !== nav.spine && room * P.warpU.slope(x[i]!) >= LABEL_MIN_PX) label(i);
   }
-  if (nav.spine >= 0) {
+  if (nav.spine >= 0 && s.terminal[nav.spine]) {
     c.font = `600 11px ${th.monoFont}`;
     c.fillStyle = th.spine;
     label(nav.spine);

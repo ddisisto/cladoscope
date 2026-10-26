@@ -81,10 +81,18 @@ describe('layoutSpine on a small tree', () => {
     expect(xs(sp, ['r', 'c', 'c2', 'a'])).toEqual([4, 4, 4, 0]);
   });
 
-  it('rejects a spine that is not a visible terminal, and bad widths', () => {
-    expect(() => layoutSpine(sm, { spine: ix('a') })).toThrow(/visible terminal/);
+  it('ends the spine at a fork in the middle gap between its children', () => {
+    // c's children sit at 3.5, 4.5 and 5.5: c moves off c2 to between c1 and c2, and pulls r with it.
+    expect(xs(layoutSpine(sm, { spine: ix('c') }), ['r', 'c', 'c2'])).toEqual([4, 4, 4.5]);
+    // A fork a run stops at does the same; with two children the gap is the middle anyway.
+    const remembered = (i: number) => (i === ix('r') ? ix('c') : -1);
+    expect(xs(layoutSpine(sm, { remembered }), ['r', 'c'])).toEqual([4, 4]);
+    expect(xs(layoutSpine(sm, { spine: ix('a') }), ['r', 'a'])).toEqual([1, 1]);
+  });
+
+  it('rejects a spine that is not navigable, and bad widths', () => {
     const s = simplify(orderTree(small, 'insertion'), { collapsed: [ix('c')] });
-    expect(() => layoutSpine(s, { spine: ix('c1') })).toThrow(/visible terminal/);
+    expect(() => layoutSpine(s, { spine: ix('c1') })).toThrow(/navigable node/);
     expect(() => layoutSpine(sm, { slotWidth: () => -1 })).toThrow(/non-negative/);
     expect(() => layoutSpine(sm, { slotWidth: () => NaN })).toThrow(/non-negative/);
   });
@@ -170,6 +178,15 @@ describe('layoutSpine invariants on fixtures', () => {
       expect(crossings(s, layoutSpine(s, { ...(spine >= 0 ? { spine } : {}), place: 'edge' }), strict)).toEqual([]);
       for (let a = spine; a >= 0; a = t.parent(a)) expect(k.x[a]).toBe(k.x[spine]);
       expect(crossings(s, k, strict)).toEqual([]);
+      // So does a spine ending at a fork, with remembered runs stopping at forks too.
+      const forks = Array.from({ length: t.size }, (_, i) => i).filter((i) => s.navigable(i) && !s.terminal[i]);
+      if (forks.length) {
+        const end = forks[Math.floor(r() * forks.length)]!;
+        const stopsAt = (i: number) => (i % 2 ? forks.find((f) => f !== i && s.ordering.contains(i, f)) ?? -1 : -1);
+        const e = layoutSpine(s, { spine: end, remembered: stopsAt });
+        for (let a = end; a >= 0; a = t.parent(a)) expect(e.x[a]).toBe(e.x[end]);
+        expect(crossings(s, e, strict)).toEqual([]);
+      }
     }
   });
 

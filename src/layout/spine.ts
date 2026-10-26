@@ -2,12 +2,14 @@
  * The spine layout: places every node along the leaf axis, in slot units.
  *
  * Each terminal owns a slot, laid end to end in display order. The spine (the
- * path from the root to one terminal) is pulled straight: every node on it
- * sits at the spine terminal's slot. Every other node sits at the slot of its
- * `remembered` terminal, if it has one, else midway across its children. A
- * node always lies within the span of its own children's positions, so
- * within its own terminals, and sibling spans are disjoint and ordered, so
- * nothing crosses.
+ * path from the root to its end, a terminal or a fork) is pulled straight:
+ * every node on it sits where its end does. Every other node sits where its
+ * `remembered` node does, if it has one, else midway across its children. A
+ * fork where the spine or a remembered run stops, with nothing chosen below
+ * it, sits in the middle gap between its children instead, so no child lies
+ * straight below it as if chosen. A node always lies within the span of its
+ * own children's positions, so within its own terminals, and sibling spans
+ * are disjoint and ordered, so nothing crosses.
  *
  * Depth is not decided here: a node's depth is its distance from the root.
  * Fitting to the screen is the view's job.
@@ -16,7 +18,7 @@
 import type { Simplified } from '../model/simplify.js';
 
 export interface LayoutOptions {
-  /** Terminal node to pull straight. Omit for a plain layout with no spine. */
+  /** Navigable node to pull the path to straight, normally a terminal. Omit for a plain layout with no spine. */
   spine?: number;
   /** Width of each terminal's slot, by node index. Defaults to 1. */
   slotWidth?: (i: number) => number;
@@ -28,10 +30,10 @@ export interface LayoutOptions {
    */
   place?: 'middle' | 'edge';
   /**
-   * The terminal each node was last navigated through, or -1 (normally
-   * `Navigator.remembered`). A node sits on its remembered terminal's slot,
-   * so every visited terminal keeps a straight run up to where a later visit
-   * takes over, and the rest of the tree keeps its middle placement.
+   * The node inside each node where the spine last ended, or -1 (normally
+   * `Navigator.remembered`). A node sits where its remembered node does, so
+   * every visited node keeps a straight run up to where a later visit takes
+   * over, and the rest of the tree keeps its middle placement.
    */
   remembered?: (i: number) => number;
 }
@@ -43,9 +45,9 @@ export class Layout<T = unknown> {
   readonly slotStart: Float64Array;
   /** Total width of all slots. */
   readonly width: number;
-  /** The spine terminal, or -1. */
+  /** The spine's end, or -1. */
   readonly spine: number;
-  /** Nodes on the path from the root to the spine terminal, hidden or not. */
+  /** Nodes on the path from the root to the spine's end, hidden or not. */
   readonly onSpine: Uint8Array;
 
   constructor(
@@ -54,8 +56,8 @@ export class Layout<T = unknown> {
   ) {
     const s = simplified, tree = s.tree, n = tree.size, pre = s.ordering.pre, terms = s.terminals;
     const spine = opts.spine ?? -1;
-    if (spine !== -1 && !(spine >= 0 && spine < n && s.terminal[spine])) {
-      throw new Error(`Spine must be a visible terminal, got node ${spine}`);
+    if (spine !== -1 && !(spine >= 0 && spine < n && s.navigable(spine))) {
+      throw new Error(`Spine must end at a navigable node, got node ${spine}`);
     }
     this.spine = spine;
 
@@ -73,14 +75,26 @@ export class Layout<T = unknown> {
 
     this.onSpine = new Uint8Array(n);
     for (let a = spine; a >= 0; a = tree.parent(a)) this.onSpine[a] = 1;
-    const spineX = spine >= 0 ? slotX[s.termLo[spine]!]! : 0;
+
+    // Each fork's remembered node, and the forks where a run stops with nothing chosen below.
+    const rem = new Int32Array(n).fill(-1), stops = new Uint8Array(n);
+    if (spine >= 0 && !s.terminal[spine]) stops[spine] = 1;
+    if (opts.remembered) {
+      for (let i = 0; i < n; i++) {
+        if (s.hidden[i] || s.terminal[i] || s.absorbed[i]) continue;
+        const r = opts.remembered(i);
+        if (r < 0 || r === i || !s.navigable(r) || !s.ordering.contains(i, r)) continue;
+        rem[i] = r;
+        if (!s.terminal[r]) stops[r] = 1;
+      }
+    }
 
     const x = (this.x = new Float64Array(n));
     for (let k = n - 1; k >= 0; k--) {
       const i = pre[k]!;
       if (s.hidden[i]) continue;
       if (s.terminal[i]) x[i] = slotX[s.termLo[i]!]!;
-      else if (this.onSpine[i]) x[i] = spineX;
+      else if (this.onSpine[i] && i !== spine) x[i] = x[spine]!;
       else {
         // An absorbed fork is placed over its own visible children, for drawing it as a ghost.
         const ks = s.absorbed[i] ? Array.from(s.ordering.children(i)).filter((c) => !s.hidden[c]) : s.effChildren(i);
@@ -89,11 +103,15 @@ export class Layout<T = unknown> {
           if (x[c]! < lo) lo = x[c]!;
           if (x[c]! > hi) hi = x[c]!;
         }
-        // A remembered terminal is followed through the child holding it, so that child sits on it too.
+        // A remembered node is followed through the child holding it, so that child sits on it too.
         // At the edge, a fork sits on its first child, so a line continues straight into it.
-        const r = opts.remembered && !s.absorbed[i] ? opts.remembered(i) : -1;
-        const kept = r >= 0 && s.terminal[r] && s.ordering.contains(i, r) ? slotX[s.termLo[r]!]! : edge ? lo : NaN;
-        x[i] = Number.isFinite(kept) ? Math.min(Math.max(kept, lo), hi) : (lo + hi) / 2;
+        const r = rem[i]!;
+        if (r >= 0) x[i] = Math.min(Math.max(x[r]!, lo), hi);
+        else if (edge) x[i] = lo;
+        else if (stops[i] && ks.length > 1) {
+          const g = ks.length >> 1;
+          x[i] = (x[ks[g - 1]!]! + x[ks[g]!]!) / 2;
+        } else x[i] = (lo + hi) / 2;
       }
     }
     // Hidden detail folds into its nearest visible ancestor.

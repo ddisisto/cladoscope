@@ -2,9 +2,11 @@
  * Navigation: the focus, the spine through it, and moves between nodes.
  *
  * The focus is a navigable node, optionally partway up its branch. The spine
- * is a terminal inside the focus; moving the focus keeps the spine where it
- * can, else returns to the last spine used through that node, else follows
- * the biggest child down.
+ * runs from the root to its end, a node inside the focus: a terminal, or a
+ * fork not yet chosen past. Moving the focus keeps the spine where it can,
+ * else returns to the last spine end used inside that node, else ends at the
+ * node itself, so moving through a fork never chooses anything below it.
+ * Moving down from a spine's end chooses one child.
  *
  * Up and down move along the spine. Sideways moves step between the nodes
  * at one level of the tree, in display order. The level is either a depth
@@ -26,14 +28,14 @@ export interface NavigatorOptions {
 export interface FocusOptions {
   /** Depth along the node's branch (see `Simplified.y`); must lie between its parent and the node. Defaults to the node itself. */
   at?: number;
-  /** Terminal inside the node to use as the spine. */
+  /** Node inside the node to end the spine at. */
   spine?: number;
 }
 
 export class Navigator<T = unknown> {
   private s: Simplified<T>;
   private mode: SidewaysMode;
-  /** For each node, the last spine terminal that passed through it. */
+  /** For each node, the last spine end inside it. */
   private readonly memory = new Map<number, number>();
   private f = -1;
   private fy = 0;
@@ -65,7 +67,7 @@ export class Navigator<T = unknown> {
   get midBranch(): boolean {
     return this.f >= 0 && this.fy < this.s.y[this.f]!;
   }
-  /** The spine terminal, or -1. */
+  /** The spine's end: a terminal, or a fork not yet chosen past; -1 for an empty tree. */
   get spine(): number {
     return this.sp;
   }
@@ -81,10 +83,9 @@ export class Navigator<T = unknown> {
     return this.f >= 0 ? this.s.effParent[this.f]! : -1;
   }
   /**
-   * The visible terminal the spine last passed through inside node `n`
-   * (`n` itself for a terminal), following the memory down through nodes
-   * that are no longer terminals, or -1 if the spine has not been inside it.
-   * The memory lasts until the tree is replaced.
+   * The last spine end inside node `n` (`n` itself for a terminal),
+   * following the memory down to where it stops, or -1 if the spine has not
+   * ended inside it. The memory lasts until the tree is replaced.
    */
   remembered(n: number): number {
     const s = this.s, ord = s.ordering;
@@ -94,17 +95,22 @@ export class Navigator<T = unknown> {
       // A remembered spine that is now hidden leads to its nearest navigable node.
       if (next !== undefined && !s.navigable(next)) next = s.navNode(next);
       // Memory always points strictly down the tree, so this ends.
-      if (next === undefined || next === m || !ord.contains(m, next)) return m === n ? -1 : this.defaultLeaf(m);
+      if (next === undefined || next === m || !ord.contains(m, next)) return m === n ? -1 : m;
       m = next;
     }
   }
 
-  /** Where `toChild` goes: the focus itself when partway up its branch, else the child on the spine, or -1 at a terminal. */
+  /**
+   * Where `toChild` goes: the focus itself when partway up its branch, else
+   * the child on the spine, or the biggest child where the spine ends at the
+   * focus; -1 at a terminal.
+   */
   get childTarget(): number {
     if (this.f < 0) return -1;
     if (this.midBranch) return this.f;
     if (this.s.terminal[this.f]) return -1;
-    return this.s.effChildren(this.f).find((c) => this.s.ordering.contains(c, this.sp)) ?? -1;
+    const ks = this.s.effChildren(this.f);
+    return ks.find((c) => this.s.ordering.contains(c, this.sp)) ?? this.biggest(ks);
   }
   get sideways(): SidewaysMode {
     return this.mode;
@@ -171,12 +177,12 @@ export class Navigator<T = unknown> {
   }
 
   /**
-   * Make terminal t the spine. The focus stays if it contains t, else moves
-   * up to the nearest node that does.
+   * End the spine at navigable node t, normally a terminal. The focus stays
+   * if it contains t, else moves up to the nearest node that does.
    */
   setSpine(t: number): boolean {
     const s = this.s;
-    if (!(t >= 0 && t < s.tree.size && s.terminal[t])) throw new Error(`Spine must be a visible terminal, got node ${t}`);
+    if (!(t >= 0 && t < s.tree.size && s.navigable(t))) throw new Error(`Spine must end at a navigable node, got node ${t}`);
     let a = this.f;
     while (!s.ordering.contains(a, t)) a = s.effParent[a]!;
     return this.changes(() => this.go(a, a === this.f ? { spine: t, at: this.fy } : { spine: t }));
@@ -196,7 +202,7 @@ export class Navigator<T = unknown> {
    */
   update(simplified: Simplified<T>): boolean {
     return this.changes(() => {
-      const sameTree = simplified.tree === this.s.tree;
+      const sameTree = simplified.tree === this.s.tree, wasTerminal = this.sp >= 0 && this.s.terminal[this.sp] === 1;
       this.s = simplified;
       const s = simplified, t = s.tree;
       if (!sameTree || this.f < 0) {
@@ -213,10 +219,12 @@ export class Navigator<T = unknown> {
       }
       const p = s.effParent[f]!;
       if (p >= 0 && this.fy <= this.s.y[p]!) this.fy = this.s.y[f]!;
-      let sp = this.sp;
-      if (!s.terminal[sp]) sp = this.recall(s.navNode(sp));
+      // A spine end that is hidden moves up to its nearest navigable node; one that was collapsed and
+      // is now a fork again follows its memory back down.
+      let sp = s.navNode(this.sp);
+      if (sp !== this.sp || (wasTerminal && !s.terminal[sp])) sp = this.recall(sp);
       if (!s.ordering.contains(f, sp)) sp = this.recall(f);
-      this.setSpineTerminal(sp);
+      this.setSpineEnd(sp);
       this.refresh();
     });
   }
@@ -236,47 +244,43 @@ export class Navigator<T = unknown> {
 
     let sp: number;
     if (o.spine !== undefined) {
-      if (!s.terminal[o.spine] || !s.ordering.contains(n, o.spine)) throw new Error(`Spine ${o.spine} is not a visible terminal inside node ${n}`);
+      if (!s.navigable(o.spine) || !s.ordering.contains(n, o.spine)) throw new Error(`Spine ${o.spine} is not a navigable node inside node ${n}`);
       sp = o.spine;
-    } else if (this.sp >= 0 && s.terminal[this.sp] && s.ordering.contains(n, this.sp)) sp = this.sp;
+    } else if (this.sp >= 0 && s.navigable(this.sp) && s.ordering.contains(n, this.sp)) sp = this.sp;
     else sp = this.recall(n);
     this.f = n;
     this.fy = fy;
-    this.setSpineTerminal(sp);
+    this.setSpineEnd(sp);
     if (o.keep) this.neighbours();
     else this.refresh();
   }
 
-  // Record the spine in its ancestors' memory, but not its own: a collapsed
-  // node that is the spine keeps the memory of the path below it, so
+  // Record the spine's end in its ancestors' memory, but not its own: a
+  // collapsed node that is the end keeps the memory of the path below it, so
   // expanding it again returns to that path.
-  private setSpineTerminal(sp: number): void {
+  private setSpineEnd(sp: number): void {
     if (sp === this.sp) return;
     this.sp = sp;
     for (let a = this.s.tree.parent(sp); a >= 0; a = this.s.tree.parent(a)) this.memory.set(a, sp);
   }
 
-  // The remembered spine inside navigable node n, else the default.
+  // The remembered spine end inside navigable node n, else n itself.
   private recall(n: number): number {
     const r = this.remembered(n);
-    return r >= 0 ? r : this.defaultLeaf(n);
+    return r >= 0 ? r : n;
   }
 
-  // Follow the child with the most terminals down to a terminal.
-  private defaultLeaf(n: number): number {
-    const s = this.s;
-    while (!s.terminal[n]) {
-      let best = -1, most = -1;
-      for (const c of s.effChildren(n)) {
-        const k = s.termCount(c);
-        if (k > most) {
-          most = k;
-          best = c;
-        }
+  // The child with the most terminals.
+  private biggest(ks: readonly number[]): number {
+    let best = -1, most = -1;
+    for (const c of ks) {
+      const k = this.s.termCount(c);
+      if (k > most) {
+        most = k;
+        best = c;
       }
-      n = best;
     }
-    return n;
+    return best;
   }
 
   // Set the sideways level from the focus, then find the neighbours.
@@ -298,17 +302,29 @@ export class Navigator<T = unknown> {
     }
     this.neighbours();
     // A fork whose spine path is all zero-length has nothing below it to cross; use the fork's own level.
-    if (this.mode === 'cut' && this.below && this.pv < 0 && this.nx < 0 && !this.levelNodes().some((m) => s.ordering.contains(m, this.sp))) {
+    if (this.mode === 'cut' && this.below && this.pv < 0 && this.nx < 0 && !this.levelNodes().some((m) => s.ordering.contains(m, this.sp) || s.ordering.contains(this.sp, m))) {
       this.cut = y;
       this.below = false;
       this.neighbours();
     }
   }
 
+  // The neighbours of the level node on the spine. A spine ending above the
+  // level sits in the middle gap between the level nodes inside its end (see
+  // `layoutSpine`), so they are the two nodes either side of that gap.
   private neighbours(): void {
     const list = this.levelNodes(), sp = this.sp, ord = this.s.ordering;
     const i = list.findIndex((m) => ord.contains(m, sp));
-    this.pv = i > 0 ? list[i - 1]! : -1;
-    this.nx = i >= 0 && i < list.length - 1 ? list[i + 1]! : -1;
+    if (i >= 0) {
+      this.pv = i > 0 ? list[i - 1]! : -1;
+      this.nx = i < list.length - 1 ? list[i + 1]! : -1;
+      return;
+    }
+    const a = list.findIndex((m) => ord.contains(sp, m));
+    let b = a;
+    while (b + 1 < list.length && ord.contains(sp, list[b + 1]!)) b++;
+    const g = a + Math.floor((b - a + 1) / 2);
+    this.pv = a >= 0 && g > 0 ? list[g - 1]! : -1;
+    this.nx = a >= 0 && g < list.length ? list[g]! : -1;
   }
 }
