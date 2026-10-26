@@ -23,6 +23,10 @@ export interface Scene<T> {
   /** Node under the pointer, or -1. Its thread to the root is highlighted. */
   hover: number;
   label: (i: number) => string;
+  /** Text along a node's branch, or null for none. */
+  branchLabel: ((i: number) => string | null | undefined) | null;
+  /** Start of each terminal's slot by display position, and the total width, for the room in each lane. */
+  slotStart: Float64Array;
   /** Canvas size in CSS pixels, and the plot area inside it. */
   canvasWidth: number;
   canvasHeight: number;
@@ -259,6 +263,92 @@ export function drawScene<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
   c.restore();
 
   drawLabels(c, sc);
+  if (sc.branchLabel) drawBranchLabels(c, sc, sc.branchLabel);
+}
+
+const BRANCH_FONT_PX = 11;
+
+/**
+ * Text along each branch, in its lane: from the fork, beside the line on the
+ * side of lower slots, where the lane has room across; clipped at the branch's
+ * end with an ellipsis. With an open spine band, the spine's segments draw
+ * their text centred in the band instead, sized to it.
+ */
+function drawBranchLabels<T>(c: CanvasRenderingContext2D, sc: Scene<T>, text: (i: number) => string | null | undefined): void {
+  const { simplified: s, x, projection: P, theme: th, nav } = sc;
+  const t = s.tree, ord = s.ordering, wu = P.warpU, wv = P.warpV, pt: [number, number] = [0, 0], q: [number, number] = [0, 0];
+  const W = sc.canvasWidth, H = sc.canvasHeight, band = P.spineGap, spine = nav.spine;
+  c.save();
+  c.textAlign = 'left';
+  for (let i = 0; i < t.size; i++) {
+    const ep = s.effParent[i]!;
+    if (ep < 0 || !s.navigable(i)) continue;
+    const str = text(i);
+    if (!str) continue;
+    const v0 = s.y[ep]!, v1 = s.y[i]!, along = (wv.map(v1) - wv.map(v0)) * P.depthScale;
+    if (along < 12) continue;
+    P.point(x[i]!, v0, pt);
+    P.point(x[i]!, v1, q);
+    if (Math.max(pt[0], q[0]) < -50 || Math.min(pt[0], q[0]) > W + 50 || Math.max(pt[1], q[1]) < -50 || Math.min(pt[1], q[1]) > H + 50) continue;
+    // Reading direction: along the branch, flipped if that would read right to left.
+    const dx = (q[0] - pt[0]) / along, dy = (q[1] - pt[1]) / along, angle = Math.atan2(dy, dx), flip = Math.cos(angle) < -1e-6;
+    const inBand = band > 0 && spine >= 0 && ord.contains(i, spine);
+    let size: number;
+    if (inBand) {
+      // Centred in the band, as large as the band and the segment allow.
+      size = Math.min(band * 0.6, 40);
+      c.font = `600 ${size}px ${th.font}`;
+      const w = c.measureText(str).width;
+      if (w > along - 8) size = Math.max(9, (size * (along - 8)) / w);
+    } else {
+      // Room across, between the line and the lane's lower edge, at the branch's narrowest (its start, when bent).
+      const lo = sc.slotStart[s.termLo[i]!]!, across = (wu.map(x[i]!) - wu.map(lo)) * P.slotPixelsWarped(wv.map(v0));
+      if (across < BRANCH_FONT_PX + 4) continue;
+      size = BRANCH_FONT_PX;
+    }
+    c.font = `${inBand ? '600 ' : ''}${size}px ${th.font}`;
+    const fitted = fit(c, str, along - 8);
+    if (!fitted) continue;
+    c.save();
+    if (inBand) {
+      c.translate((pt[0] + q[0]) / 2, (pt[1] + q[1]) / 2);
+      c.rotate(flip ? angle + Math.PI : angle);
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillStyle = th.ink;
+    } else {
+      // The side of lower slots, square to the branch.
+      const side = sideOf(P, x[i]!, v0, pt);
+      c.translate(pt[0] + dx * 4 + side[0] * 3, pt[1] + dy * 4 + side[1] * 3);
+      c.rotate(flip ? angle + Math.PI : angle);
+      if (flip) c.textAlign = 'right';
+      // Text "up" after the rotation, to put the text on the chosen side of the line.
+      const r = flip ? angle + Math.PI : angle, up = [Math.sin(r), -Math.cos(r)];
+      c.textBaseline = up[0]! * side[0] + up[1]! * side[1] > 0 ? 'bottom' : 'top';
+      c.fillStyle = th.muted;
+    }
+    c.fillText(fitted, 0, 0);
+    c.restore();
+  }
+  c.restore();
+}
+
+// Unit vector on screen towards lower slot positions, at a point of a branch.
+function sideOf(P: Projection, u: number, v: number, at: [number, number]): [number, number] {
+  const o = P.outward(u);
+  // Square to the branch: the outward vector turned a quarter, towards where u decreases.
+  const a: [number, number] = [-o[1], o[0]], b = P.point(u - 1e-3, v);
+  return (b[0] - at[0]) * a[0] + (b[1] - at[1]) * a[1] >= 0 ? a : [-a[0], -a[1]];
+}
+
+// The text, or as much as fits in `room` pixels with an ellipsis, or null if not even two letters fit.
+function fit(c: CanvasRenderingContext2D, text: string, room: number): string | null {
+  if (c.measureText(text).width <= room) return text;
+  for (let n = text.length - 1; n >= 2; n--) {
+    const t = text.slice(0, n) + '…';
+    if (c.measureText(t).width <= room) return t;
+  }
+  return null;
 }
 
 function drawLabels<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {

@@ -135,7 +135,7 @@ In a bent layout a lane is a wedge, so rectangular content mostly makes sense in
   - **Branch labels** (`branchLabel(i, tree)`): text along each branch from its fork, beside the line, where the lane has room across; otherwise only the line. Internal branches clip at their fork with an ellipsis (past the fork lie the fork bar and the children's lanes). The spine's segments draw their labels centred in the band, sized to it.
   - **Demo:** directory-like labels on a tree, and a dial: five branches of length 1 from the root, the band showing the selected number.
   - [x] **8a. Spine band** (`spineWidth`; `ProjectionParams.spineGap`, `Shape.spineGap`): projection, fitting beside the band, hit-testing across it, drawn as a filled rectangle edged in the spine colour from the root stub to the tip. Fork bars crossing it pass through the spine, so they cross straight. Off with the `still` anchor, whose straight column isn't the spine. Demo: "Spine width" slider. Checked in Chrome, strip and bent.
-  - [ ] **8b. Branch labels**, and labels in the band.
+  - [x] **8b. Branch labels** (`branchLabel(i, tree)`): beside the line on the side of lower slots, from the fork, shown where the lane has room across (font size plus a margin), clipped with an ellipsis at the branch's end. Spine segments show theirs centred in an open band, bold, sized to the band (up to 0.6 of its width) and shrunk to fit short segments. Demo: "labels in lanes" checkbox. Checked in Chrome.
   - [ ] **8c. Lane geometry** for consumers (`lane(n)`: rectangle, line position, screen room) and the demo dial.
 
 The showcase demo (data loading, page design, control concept) follows in `DEMO-PLAN.md`.

@@ -83,6 +83,13 @@ export interface CladoscopeOptions<T> {
   /** Text for a terminal's label. Defaults to its key. */
   label?: (i: number, tree: Tree<T>) => string;
   /**
+   * Text along a node's branch, in its lane: beside the line from its fork,
+   * where the lane is wide enough, clipped at the branch's end. With
+   * `spineWidth`, the spine's segments show theirs centred in the band.
+   * Left out, branches carry no text.
+   */
+  branchLabel?: (i: number, tree: Tree<T>) => string | null | undefined;
+  /**
    * Colour scheme for the defaults: `auto` (the default) follows the page's
    * light or dark preference and changes with it.
    */
@@ -758,7 +765,7 @@ export class Cladoscope<T = unknown> {
   private draw(): void {
     const c = this.ctx, tree = this.tree_;
     c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    const label = this.opts.label;
+    const label = this.opts.label, branchLabel = this.opts.branchLabel;
     drawScene(c, {
       simplified: this.simplified_,
       nav: this.nav,
@@ -771,6 +778,8 @@ export class Cladoscope<T = unknown> {
       grid: this.opts.grid ?? 0,
       hover: this.hover >= 0 && this.hover < tree.size && this.simplified_.navigable(this.hover) ? this.hover : -1,
       label: label ? (i) => label(i, tree) : (i) => String(tree.key(i)),
+      branchLabel: branchLabel ? (i) => branchLabel(i, tree) : null,
+      slotStart: this.layout_.slotStart,
       canvasWidth: this.width,
       canvasHeight: this.height,
       frame: this.frame(this.sc.bend),

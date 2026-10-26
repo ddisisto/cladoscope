@@ -101,6 +101,10 @@ $('spineWidth').addEventListener('input', (e) => {
   $('spineWidthV').textContent = w ? w + 'px' : 'line';
   view.setOptions({ spineWidth: w });
 });
+$('branchLabels').addEventListener('change', (e) => {
+  const on = (e.target as HTMLInputElement).checked;
+  view.setOptions(on ? { branchLabel: (i) => 'n' + i } : { branchLabel: () => null });
+});
 $('fitFocus').addEventListener('click', () => view.fitFocus());
 $('fitAll').addEventListener('click', () => view.fitAll());
 
