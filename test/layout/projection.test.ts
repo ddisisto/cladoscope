@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { cladeWarp, fisheyeWarp } from '../../src/layout/warp.js';
 import { Projection, circleDepthScale, type Orientation, type ProjectionParams } from '../../src/layout/projection.js';
 
 const base: ProjectionParams = { slotScale: 10, depthScale: 50, width: 40, depth: 4, centre: 12.5, originX: 300, originY: 100 };
@@ -112,9 +113,29 @@ describe('Projection.invert', () => {
 
   it('reports the room a slot has at each depth', () => {
     const strip = new Projection(base);
-    expect(strip.slotPixels(3)).toBe(10);
+    expect(strip.slotPixelsWarped(3)).toBe(10);
     const P = new Projection({ ...base, bend: 1, depthScale: circleDepthScale(10, 40, 4) });
-    expect(P.slotPixels(4)).toBeCloseTo(10, 9);
-    expect(P.slotPixels(0)).toBeCloseTo(10 * (P.rootRadius / P.tipRadius), 9);
+    expect(P.slotPixelsWarped(4)).toBeCloseTo(10, 9);
+    expect(P.slotPixelsWarped(0)).toBeCloseTo(10 * (P.rootRadius / P.tipRadius), 9);
+  });
+
+  it('applies lens stretches before projecting, and inverts through them', () => {
+    const warpU = fisheyeWarp(0, 40, 20, 3), warpV = cladeWarp(0, 4, [[1, 2]], 2);
+    for (const bend of [0, 0.6, 1]) {
+      const plain = new Projection({ ...base, bend, depthScale: bend ? circleDepthScale(10, 40, 4) : 50 });
+      const P = new Projection({ ...base, bend, depthScale: bend ? circleDepthScale(10, 40, 4) : 50, warpU, warpV });
+      // The straight column is where the stretch puts the centre.
+      const plainAtCentre = new Projection({ ...base, bend, depthScale: bend ? circleDepthScale(10, 40, 4) : 50, centre: warpU.map(base.centre) });
+      for (const [u, v] of [[3, 0.5], [12.5, 1.5], [21, 3.2]] as const) {
+        expect(P.point(u, v)).toEqual(P.pointWarped(warpU.map(u), warpV.map(v)));
+        const q = plainAtCentre.point(warpU.map(u), warpV.map(v)), r = P.point(u, v);
+        expect(r[0]).toBeCloseTo(q[0], 9);
+        expect(r[1]).toBeCloseTo(q[1], 9);
+        const [iu, iv] = P.invert(r[0], r[1]);
+        expect(iu).toBeCloseTo(u, 6);
+        expect(iv).toBeCloseTo(v, 6);
+      }
+      expect(P.steps(18, 22)).toBeGreaterThanOrEqual(plain.steps(18, 22));
+    }
   });
 });

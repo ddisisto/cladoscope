@@ -13,6 +13,7 @@
  */
 
 import { Projection, type Orientation } from '../layout/projection.js';
+import type { Warp } from '../layout/warp.js';
 
 export interface Camera {
   /** Pixels per slot unit. */
@@ -36,6 +37,12 @@ export interface Shape {
   /** Slot position of the spine column. */
   centre: number;
   seamGap?: number;
+  /**
+   * Lens stretches of slot positions and distances. They keep the ends of
+   * both axes fixed, so the whole tree fits the same with or without them.
+   */
+  warpU?: Warp;
+  warpV?: Warp;
 }
 
 export interface Frame {
@@ -79,10 +86,17 @@ export function maxRatio(shape: Shape): number {
   return ((1 - HOLE) * tipPerSlotScale) / Math.max(shape.depth, Number.MIN_VALUE);
 }
 
+// The shape in stretched coordinates, with no lens: fitting works there.
+function stretched(shape: Shape): Shape {
+  const { warpU, warpV, ...rest } = shape;
+  return warpU ? { ...rest, centre: warpU.map(shape.centre) } : rest;
+}
+
 /** The projection for a camera and shape, limiting the depth scale if it would fold the shape. */
 export function projectionFor(cam: Camera, shape: Shape, anchor: Anchor = 'free'): Projection {
   const [dx, dy] = leafDirection(shape.orientation);
-  const shift = anchor === 'free' ? (1 - shape.bend) * shape.centre * cam.slotScale : 0;
+  const centre = shape.warpU ? shape.warpU.map(shape.centre) : shape.centre;
+  const shift = anchor === 'free' ? (1 - shape.bend) * centre * cam.slotScale : 0;
   const ratio = Math.min(cam.depthScale / cam.slotScale, maxRatio(shape));
   return new Projection({
     orientation: shape.orientation,
@@ -95,6 +109,8 @@ export function projectionFor(cam: Camera, shape: Shape, anchor: Anchor = 'free'
     originX: cam.x + dx * shift,
     originY: cam.y + dy * shift,
     seamGap: shape.seamGap ?? SEAM,
+    ...(shape.warpU ? { warpU: shape.warpU } : {}),
+    ...(shape.warpV ? { warpV: shape.warpV } : {}),
   });
 }
 
@@ -169,6 +185,13 @@ function pinned(frame: Frame, shape: Shape, spineAt: number, k: number, r: numbe
  * region is scaled until its far side from the spine fits.
  */
 export function fitRegion(frame: Frame, shape: Shape, region: Region, opts: FitOptions = {}): Camera {
+  // Fit in stretched coordinates, where the projection is plain.
+  const { warpU, warpV } = shape;
+  if (warpU || warpV) {
+    const mu = (u: number) => (warpU ? warpU.map(u) : u), mv = (v: number) => (warpV ? warpV.map(v) : v);
+    region = { u0: mu(region.u0), u1: mu(region.u1), v0: mv(region.v0), v1: mv(region.v1) };
+    shape = stretched(shape);
+  }
   const { k, r, box } = fitBox(frame, shape, region, opts.ratio);
   const [x0, x1, y0, y1] = box;
   if (opts.spineAt === undefined) {
@@ -208,6 +231,7 @@ function scaleDepth(box: Fit['box'], vertical: boolean, leaf: number, depth: num
  * on the spine's far side is cropped. A closed circle fits whole.
  */
 export function fitAll(frame: Frame, shape: Shape, opts: FitOptions = {}): Camera {
+  shape = stretched(shape);
   const region = { u0: 0, u1: shape.width, v0: 0, v1: Math.max(shape.depth, 1e-9) };
   if (opts.spineAt === undefined) return fitRegion(frame, shape, region, opts);
   const { k, r, box } = fitBox(frame, { ...shape, centre: shape.width / 2 }, region, opts.ratio);

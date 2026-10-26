@@ -4,6 +4,7 @@ import { orderTree } from '../../src/model/order.js';
 import { simplify } from '../../src/model/simplify.js';
 import { layoutSpine } from '../../src/layout/spine.js';
 import { Projection, circleDepthScale, type Orientation } from '../../src/layout/projection.js';
+import { cladeWarp, fisheyeWarp } from '../../src/layout/warp.js';
 import { hitTest } from '../../src/view/hit.js';
 import { generate } from '../fixtures/generators.js';
 
@@ -56,6 +57,21 @@ describe('hitTest', () => {
       });
     }
   }
+
+  it('hits through lens stretches', () => {
+    for (const bend of [0, 1]) {
+      const base = projection('down', bend), sh = { orientation: 'down' as const, bend, slotScale: 60, depthScale: base.depthScale, width: layout.width, depth: 3, centre: layout.x[ix('b')]!, originX: 200, originY: 50 };
+      const P = new Projection({ ...sh, warpU: fisheyeWarp(0, layout.width, layout.x[ix('c')]!, 4), warpV: cladeWarp(0, 3, [[1, 2]], 3) });
+      // c's branch, a third of the way down; it runs from depth 1 to 2.
+      const [x, y] = P.point(layout.x[ix('c')]!, 1.3), [ox, oy] = P.outward(layout.x[ix('c')]!);
+      // Two pixels off the branch, square to it.
+      const hit = hitTest(s, layout.x, P, x - 2 * oy, y + 2 * ox)!;
+      expect(hit.node).toBe(ix('c'));
+      // Bent, the offset point sits on a slightly wider ring.
+      expect(hit.at).toBeCloseTo(1.3, bend ? 1 : 6);
+      expect(hit.distance).toBeCloseTo(2, bend ? 1 : 6);
+    }
+  });
 
   it('hits every branch at its middle, on a generated tree', () => {
     const t = generate('bd', 300, 4), ss = simplify(orderTree(t)), l = layoutSpine(ss, { spine: ss.terminals[100]! });

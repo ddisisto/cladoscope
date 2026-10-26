@@ -10,7 +10,13 @@
  * reference `depth` (normally the deepest tip), where at bend 1 all slots plus
  * `seamGap` go exactly once round. The column at `centre` is the one line that
  * does not bend, so the spine stays straight and in place at every bend.
+ *
+ * Optional lens stretches (`warpU`, `warpV`) are applied to layout positions
+ * first. The methods named `...Warped` work in stretched coordinates, where
+ * the scales are exact.
  */
+
+import { IDENTITY, type Warp } from './warp.js';
 
 export type Orientation = 'down' | 'up' | 'right' | 'left';
 
@@ -34,6 +40,10 @@ export interface ProjectionParams {
   originY: number;
   /** Empty slots where the two ends meet in a closed circle. Defaults to 1. */
   seamGap?: number;
+  /** Lens stretch of slot positions, applied before projecting. Defaults to none. */
+  warpU?: Warp;
+  /** Lens stretch of distances, applied before projecting. Defaults to none. */
+  warpV?: Warp;
 }
 
 /** Below this bend the shape is treated as exactly straight. */
@@ -50,13 +60,20 @@ export class Projection {
   readonly rootRadius: number;
   /** Radians per slot unit; 0 when straight. */
   readonly anglePerSlot: number;
-  /** Pixels per slot unit at the reference depth, and per distance unit. */
+  /** Pixels per stretched slot unit at the reference depth, and per stretched distance unit. */
   readonly slotScale: number;
   readonly depthScale: number;
+  readonly warpU: Warp;
+  readonly warpV: Warp;
   private readonly p: Required<ProjectionParams>;
+  /** The straight column's stretched slot position. */
+  private readonly c: number;
 
   constructor(params: ProjectionParams) {
-    this.p = { orientation: 'down', bend: 0, seamGap: 1, ...params };
+    this.p = { orientation: 'down', bend: 0, seamGap: 1, warpU: IDENTITY, warpV: IDENTITY, ...params };
+    this.warpU = this.p.warpU;
+    this.warpV = this.p.warpV;
+    this.c = this.warpU.map(this.p.centre);
     const { bend, slotScale, depthScale, width, depth, seamGap } = this.p;
     if (!(bend >= 0 && bend <= 1)) throw new Error(`Bend must be between 0 and 1, got ${bend}`);
     this.orientation = this.p.orientation;
@@ -91,7 +108,12 @@ export class Projection {
 
   /** Screen position of slot position `u` at distance `v`. Pass `out` to avoid allocating. */
   point(u: number, v: number, out: [number, number] = [0, 0]): [number, number] {
-    const { slotScale, depthScale, centre, originX, originY } = this.p;
+    return this.pointWarped(this.warpU.map(u), this.warpV.map(v), out);
+  }
+
+  /** Screen position of a stretched slot position and distance. */
+  pointWarped(u: number, v: number, out: [number, number] = [0, 0]): [number, number] {
+    const { slotScale, depthScale, originX, originY } = this.p, centre = this.c;
     let a: number, d: number;
     if (this.bend < FLAT) {
       a = (u - centre) * slotScale;
@@ -115,7 +137,15 @@ export class Projection {
    * (`2π / anglePerSlot` slots) either side.
    */
   invert(x: number, y: number, out: [number, number] = [0, 0]): [number, number] {
-    const { centre, originX, originY } = this.p;
+    this.invertWarped(x, y, out);
+    out[0] = this.warpU.unmap(out[0]);
+    out[1] = this.warpV.unmap(out[1]);
+    return out;
+  }
+
+  /** Stretched slot position and distance at a screen point: the inverse of `pointWarped`. */
+  invertWarped(x: number, y: number, out: [number, number] = [0, 0]): [number, number] {
+    const { originX, originY } = this.p, centre = this.c;
     const sx = x - originX, sy = y - originY;
     let a: number, d: number;
     switch (this.orientation) {
@@ -135,20 +165,25 @@ export class Projection {
     return out;
   }
 
-  /** Pixels per slot unit at distance `v`: the room a slot has across the depth axis there. */
-  slotPixels(v: number): number {
+  /** Pixels per stretched slot unit at stretched distance `v`: the room a slot has across the depth axis there. */
+  slotPixelsWarped(v: number): number {
     return this.bend < FLAT ? this.slotScale : Math.max(0, this.rootRadius + v * this.depthScale) * this.anglePerSlot;
   }
 
   /** Unit vector pointing towards greater depth at slot position `u`, for placing labels outward. */
   outward(u: number, out: [number, number] = [0, 0]): [number, number] {
     if (this.bend < FLAT) return this.orient(0, 1, out);
-    const phi = (u - this.p.centre) * this.anglePerSlot;
+    const phi = (this.warpU.map(u) - this.c) * this.anglePerSlot;
     return this.orient(Math.sin(phi), Math.cos(phi), out);
   }
 
   /** Number of straight pieces needed to draw a constant-depth line from `u0` to `u1` smoothly. */
   steps(u0: number, u1: number): number {
+    return this.stepsWarped(this.warpU.map(u0), this.warpU.map(u1));
+  }
+
+  /** Number of straight pieces for a constant-depth line between two stretched slot positions. */
+  stepsWarped(u0: number, u1: number): number {
     return this.bend < FLAT ? 1 : Math.max(1, Math.ceil((Math.abs(u1 - u0) * this.anglePerSlot) / MAX_STEP));
   }
 }

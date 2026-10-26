@@ -3,6 +3,7 @@ import { fitAll, fitRegion, lerpCamera, maxRatio, projectionFor, type Frame, typ
 import { depthTicks, gridTicks, niceStep, topClades } from '../../src/view/helpers.js';
 import { orderTree } from '../../src/model/order.js';
 import { generate } from '../fixtures/generators.js';
+import { fisheyeWarp } from '../../src/layout/warp.js';
 import type { Orientation } from '../../src/layout/projection.js';
 
 const frame: Frame = { left: 50, top: 30, width: 600, height: 400 };
@@ -156,6 +157,22 @@ describe('fitRegion and projectionFor', () => {
     const p = projectionFor({ slotScale: 5, depthScale: 1e6, x: 0, y: 0 }, s);
     expect(p.valid).toBe(true);
     expect(maxRatio(shape())).toBe(Infinity);
+  });
+
+  it('fits a region through lens stretches, and fits everything the same as without them', () => {
+    const warpU = fisheyeWarp(0, 120, 60, 4), warpV = fisheyeWarp(0, 3, 1, 2), s = shape({ warpU, warpV });
+    const cam = fitRegion(frame, s, { u0: 55, u1: 65, v0: 0.5, v1: 1.5 }), p = projectionFor(cam, s);
+    const a = p.point(55, 0.5), b = p.point(65, 1.5);
+    expect(a[0]).toBeCloseTo(50, 9);
+    expect(a[1]).toBeCloseTo(30, 9);
+    expect(b[0]).toBeCloseTo(650, 9);
+    expect(b[1]).toBeCloseTo(430, 9);
+    for (const bend of [0, 1]) {
+      for (const spineAt of [undefined, 0.5]) {
+        const opts = spineAt === undefined ? {} : { spineAt };
+        expect(fitAll(frame, shape({ bend, warpU, warpV }), opts)).toEqual(fitAll(frame, shape({ bend, centre: warpU.map(40.5) }), opts));
+      }
+    }
   });
 
   it('interpolates cameras', () => {

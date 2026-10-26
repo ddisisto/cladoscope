@@ -121,7 +121,7 @@ In a bent layout a lane is a wedge, so rectangular content mostly makes sense in
   - **Parked:** tilt and cone projections (perspective, the "tunnel"), and hyperbolic layouts.
   - **Open:** the length map (log, square root or unit branch lengths), as a view option or a consumer-side helper.
   - [x] **7a. Stretch maps** (`src/layout/warp.ts`): piecewise-linear `Warp` with `map`, `unmap`, `slope` and blending; builders for the clade steps and the smooth fisheye.
-  - [ ] **7b. Projection, camera and hit-testing** take the stretch.
+  - [x] **7b. Projection, camera and hit-testing** take the stretch: `warpU` and `warpV` on `ProjectionParams` and `Shape`; `...Warped` methods work in stretched coordinates; fitting works in stretched coordinates, so fit all is unchanged by a lens.
   - [ ] **7c. Ticks** thin by local magnification.
   - [ ] **7d. View option `lens`**, animation, leaf labels, demo controls.
   - [ ] **7e. Pointer-centred smooth lens.**
