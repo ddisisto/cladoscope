@@ -126,7 +126,7 @@ In a bent layout a lane is a wedge, so rectangular content mostly makes sense in
   - [x] **7d. View option `lens`** (`{ depth, leaf, shape }`, `src/view/lens.ts` with `cladeSpans` and `lensWarps`): the lens is retargeted on every move and blends over the animation time. Arcs are sampled in stretched space; leaf labels show wherever their slot is wide enough; the cut-line nudge uses the local scale. Demo: lens shape, depth and leaf sliders (off, then ×1.0 to ×1000). Checked in Chrome: clade steps (normal and extreme), smooth, strip and bent.
   - [x] **7e. Pointer-centred smooth lens** (`lens.centre: 'pointer'`): follows the pointer at once, with the layout point under it staying put; on leaving, the lens blends back to the focus. Demo: "Smooth on pointer". Checked in Chrome, a few ms per move at 120 leaves.
   - [x] **7f. Still frame** (`anchor: 'still'`): `free` keeps a strip still but turns a bent tree to put the spine on a fixed spoke. `still` keeps the bend's straight column in the middle of the stretched axis instead, so the camera, fit and picture stay put at every bend and only the lens and highlights move. Checked in Chrome at bend 0.6 with a leaf lens: the camera is unchanged across sideways moves.
-- [ ] **Extras before 8**, small items the user raised after using the lenses:
+- [x] **Extras before 8**, small items the user raised after using the lenses:
   - [x] **Trace** (`trace`, default on; `layoutSpine` `remembered`, from `Navigator.remembered`): every node sits on the slot of its remembered terminal, the last spine that passed through it, and a node with none sits midway. Every visited terminal keeps a straight run from its tip up to where a later visit takes over, and the drawing agrees with where navigation returns. The memory is the navigator's, so it survives every change but a new tree. (Replaced the first version, which kept the previous layout's positions and moved an abandoned spine towards the new one, so forks slid off the leaf they were left on.)
   - [x] **Slabs on every comb**: a snapped fork that folds nothing now draws its slab too, so snap looks the same on every fork. The slab reads as the range where the fork's true depth lies, with the navigation point at its head. The demo's "snapped" readout follows.
 - [x] **8. Lanes MVP**. Spec agreed in chat:
@@ -148,6 +148,13 @@ In a bent layout a lane is a wedge, so rectangular content mostly makes sense in
   - [x] **9b. Boxes** (`draw.lines: 'none'`, `draw.lanes: 'outline' | 'fill'`, `draw.reach`): lanes drawn edge to edge, an icicle in a strip and a sunburst when bent, tinted by clade, the spine's lanes in the spine colour and the focus lane strongest, edged in the background colour; boxes cross an open band. Tip lanes reach the deepest tip by default when lanes are drawn (`laneOf` takes `reach`). With lanes drawn, hover and clicks use `laneAt` (slot by binary search, then up the ancestors), so the whole lane is the target. Demo: "Draw" select. At 10k leaves: about 10 ms per frame in a strip, 20 ms bent.
     - **Found:** in Chrome, `Path2D.closePath` slows down as a path grows (10k closed boxes took 367 ms to build, against 2 ms closed by a line). Boxes are closed with a line instead.
   - [x] **9c. Gutter** (`draw.lines: 'gutter'`; `layoutSpine` `place: 'edge'`): every node sits at the lower edge of its slots (a fork on its first child), so each line runs along its lane's edge and the lane is clear for content, like a file explorer. Crossing-free on every fixture. Branch labels take the higher side when only it has room. Demo: "Gutter lines and lanes". Checked in Chrome on the Directory shape with a smooth leaf lens.
+
+- [ ] **10. Shared memory and subtree views** (to spec; the demo's bundle model in `DEMO-PLAN.md` needs it):
+  - **Memory outside the view:** the navigator's per-node memory becomes an object a consumer can own, keyed by node key, so it survives switching a view between trees and rebuilding a tree, and can be snapshotted and applied over seeded defaults.
+  - **Several views, one memory:** each view keeps its own focus and camera, and reads what is set from the shared memory.
+  - **`root` option:** a view shows one subtree, with node ids still global.
+  - **Dwell** (optional): a spine change writes memory only once it has settled for a set time.
+  - **Not planned:** memory length K and mid-branch memory. Settings never forget, and sliders are dense discrete forks.
 
 The showcase demo (data loading, page design, control concept) follows in `DEMO-PLAN.md`.
 
