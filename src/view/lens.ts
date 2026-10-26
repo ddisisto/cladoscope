@@ -19,6 +19,12 @@ export interface Lens {
    * with the magnification at its centre and no steps.
    */
   shape?: 'clade' | 'smooth';
+  /**
+   * Where a `smooth` lens is centred: the focus point (the default), or the
+   * pointer while it is over the view, as a hover magnifier. The point under
+   * the pointer stays under it.
+   */
+  centre?: 'focus' | 'pointer';
 }
 
 export interface LensWarps {

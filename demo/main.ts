@@ -88,8 +88,12 @@ const magnification = (id: string) => {
   $(id + 'V').textContent = m > 1 ? '×' + (m < 10 ? m.toFixed(1) : Math.round(m)) : 'off';
   return m;
 };
-const relens = () =>
-  view.setOptions({ lens: { shape: $<HTMLSelectElement>('lensShape').value as 'clade' | 'smooth', depth: magnification('lensDepth'), leaf: magnification('lensLeaf') } });
+const relens = () => {
+  const shape = $<HTMLSelectElement>('lensShape').value;
+  view.setOptions({
+    lens: { shape: shape === 'clade' ? 'clade' : 'smooth', centre: shape === 'pointer' ? 'pointer' : 'focus', depth: magnification('lensDepth'), leaf: magnification('lensLeaf') },
+  });
+};
 for (const id of ['lensShape', 'lensDepth', 'lensLeaf']) $(id).addEventListener('input', relens);
 $('fitFocus').addEventListener('click', () => view.fitFocus());
 $('fitAll').addEventListener('click', () => view.fitAll());

@@ -197,6 +197,8 @@ export class Cladoscope<T = unknown> {
   private lensFrom: LensWarps = NO_LENS;
   private lensTo: LensWarps = NO_LENS;
   private lensStart = -1;
+  /** Pointer position over the canvas, or null when it is away; a pointer-centred lens follows it. */
+  private pointer: [number, number] | null = null;
   /** Whether the camera follows "fit all" as things change. */
   private atFit = true;
 
@@ -411,7 +413,11 @@ export class Cladoscope<T = unknown> {
     cv.addEventListener('pointermove', (e) => this.onPointerMove(e), { signal });
     cv.addEventListener('pointerup', (e) => this.onPointerUp(e), { signal });
     cv.addEventListener('pointercancel', () => (this.press = null), { signal });
-    cv.addEventListener('pointerleave', () => this.setHover(-1), { signal });
+    cv.addEventListener('pointerleave', () => {
+      this.setHover(-1);
+      this.pointer = null;
+      if (this.followsPointer()) this.retargetLens(true);
+    }, { signal });
     // Follow the page between light and dark, unless the scheme is fixed.
     if (typeof matchMedia === 'function') {
       matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => (this.opts.scheme ?? 'auto') === 'auto' && this.refreshTheme(), { signal });
@@ -489,7 +495,10 @@ export class Cladoscope<T = unknown> {
       this.setHover(-1);
       return;
     }
-    const [x, y] = this.local(e), hit = this.hitAt(x, y);
+    const [x, y] = this.local(e);
+    this.pointer = [x, y];
+    if (this.followsPointer()) this.retargetLens(false);
+    const hit = this.hitAt(x, y);
     this.setHover(hit?.node ?? -1, hit?.at ?? 0);
   }
 
@@ -565,10 +574,23 @@ export class Cladoscope<T = unknown> {
     this.sc = { ...this.scTo };
   }
 
-  // Aim the lens at the focus in the target layout, blending from where it is now.
+  private followsPointer(): boolean {
+    const l = this.opts.lens;
+    return l?.shape === 'smooth' && l.centre === 'pointer';
+  }
+
+  // Aim the lens at the focus (or the pointer) in the target layout, blending from where it is now.
   private retargetLens(animate: boolean): void {
     const n = this.nav, f = n.focus;
-    const to = lensWarps(this.simplified_, this.layout_, f, [f >= 0 ? this.layout_.x[f]! : 0, n.focusDistance], this.opts.lens, this.scTo.depth);
+    let at: [number, number] = [f >= 0 ? this.layout_.x[f]! : 0, n.focusDistance];
+    if (this.pointer && this.followsPointer()) {
+      // The layout point under the pointer without a lens: a fisheye keeps its centre still, so it stays there.
+      const { warpU: _u, warpV: _v, ...plain } = this.targetShape();
+      at = projectionFor(this.camTo, plain, this.anchor()).invert(this.pointer[0], this.pointer[1]);
+      at[0] = Math.min(Math.max(at[0], 0), this.scTo.width);
+      at[1] = Math.min(Math.max(at[1], 0), this.scTo.depth);
+    }
+    const to = lensWarps(this.simplified_, this.layout_, f, at, this.opts.lens, this.scTo.depth);
     if (to === NO_LENS && this.lensTo === NO_LENS && this.lens === NO_LENS) return;
     this.lensFrom = this.lens;
     this.lensTo = to;
