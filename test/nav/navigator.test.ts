@@ -44,6 +44,24 @@ describe('Navigator on a small tree', () => {
     expect(nav.cutBelow).toBe(true);
   });
 
+  it('remembers the last spine inside each node, through simplification changes', () => {
+    const { t, nav, ix, key } = setup();
+    const mem = (...ks: string[]) => ks.map((k) => key(nav.remembered(ix(k))));
+    // The starting spine counts as visited; a has not been entered.
+    expect(mem('r', 'c', 'c2', 'a')).toEqual(['c2x', 'c2x', 'c2x', null]);
+    nav.setSpine(ix('c3'));
+    nav.setSpine(ix('a1'));
+    expect(mem('r', 'c', 'c2', 'a')).toEqual(['a1', 'c3', 'c2x', 'a1']);
+    // Collapsing c2 makes it the terminal its memory leads to; a different tree forgets.
+    nav.setSpine(ix('c2y'));
+    nav.setSpine(ix('b'));
+    nav.update(simplify(orderTree(t, 'insertion'), { collapsed: [ix('c2')] }));
+    expect(mem('r', 'c', 'a')).toEqual(['b', 'c2', 'a1']);
+    const other = fromHierarchy<N>(data, { key: (d) => d.k, length: (d) => d.len });
+    nav.update(simplify(orderTree(other, 'insertion')));
+    expect(nav.remembered(other.indexOf('a'))).toBe(-1);
+  });
+
   it('moves down the spine and sideways along the depth line below the fork', () => {
     const { nav, state, key } = setup();
     expect(nav.toChild()).toBe(true);

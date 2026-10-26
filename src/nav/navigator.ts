@@ -80,6 +80,25 @@ export class Navigator<T = unknown> {
   get parentTarget(): number {
     return this.f >= 0 ? this.s.effParent[this.f]! : -1;
   }
+  /**
+   * The visible terminal the spine last passed through inside node `n`
+   * (`n` itself for a terminal), following the memory down through nodes
+   * that are no longer terminals, or -1 if the spine has not been inside it.
+   * The memory lasts until the tree is replaced.
+   */
+  remembered(n: number): number {
+    const s = this.s, ord = s.ordering;
+    for (let m = n; ; ) {
+      if (s.terminal[m]) return m;
+      let next = this.memory.get(m);
+      // A remembered spine that is now hidden leads to its nearest navigable node.
+      if (next !== undefined && !s.navigable(next)) next = s.navNode(next);
+      // Memory always points strictly down the tree, so this ends.
+      if (next === undefined || next === m || !ord.contains(m, next)) return m === n ? -1 : this.defaultLeaf(m);
+      m = next;
+    }
+  }
+
   /** Where `toChild` goes: the focus itself when partway up its branch, else the child on the spine, or -1 at a terminal. */
   get childTarget(): number {
     if (this.f < 0) return -1;
@@ -237,20 +256,10 @@ export class Navigator<T = unknown> {
     for (let a = this.s.tree.parent(sp); a >= 0; a = this.s.tree.parent(a)) this.memory.set(a, sp);
   }
 
-  // The remembered spine inside navigable node n, following memory down
-  // through nodes that are no longer terminals, else the default.
+  // The remembered spine inside navigable node n, else the default.
   private recall(n: number): number {
-    const s = this.s, ord = s.ordering;
-    let m = n;
-    for (;;) {
-      if (s.terminal[m]) return m;
-      let next = this.memory.get(m);
-      // A remembered spine that is now hidden leads to its nearest navigable node.
-      if (next !== undefined && !s.navigable(next)) next = s.navNode(next);
-      // Memory always points strictly down the tree, so this ends.
-      if (next === undefined || next === m || !ord.contains(m, next)) return this.defaultLeaf(m);
-      m = next;
-    }
+    const r = this.remembered(n);
+    return r >= 0 ? r : this.defaultLeaf(n);
   }
 
   // Follow the child with the most terminals down to a terminal.

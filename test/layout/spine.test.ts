@@ -61,17 +61,16 @@ describe('layoutSpine on a small tree', () => {
     expect(xs(l, ['c', 'c1', 'c3'])).toEqual([3.5, 3.5, 3.5]);
   });
 
-  it('keeps positions where the children allow, and moves an abandoned spine together towards the new one', () => {
-    const first = layoutSpine(sm, { spine: ix('c3') });
-    // Moving to a1: c leaves the spine and goes as near a1 as its children allow; a keeps its middle.
-    const second = layoutSpine(sm, { spine: ix('a1'), keep: first.x, previousSpine: ix('c3') });
-    expect(xs(second, ['r', 'a', 'c'])).toEqual([0.5, 0.5, 3.5]);
-    // Moving to b: a leaves the spine and stops at a2, the nearest it can get; c stays where it was.
-    const third = layoutSpine(sm, { spine: ix('b'), keep: second.x, previousSpine: ix('a1') });
-    expect(xs(third, ['r', 'a', 'c'])).toEqual([2.5, 1.5, 3.5]);
-    // Without a previous spine, kept positions are clamped into their children's span.
-    const kept = new Float64Array(small.size).fill(100);
-    expect(xs(layoutSpine(sm, { keep: kept }), ['a', 'c', 'r'])).toEqual([1.5, 5.5, 5.5]);
+  it('places nodes on their remembered terminals, and the rest midway', () => {
+    // a remembers a2 and c remembers c1; r has no memory but is on the spine.
+    const memory = new Map([[ix('a'), ix('a2')], [ix('c'), ix('c1')]]);
+    const remembered = (i: number) => memory.get(i) ?? -1;
+    expect(xs(layoutSpine(sm, { spine: ix('b'), remembered }), ['r', 'a', 'c'])).toEqual([2.5, 1.5, 3.5]);
+    expect(xs(layoutSpine(sm, { remembered }), ['r', 'a', 'c'])).toEqual([2.5, 1.5, 3.5]);
+    expect(xs(layoutSpine(sm, { place: 'edge', remembered }), ['r', 'a', 'c'])).toEqual([1, 1, 3]);
+    // A memory outside the node, or not a terminal, is ignored.
+    memory.set(ix('a'), ix('c2')).set(ix('c'), ix('c'));
+    expect(xs(layoutSpine(sm, { remembered }), ['a', 'c'])).toEqual([1, 4.5]);
   });
 
   it('places nodes at the lower edge of their slots', () => {
@@ -165,18 +164,11 @@ describe('layoutSpine invariants on fixtures', () => {
       }
       expect(crossings(s, l, strict)).toEqual([]);
 
-      // Kept positions anywhere, and a previous spine, keep every guarantee.
-      const keep = Float64Array.from({ length: t.size }, () => r() * l.width);
-      const previousSpine = s.terminals[Math.floor(r() * s.terminals.length)]!;
-      const k = layoutSpine(s, { ...(spine >= 0 ? { spine } : {}), keep, previousSpine });
+      // Remembered terminals anywhere keep every guarantee, and each one runs straight up to its node.
+      const remembered = (i: number) => (i * 7919) % 3 ? s.terminals[(i * 104729) % s.terminals.length]! : -1;
+      const k = layoutSpine(s, { ...(spine >= 0 ? { spine } : {}), remembered });
       expect(crossings(s, layoutSpine(s, { ...(spine >= 0 ? { spine } : {}), place: 'edge' }), strict)).toEqual([]);
       for (let a = spine; a >= 0; a = t.parent(a)) expect(k.x[a]).toBe(k.x[spine]);
-      if (spine >= 0) {
-        // The abandoned part of the previous spine is one column.
-        const col: number[] = [];
-        for (let a = s.effParent[previousSpine]!; a >= 0 && !k.onSpine[a]; a = s.effParent[a]!) col.push(k.x[a]!);
-        expect(new Set(col).size).toBeLessThanOrEqual(1);
-      }
       expect(crossings(s, k, strict)).toEqual([]);
     }
   });

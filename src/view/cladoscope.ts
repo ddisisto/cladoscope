@@ -37,10 +37,10 @@ export interface CladoscopeOptions<T> {
   /** Snap forks to the depth grid (see `SimplifyOptions.snap`). Needs `grid`. */
   snap?: boolean;
   /**
-   * Leave a trace of where navigation has been: nodes stay where they were
-   * as the spine moves away, as far as their children allow, instead of
-   * returning to the middle of their children. The part of the spine left
-   * behind stays together, as near the new spine as it can be. Defaults to true.
+   * Leave a trace of where navigation has been: each node sits on the
+   * terminal the spine last passed through inside it, so every visited
+   * terminal keeps a straight run up to where a later visit takes over.
+   * Nodes the spine has not been inside sit midway. Defaults to true.
    */
   trace?: boolean;
   /** Magnify around the focus along either axis or both, keeping the rest in view. Off by default. */
@@ -623,11 +623,10 @@ export class Cladoscope<T = unknown> {
   }
 
   private relayout(animate: boolean): void {
-    const s = this.simplified_, n = this.tree_.size;
-    const prev = this.opts.trace !== false && this.layout_?.simplified.tree === this.tree_ ? this.layout_ : null;
+    const s = this.simplified_, n = this.tree_.size, nav = this.nav;
     this.layout_ = layoutSpine(s, {
       ...(this.nav.spine >= 0 ? { spine: this.nav.spine } : {}),
-      ...(prev ? { keep: prev.x, previousSpine: prev.spine } : {}),
+      ...(this.opts.trace !== false ? { remembered: (i: number) => nav.remembered(i) } : {}),
       ...(this.opts.draw?.lines === 'gutter' ? { place: 'edge' as const } : {}),
     });
     const to: Scalars = {
