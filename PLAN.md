@@ -139,6 +139,15 @@ In a bent layout a lane is a wedge, so rectangular content mostly makes sense in
   - [x] **8c. Lane geometry** (`laneOf`, `view.lane(i)`): a lane's slots and depth span, the line's position, its start and end on screen, and pixels along it and across it on each side (the spine band adds half its width each side). Tested to tile the plane. Branch labels use it. Demo: a "Bend dial", a second Cladoscope with five branches of length 1 (0, 0.25, 0.5, 0.75, 1), the value in the spine band; the wheel over it steps the value and bends the main view. Checked in Chrome.
   - **Seen on the dial:** at 150×120 px, the view's margins, axis labels and markers crowd it. That's the "hide parts of the view" control need in `DEMO-PLAN.md`, now clearly next.
 
+- [ ] **9. Drawing modes**. Spec agreed in chat. Lanes tile the plane, so the tree can be drawn by its lines, by its lanes, or both; content and structure stay under the same lenses.
+  - **`draw` option**, one place for what gets drawn: `lines` (`'branches'`, later `'gutter'`, or `'none'`), `lanes` (none, outline or fill), `axis` (ticks, labels and grid), `cut` (the dashed level line), `markers` (sideways and parent/child marks), `tipLabels`, and `margins`.
+  - **Band interior is for content**: with `spineWidth`, every line and mark stops at the band's near edge (fork bars, grid and cut lines, the spine's own branches); the focus is marked on the band's edges.
+  - **Boxes**: lanes drawn edge to edge (an icicle in a strip, a sunburst when bent), lines optional. Tip lanes reach the full depth by default in this mode. Hit-testing finds the lane holding the point (slot, then up the ancestors). Zero-length branches have no box.
+  - **Gutter**: each line at its lane's edge rather than the middle of its children (a layout placement option), content filling the rest of the lane, as in a file explorer.
+  - [ ] **9a. Lines stop at the band; `draw` switches** for axis, cut, markers, tip labels and margins. The dial uses them.
+  - [ ] **9b. Boxes.**
+  - [ ] **9c. Gutter.**
+
 The showcase demo (data loading, page design, control concept) follows in `DEMO-PLAN.md`.
 
 Steps 2–5 are pure logic with no DOM.
