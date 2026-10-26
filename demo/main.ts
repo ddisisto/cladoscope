@@ -74,7 +74,7 @@ $('bend').addEventListener('input', (e) => {
 });
 $('anchor').addEventListener('change', (e) => {
   const v = (e.target as HTMLSelectElement).value;
-  view.setOptions({ anchor: v === 'free' ? 'free' : 'spine', panAcross: v === 'spine-pan' });
+  view.setOptions({ anchor: v === 'free' || v === 'still' ? v : 'spine', panAcross: v === 'spine-pan' });
 });
 $('spineAt').addEventListener('input', (e) => {
   const v = +(e.target as HTMLInputElement).value / 100;

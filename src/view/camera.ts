@@ -10,6 +10,9 @@
  *   shape were a strip, and blends towards the spine by bend. In a strip,
  *   moving the spine leaves the content still; in a closed circle, the tree
  *   turns to put the new spine on the same spoke.
+ * - `still`: the same as `free` here. The view keeps the shape's straight
+ *   column in the middle of the tree rather than on the spine, so nothing
+ *   moves or turns at any bend when the spine changes.
  */
 
 import { Projection, type Orientation } from '../layout/projection.js';
@@ -25,7 +28,7 @@ export interface Camera {
   y: number;
 }
 
-export type Anchor = 'spine' | 'free';
+export type Anchor = 'spine' | 'free' | 'still';
 
 export interface Shape {
   orientation: Orientation;
@@ -96,7 +99,7 @@ function stretched(shape: Shape): Shape {
 export function projectionFor(cam: Camera, shape: Shape, anchor: Anchor = 'free'): Projection {
   const [dx, dy] = leafDirection(shape.orientation);
   const centre = shape.warpU ? shape.warpU.map(shape.centre) : shape.centre;
-  const shift = anchor === 'free' ? (1 - shape.bend) * centre * cam.slotScale : 0;
+  const shift = anchor !== 'spine' ? (1 - shape.bend) * centre * cam.slotScale : 0;
   const ratio = Math.min(cam.depthScale / cam.slotScale, maxRatio(shape));
   return new Projection({
     orientation: shape.orientation,

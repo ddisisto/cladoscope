@@ -44,7 +44,9 @@ export interface CladoscopeOptions<T> {
   /**
    * `spine` (the default) keeps the spine fixed on screen, and the tree
    * slides or turns under it. `free` keeps a strip's content still instead,
-   * for plain overviews.
+   * for plain overviews; a bent tree still turns the spine to the same spoke.
+   * `still` keeps the picture still at every bend, so only the lens and the
+   * highlights move: the natural setting for a lens over a whole tree.
    */
   anchor?: Anchor;
   /** Where the fixed spine sits, as a fraction of the plot along the leaf axis. Defaults to 0.5. */
@@ -545,7 +547,7 @@ export class Cladoscope<T = unknown> {
     const s = this.simplified_, n = this.tree_.size;
     this.layout_ = layoutSpine(s, this.nav.spine >= 0 ? { spine: this.nav.spine } : {});
     const to: Scalars = {
-      centre: this.nav.spine >= 0 ? this.layout_.x[this.nav.spine]! : this.layout_.width / 2,
+      centre: this.nav.spine >= 0 && this.anchor() !== 'still' ? this.layout_.x[this.nav.spine]! : this.layout_.width / 2,
       width: Math.max(this.layout_.width, 1e-9),
       depth: n && s.visDeepest[this.tree_.root]! > 0 ? s.visDeepest[this.tree_.root]! : 1,
       bend: this.opts.bend ?? 0,
@@ -604,12 +606,15 @@ export class Cladoscope<T = unknown> {
 
   private targetShape(): Shape {
     const o = this.opts.orientation ?? 'down';
-    return { orientation: o, bend: clamp01(this.scTo.bend), width: this.scTo.width, depth: this.scTo.depth, centre: this.scTo.centre, warpU: this.lensTo.u, warpV: this.lensTo.v };
+    const u = this.lensTo.u, centre = this.anchor() === 'still' ? u.unmap(this.scTo.centre) : this.scTo.centre;
+    return { orientation: o, bend: clamp01(this.scTo.bend), width: this.scTo.width, depth: this.scTo.depth, centre, warpU: u, warpV: this.lensTo.v };
   }
 
   private currentShape(): Shape {
     const o = this.opts.orientation ?? 'down';
-    return { orientation: o, bend: clamp01(this.sc.bend), width: this.sc.width, depth: this.sc.depth, centre: this.sc.centre, warpU: this.lens.u, warpV: this.lens.v };
+    // A still picture keeps its straight column in the middle of the stretched axis, wherever the lens is.
+    const u = this.lens.u, centre = this.anchor() === 'still' ? u.unmap(this.sc.centre) : this.sc.centre;
+    return { orientation: o, bend: clamp01(this.sc.bend), width: this.sc.width, depth: this.sc.depth, centre, warpU: u, warpV: this.lens.v };
   }
 
   private snapSpacing(o: CladoscopeOptions<T>): number {
