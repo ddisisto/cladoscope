@@ -95,6 +95,7 @@ const relens = () => {
   });
 };
 for (const id of ['lensShape', 'lensDepth', 'lensLeaf']) $(id).addEventListener('input', relens);
+$('trace').addEventListener('change', (e) => view.setOptions({ trace: (e.target as HTMLInputElement).checked }));
 $('fitFocus').addEventListener('click', () => view.fitFocus());
 $('fitAll').addEventListener('click', () => view.fitAll());
 

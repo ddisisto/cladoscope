@@ -35,6 +35,13 @@ export interface CladoscopeOptions<T> {
   grid?: number;
   /** Snap forks to the depth grid (see `SimplifyOptions.snap`). Needs `grid`. */
   snap?: boolean;
+  /**
+   * Leave a trace of where navigation has been: nodes stay where they were
+   * as the spine moves away, as far as their children allow, instead of
+   * returning to the middle of their children. The part of the spine left
+   * behind stays together, as near the new spine as it can be. Defaults to true.
+   */
+  trace?: boolean;
   /** Magnify around the focus along either axis or both, keeping the rest in view. Off by default. */
   lens?: Lens;
   sideways?: SidewaysMode;
@@ -305,7 +312,7 @@ export class Cladoscope<T = unknown> {
     // The grid spacing only changes the drawing, unless forks snap to it.
     const resnap = this.snapSpacing(prev) !== this.snapSpacing(this.opts);
     if ('order' in next || 'simplify' in next || resnap) this.rebuild(true);
-    else if (next.bend !== undefined || refit) this.relayout(true);
+    else if (next.bend !== undefined || refit || ('trace' in next && next.trace !== prev.trace)) this.relayout(true);
     else if ('lens' in next) this.retargetLens(true);
     if (!this.atFit && pinned && next.bend !== undefined && next.bend !== prev.bend) {
       const now = this.focusScreen()!;
@@ -545,7 +552,11 @@ export class Cladoscope<T = unknown> {
 
   private relayout(animate: boolean): void {
     const s = this.simplified_, n = this.tree_.size;
-    this.layout_ = layoutSpine(s, this.nav.spine >= 0 ? { spine: this.nav.spine } : {});
+    const prev = this.opts.trace !== false && this.layout_?.simplified.tree === this.tree_ ? this.layout_ : null;
+    this.layout_ = layoutSpine(s, {
+      ...(this.nav.spine >= 0 ? { spine: this.nav.spine } : {}),
+      ...(prev ? { keep: prev.x, previousSpine: prev.spine } : {}),
+    });
     const to: Scalars = {
       centre: this.nav.spine >= 0 && this.anchor() !== 'still' ? this.layout_.x[this.nav.spine]! : this.layout_.width / 2,
       width: Math.max(this.layout_.width, 1e-9),

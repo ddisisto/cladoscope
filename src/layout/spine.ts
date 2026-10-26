@@ -4,8 +4,10 @@
  * Each terminal owns a slot, laid end to end in display order. The spine (the
  * path from the root to one terminal) is pulled straight: every node on it
  * sits at the spine terminal's slot. Every other node sits midway across its
- * children. A node always lies within the span of its own terminals, and
- * sibling spans are disjoint and ordered, so nothing crosses.
+ * children, or, given positions to `keep`, as near its kept position as its
+ * children allow. A node always lies within the span of its own children's
+ * positions, so within its own terminals, and sibling spans are disjoint and
+ * ordered, so nothing crosses.
  *
  * Depth is not decided here: a node's depth is its distance from the root.
  * Fitting to the screen is the view's job.
@@ -18,6 +20,19 @@ export interface LayoutOptions {
   spine?: number;
   /** Width of each terminal's slot, by node index. Defaults to 1. */
   slotWidth?: (i: number) => number;
+  /**
+   * Positions to keep, by node index, normally the previous layout's `x`.
+   * Each node off the spine stays as near its kept position as its children
+   * allow, instead of moving to their middle; nodes past the end of `keep`
+   * go to the middle.
+   */
+  keep?: ArrayLike<number>;
+  /**
+   * The spine `keep` was laid out with. The part of it that is no longer on
+   * the spine stays together in one straight column, moved as far towards
+   * the new spine as its lowest fork allows.
+   */
+  previousSpine?: number;
 }
 
 export class Layout<T = unknown> {
@@ -59,6 +74,13 @@ export class Layout<T = unknown> {
     for (let a = spine; a >= 0; a = tree.parent(a)) this.onSpine[a] = 1;
     const spineX = spine >= 0 ? centre[s.termLo[spine]!]! : 0;
 
+    // The abandoned part of the previous spine: its nodes not on the new one.
+    const left = new Uint8Array(n), prev = opts.previousSpine ?? -1;
+    if (opts.keep && spine >= 0 && prev >= 0 && prev < n && !s.hidden[prev]) {
+      for (let a = s.effParent[prev]!; a >= 0 && !this.onSpine[a]; a = s.effParent[a]!) left[a] = 1;
+    }
+    let column = NaN;
+
     const x = (this.x = new Float64Array(n));
     for (let k = n - 1; k >= 0; k--) {
       const i = pre[k]!;
@@ -73,7 +95,11 @@ export class Layout<T = unknown> {
           if (x[c]! < lo) lo = x[c]!;
           if (x[c]! > hi) hi = x[c]!;
         }
-        x[i] = (lo + hi) / 2;
+        // Children come first, so the column is set by the abandoned spine's lowest fork. Each node
+        // above it has a child in the column, so the column lies across its children too.
+        const kept = s.absorbed[i] ? NaN : left[i] ? (Number.isNaN(column) ? spineX : column) : opts.keep && i < opts.keep.length ? opts.keep[i]! : NaN;
+        x[i] = Number.isFinite(kept) ? Math.min(Math.max(kept, lo), hi) : (lo + hi) / 2;
+        if (left[i] && Number.isNaN(column)) column = x[i]!;
       }
     }
     // Hidden detail folds into its nearest visible ancestor.
