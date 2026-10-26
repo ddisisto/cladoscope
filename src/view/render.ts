@@ -4,6 +4,7 @@ import type { Projection } from '../layout/projection.js';
 import type { Simplified } from '../model/simplify.js';
 import type { Navigator } from '../nav/navigator.js';
 import type { Frame } from './camera.js';
+import type { DrawOptions } from './cladoscope.js';
 import { depthTicks, gridTicks } from './helpers.js';
 import { laneOf } from './lane.js';
 import type { Theme } from './theme.js';
@@ -21,6 +22,8 @@ export interface Scene<T> {
   clades: Int16Array;
   /** Grid spacing for the depth lines and labels; 0 for automatic round-number ticks. */
   grid: number;
+  /** What to draw besides the tree. */
+  draw: DrawOptions;
   /** Node under the pointer, or -1. Its thread to the root is highlighted. */
   hover: number;
   label: (i: number) => string;
@@ -65,19 +68,31 @@ export function drawScene<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
       }
     };
     const a = P.warpU.map(u0), b = P.warpU.map(u1);
-    // Across an open spine band, pass through the spine itself so the line crosses the band straight.
-    if (P.spineGap && (a - c) * (b - c) < 0) {
-      run(a, c);
-      run(c, b);
+    // An open spine band is left clear: a line meeting or crossing it stops at its near edge.
+    if (P.spineGap && Math.min(a, b) <= c && c <= Math.max(a, b) && a !== b) {
+      const e = 1e-9 * (1 + Math.abs(c)), toward = (from: number) => (from < c ? c - e : c + e);
+      if (a !== c) run(a, toward(a));
+      if (b !== c) {
+        P.pointWarped(toward(b), w, pt);
+        p.moveTo(pt[0], pt[1]);
+        run(toward(b), b);
+      }
     } else run(a, b);
   };
+  // Screen points on the band's two edges at depth v.
+  const bandEdges = (v: number): [[number, number], [number, number]] => {
+    const c = P.centreWarped, e = 1e-9 * (1 + Math.abs(c)), w = P.warpV.map(v);
+    return [P.pointWarped(c - e, w), P.pointWarped(c + e, w)];
+  };
+  const band = P.spineGap > 0 && nav.spine >= 0;
+  const draw = sc.draw;
   const isoLine = (p: Path2D, v: number) => {
     const gap = strip ? 0 : 0.5;
     moveTo(p, -gap, v);
     arcTo(p, v, -gap, sc.width + gap);
   };
 
-  drawAxis(c, sc, isoLine);
+  if (draw.axis !== false) drawAxis(c, sc, isoLine);
 
   c.save();
   if (strip) {
@@ -118,7 +133,8 @@ export function drawScene<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
     if (!s.navigable(i)) continue;
     const below = ord.contains(f, i) && s.y[i]! >= fy - 1e-12 ? 1 : 0;
     const p = path((sc.clades[i]! + 1) * 2 + below), xi = x[i]!, ep = s.effParent[i]!;
-    if (ep >= 0) {
+    // Inside an open band the spine's own branches give way to content.
+    if (ep >= 0 && !(band && ord.contains(i, nav.spine))) {
       moveTo(p, xi, s.y[ep]!);
       lineTo(p, xi, s.y[i]!);
     }
@@ -165,7 +181,7 @@ export function drawScene<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
   // The sideways level: a dashed depth line, nudged below a fork so it reads as "the next level down".
   const ds = P.depthScale * P.warpV.slope(nav.cutDistance);
   const cutV = nav.cutDistance + (nav.cutBelow ? 5 / Math.max(ds, 1e-9) : 0);
-  if (nav.sideways === 'cut') {
+  if (nav.sideways === 'cut' && draw.cut !== false) {
     const p = new Path2D();
     isoLine(p, cutV);
     c.setLineDash([4, 4]);
@@ -241,29 +257,40 @@ export function drawScene<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
       c.fill();
       c.stroke();
     };
-    for (const n of [nav.prev, nav.next]) {
-      if (n >= 0) marker(n, nav.sideways === 'cut' ? Math.min(cutV, s.y[n]!) : s.y[n]!, th.cut);
+    // On the spine with an open band, a mark sits on both edges and leaves the inside clear.
+    const ring = (q: [number, number], r: number, colour: string, width: number, dot: boolean) => {
+      c.fillStyle = th.background;
+      c.strokeStyle = colour;
+      c.lineWidth = width;
+      c.beginPath();
+      c.arc(q[0], q[1], r, 0, Math.PI * 2);
+      c.fill();
+      c.stroke();
+      if (dot) {
+        c.fillStyle = colour;
+        c.beginPath();
+        c.arc(q[0], q[1], r * 0.4, 0, Math.PI * 2);
+        c.fill();
+      }
+    };
+    const onSpine = (n: number) => band && ord.contains(n, nav.spine);
+    if (draw.markers !== false) {
+      for (const n of [nav.prev, nav.next]) {
+        if (n >= 0) marker(n, nav.sideways === 'cut' ? Math.min(cutV, s.y[n]!) : s.y[n]!, th.cut);
+      }
+      for (const n of [nav.parentTarget, nav.childTarget]) {
+        if (n < 0) continue;
+        if (onSpine(n)) for (const q of bandEdges(s.y[n]!)) ring(q, 3.5, th.spine, 1.6, false);
+        else marker(n, s.y[n]!, th.spine);
+      }
     }
-    const up = nav.parentTarget, down = nav.childTarget;
-    if (up >= 0) marker(up, s.y[up]!, th.spine);
-    if (down >= 0) marker(down, s.y[down]!, th.spine);
     const fv = nav.sideways === 'cut' && nav.cutBelow && !nav.midBranch ? Math.min(cutV, s.y[f]!) : fy;
-    P.point(x[f]!, fv, pt);
-    c.fillStyle = th.background;
-    c.strokeStyle = th.spine;
-    c.lineWidth = 2.5;
-    c.beginPath();
-    c.arc(pt[0], pt[1], 7, 0, Math.PI * 2);
-    c.fill();
-    c.stroke();
-    c.fillStyle = th.spine;
-    c.beginPath();
-    c.arc(pt[0], pt[1], 2.6, 0, Math.PI * 2);
-    c.fill();
+    if (onSpine(f)) for (const q of bandEdges(fv)) ring(q, 5, th.spine, 2.2, true);
+    else ring(P.point(x[f]!, fv, pt), 7, th.spine, 2.5, true);
   }
   c.restore();
 
-  drawLabels(c, sc);
+  if (draw.tipLabels !== false) drawLabels(c, sc);
   if (sc.branchLabel) drawBranchLabels(c, sc, sc.branchLabel);
 }
 
@@ -423,11 +450,22 @@ function drawAxis<T>(c: CanvasRenderingContext2D, sc: Scene<T>, isoLine: (p: Pat
       return a < lo - 1 || a > hi + 1 ? null : a;
     };
     c.fillStyle = th.grid;
+    // Grid lines stop at an open spine band; [b0, b1] is the band across the leaf axis, or empty.
+    let b0 = Infinity, b1 = -Infinity;
+    if (P.spineGap && sc.nav.spine >= 0) {
+      const cw = P.centreWarped, e = 1e-9 * (1 + Math.abs(cw)), p0 = P.pointWarped(cw - e, 0), p1 = P.pointWarped(cw + e, 0);
+      [b0, b1] = vertical ? [Math.min(p0[0], p1[0]), Math.max(p0[0], p1[0])] : [Math.min(p0[1], p1[1]), Math.max(p0[1], p1[1])];
+    }
+    const lo = vertical ? fr.left : fr.top, hi = lo + (vertical ? fr.width : fr.height);
+    const pieces = b1 > b0 ? [[lo, Math.max(lo, b0)], [Math.min(hi, b1), hi]] : [[lo, hi]];
     for (const v of lines) {
       const a = at(v);
       if (a === null) continue;
-      if (vertical) c.fillRect(fr.left, Math.round(a) - 0.5, fr.width, 1);
-      else c.fillRect(Math.round(a) - 0.5, fr.top, 1, fr.height);
+      for (const [s0, s1] of pieces) {
+        if (s1! <= s0!) continue;
+        if (vertical) c.fillRect(s0!, Math.round(a) - 0.5, s1! - s0!, 1);
+        else c.fillRect(Math.round(a) - 0.5, s0!, 1, s1! - s0!);
+      }
     }
     c.fillStyle = th.muted;
     for (const v of labels) {
@@ -448,8 +486,9 @@ function drawAxis<T>(c: CanvasRenderingContext2D, sc: Scene<T>, isoLine: (p: Pat
   for (const v of labels) {
     if (v <= 0) continue;
     const [px, py] = P.point(centre, v), text = format(v), w = c.measureText(text).width;
-    // Offset across the spine so the label doesn't sit on the spine itself.
-    const side = P.orientation === 'down' || P.orientation === 'up' ? [-(w / 2 + 10), 0] : [0, -10];
+    // Offset across the spine so the label doesn't sit on the spine itself, or inside an open band.
+    const off = sc.nav.spine >= 0 ? P.spineGap / 2 : 0;
+    const side = P.orientation === 'down' || P.orientation === 'up' ? [-(w / 2 + 10 + off), 0] : [0, -10 - off];
     c.fillStyle = th.background;
     c.globalAlpha = 0.85;
     c.fillRect(px + side[0]! - w / 2 - 3, py + side[1]! - 7, w + 6, 14);

@@ -144,7 +144,7 @@ In a bent layout a lane is a wedge, so rectangular content mostly makes sense in
   - **Band interior is for content**: with `spineWidth`, every line and mark stops at the band's near edge (fork bars, grid and cut lines, the spine's own branches); the focus is marked on the band's edges.
   - **Boxes**: lanes drawn edge to edge (an icicle in a strip, a sunburst when bent), lines optional. Tip lanes reach the full depth by default in this mode. Hit-testing finds the lane holding the point (slot, then up the ancestors). Zero-length branches have no box.
   - **Gutter**: each line at its lane's edge rather than the middle of its children (a layout placement option), content filling the rest of the lane, as in a file explorer.
-  - [ ] **9a. Lines stop at the band; `draw` switches** for axis, cut, markers, tip labels and margins. The dial uses them.
+  - [x] **9a. Lines stop at the band; `draw` switches** (`DrawOptions`: `axis`, `cut`, `markers`, `tipLabels`, `margins` as true, false for an 8 px inset, or pixels). With an open band, fork bars, rings, the cut line and strip grid lines stop at its near edge; the spine's own branches aren't drawn inside it; the focus and up/down targets are marked on both edges; bent axis labels sit outside it. The dial now turns everything off and fills its box. The demo keeps the dial and the bend slider in step. Checked in Chrome.
   - [ ] **9b. Boxes.**
   - [ ] **9c. Gutter.**
 

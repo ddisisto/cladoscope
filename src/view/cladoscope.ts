@@ -100,10 +100,29 @@ export interface CladoscopeOptions<T> {
    * custom properties on the container (see `cssTheme`).
    */
   theme?: Partial<Theme>;
+  /** What to draw besides the tree: axis, cut line, markers, tip labels, margins. All on by default. */
+  draw?: DrawOptions;
   /** Colour the biggest clades. Defaults to true. */
   colourClades?: boolean;
   /** Animation length in milliseconds. Defaults to 560, or 0 when the user prefers reduced motion. */
   duration?: number;
+}
+
+/** What the view draws besides the tree. Everything is on by default. */
+export interface DrawOptions {
+  /** Depth ticks, their labels and the grid lines. */
+  axis?: boolean;
+  /** The dashed sideways level line. */
+  cut?: boolean;
+  /** Marks on the sideways neighbours and on where up and down go. The focus is always marked. */
+  markers?: boolean;
+  /** Labels at the tips. */
+  tipLabels?: boolean;
+  /**
+   * Room around the plot: true for room to fit the axis and tip labels,
+   * false for a small inset, or pixels on every side.
+   */
+  margins?: boolean | number;
 }
 
 export type Direction = 'parent' | 'child' | 'prev' | 'next' | 'root';
@@ -164,8 +183,12 @@ const WHEEL_STEP = 50;
 /** A pause, in milliseconds, after which partial wheel travel is forgotten. */
 const WHEEL_IDLE = 250;
 
-/** Margins around the plot, in CSS pixels, leaving room for axis and leaf labels. */
-function margins(o: Orientation, strip: boolean) {
+/** Margins around the plot, in CSS pixels, leaving room for axis and leaf labels unless set. */
+function margins(o: Orientation, strip: boolean, set: boolean | number = true) {
+  if (set !== true) {
+    const m = set === false ? 8 : Math.max(0, set);
+    return { left: m, right: m, top: m, bottom: m };
+  }
   if (!strip) return { left: 72, right: 72, top: 72, bottom: 72 };
   switch (o) {
     case 'down': return { left: 52, right: 22, top: 30, bottom: 62 };
@@ -321,7 +344,7 @@ export class Cladoscope<T = unknown> {
     if (next.sideways && next.sideways !== prev.sideways) this.nav.setSideways(next.sideways);
     // A new orientation turns the whole picture, and a new anchor changes what the camera means,
     // so start again from fitting everything.
-    const refit = (['orientation', 'anchor', 'spineAt'] as const).some((k) => k in next && next[k] !== prev[k]);
+    const refit = (['orientation', 'anchor', 'spineAt'] as const).some((k) => k in next && next[k] !== prev[k]) || ('draw' in next && next.draw?.margins !== prev.draw?.margins);
     if (refit) this.atFit = true;
     // The grid spacing only changes the drawing, unless forks snap to it.
     const resnap = this.snapSpacing(prev) !== this.snapSpacing(this.opts);
@@ -676,7 +699,7 @@ export class Cladoscope<T = unknown> {
   }
 
   private frame(bend = this.scTo.bend): Frame {
-    const m = margins(this.opts.orientation ?? 'down', bend < STRIP);
+    const m = margins(this.opts.orientation ?? 'down', bend < STRIP, this.opts.draw?.margins);
     return { left: m.left, top: m.top, width: Math.max(1, this.width - m.left - m.right), height: Math.max(1, this.height - m.top - m.bottom) };
   }
 
@@ -787,6 +810,7 @@ export class Cladoscope<T = unknown> {
       theme: this.theme,
       clades: this.clades,
       grid: this.opts.grid ?? 0,
+      draw: this.opts.draw ?? {},
       hover: this.hover >= 0 && this.hover < tree.size && this.simplified_.navigable(this.hover) ? this.hover : -1,
       label: label ? (i) => label(i, tree) : (i) => String(tree.key(i)),
       branchLabel: branchLabel ? (i) => branchLabel(i, tree) : null,

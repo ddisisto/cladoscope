@@ -71,6 +71,11 @@ $('bend').addEventListener('input', (e) => {
   const b = +(e.target as HTMLInputElement).value / 100;
   $('bendV').textContent = b.toFixed(2);
   view.setOptions({ bend: b });
+  // Keep the dial on the nearest of its values.
+  const near = BENDS.reduce((m, v) => (Math.abs(+v - b) < Math.abs(+m - b) ? v : m));
+  following = true;
+  dial.focusOn(dialTree.indexOf(near));
+  following = false;
 });
 
 // The bend dial: a root with five branches of length 1, one per value. Turning the wheel over it
@@ -82,12 +87,15 @@ const dial = new Cladoscope($('dial'), dialTree, {
   wheel: 'navigate',
   spineWidth: 30,
   colourClades: false,
-  label: () => '',
+  draw: { axis: false, cut: false, markers: false, tipLabels: false, margins: false },
   branchLabel: (i, t) => String(t.key(i)),
   duration: 260,
 });
 dial.focusOn(dialTree.indexOf('0'));
+// Set while the dial follows the slider, so it doesn't set the bend back.
+let following = false;
 dial.on('spinechange', ({ spine }) => {
+  if (following) return;
   const b = +String(dialTree.key(spine));
   $<HTMLInputElement>('bend').value = String(b * 100);
   $('bendV').textContent = b.toFixed(2);
