@@ -129,7 +129,14 @@ In a bent layout a lane is a wedge, so rectangular content mostly makes sense in
 - [ ] **Extras before 8**, small items the user raised after using the lenses:
   - [x] **Trace** (`trace`, default on; `layoutSpine` `keep` and `previousSpine`): nodes off the spine keep their position as near as their children allow, instead of returning to the middle, and the part of the spine left behind stays together in one column, as near the new spine as its lowest fork allows. The tree keeps a loose trace of where navigation swept. The crossing test passes with random kept positions.
   - [x] **Slabs on every comb**: a snapped fork that folds nothing now draws its slab too, so snap looks the same on every fork. The slab reads as the range where the fork's true depth lies, with the navigation point at its head. The demo's "snapped" readout follows.
-- [ ] **8. Lanes MVP**: slot widths plus the geometry callback, with a demo of text along the spine.
+- [ ] **8. Lanes MVP**. Spec agreed in chat:
+  - **A lane is a node's own rectangle**: its slots across the leaf axis, and its branch along depth (from its parent's depth to its own). Lanes tile the plane (the icicle partition; sunburst sectors when bent), and the branch line sits inside its lane. Widths come from slot widths (data) and the leaf lens (view).
+  - **Spine band** (`spineWidth`, pixels): the projection splits the picture along the spine, shifting each side by half the width, so the spine becomes a true rectangle of constant width from the root stub to the tip, at every bend and zoom. Only the spine's fork bars cross it. The whole band hit-tests as the spine. Static: content doesn't resize it.
+  - **Branch labels** (`branchLabel(i, tree)`): text along each branch from its fork, beside the line, where the lane has room across; otherwise only the line. Internal branches clip at their fork with an ellipsis (past the fork lie the fork bar and the children's lanes). The spine's segments draw their labels centred in the band, sized to it.
+  - **Demo:** directory-like labels on a tree, and a dial: five branches of length 1 from the root, the band showing the selected number.
+  - [ ] **8a. Spine band** in the projection, camera fit, hit-testing and drawing.
+  - [ ] **8b. Branch labels**, and labels in the band.
+  - [ ] **8c. Lane geometry** for consumers (`lane(n)`: rectangle, line position, screen room) and the demo dial.
 
 The showcase demo (data loading, page design, control concept) follows in `DEMO-PLAN.md`.
 
