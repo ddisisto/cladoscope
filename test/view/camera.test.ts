@@ -3,7 +3,7 @@ import { fitAll, fitRegion, lerpCamera, maxRatio, projectionFor, type Frame, typ
 import { depthTicks, gridTicks, niceStep, topClades } from '../../src/view/helpers.js';
 import { orderTree } from '../../src/model/order.js';
 import { generate } from '../fixtures/generators.js';
-import { fisheyeWarp } from '../../src/layout/warp.js';
+import { cladeWarp, fisheyeWarp } from '../../src/layout/warp.js';
 import type { Orientation } from '../../src/layout/projection.js';
 
 const frame: Frame = { left: 50, top: 30, width: 600, height: 400 };
@@ -202,6 +202,23 @@ describe('helpers', () => {
     expect(g.labels).toEqual([0, 6.25, 12.5, 18.75]);
     expect(g.format(3 * 0.819)).toBe('2.457');
     expect(gridTicks(0, 1, 0, 100).lines).toEqual([]);
+  });
+
+  it('thins ticks by the local scale through a lens', () => {
+    const w = cladeWarp(0, 10, [[4, 5]], 8), at = (v: number) => w.map(v) * 60, most = w.maxSlope * 60;
+    const gaps = (vs: number[]) => vs.slice(1).map((v, i) => at(v) - at(vs[i]!));
+    const inBand = (vs: number[]) => vs.filter((v) => v > 4 && v < 5).length;
+    const d = depthTicks(0, 10, most, 52, at);
+    expect(Math.min(...gaps(d.values))).toBeGreaterThanOrEqual(52 * 0.95);
+    expect(inBand(d.values)).toBeGreaterThan(3);
+    expect(d.values).toContain(10);
+    expect(d.digits).toBe(1);
+    const g = gridTicks(0, 10, 0.05, most, 8, 52, at);
+    expect(Math.min(...gaps(g.labels))).toBeGreaterThanOrEqual(52);
+    expect(inBand(g.lines)).toBeGreaterThan(10);
+    // The band is magnified 8 times as much as the rest, so its lines are several times denser.
+    expect(inBand(g.lines)).toBeGreaterThan((4 * g.lines.filter((v) => v < 4).length) / 4);
+    for (const v of g.labels) expect(g.lines).toContain(v);
   });
 
   it('colours the biggest clades and leaves the backbone uncoloured', () => {
