@@ -122,8 +122,8 @@ In a bent layout a lane is a wedge, so rectangular content mostly makes sense in
   - **Open:** the length map (log, square root or unit branch lengths), as a view option or a consumer-side helper.
   - [x] **7a. Stretch maps** (`src/layout/warp.ts`): piecewise-linear `Warp` with `map`, `unmap`, `slope` and blending; builders for the clade steps and the smooth fisheye.
   - [x] **7b. Projection, camera and hit-testing** take the stretch: `warpU` and `warpV` on `ProjectionParams` and `Shape`; `...Warped` methods work in stretched coordinates; fitting works in stretched coordinates, so fit all is unchanged by a lens.
-  - [x] **7c. Ticks** thin by local magnification: `depthTicks` and `gridTicks` take an optional screen-position function and walk from tick to tick, taking the smallest round step with room. Unchanged without a lens.
-  - [ ] **7d. View option `lens`**, animation, leaf labels, demo controls.
+  - [x] **7c. Ticks** thin by local magnification: `depthTicks` and `gridTicks` take an optional stretch and pick a round step for each linear piece of it; where pieces meet, a crowded tick gives way to the rounder one. Unchanged without a lens.
+  - [x] **7d. View option `lens`** (`{ depth, leaf, shape }`, `src/view/lens.ts` with `cladeSpans` and `lensWarps`): the lens is retargeted on every move and blends over the animation time. Arcs are sampled in stretched space; leaf labels show wherever their slot is wide enough; the cut-line nudge uses the local scale. Demo: lens shape, depth and leaf sliders (off, then ×1.0 to ×1000). Checked in Chrome: clade steps (normal and extreme), smooth, strip and bent.
   - [ ] **7e. Pointer-centred smooth lens.**
   - [ ] **7f. Still frame** check.
 - [ ] **8. Lanes MVP**: slot widths plus the geometry callback, with a demo of text along the spine.

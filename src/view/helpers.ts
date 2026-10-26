@@ -1,5 +1,6 @@
 /** Small pure helpers for the view: axis ticks and clade colouring. */
 
+import { PiecewiseWarp, type Warp } from '../layout/warp.js';
 import type { Ordering } from '../model/order.js';
 
 /** A round step (1, 2 or 5 times a power of ten) near `x`. */
@@ -11,49 +12,59 @@ export function niceStep(x: number): number {
 /** Step `j` of the ladder base × 1, 2, 5, 10, 20, 50... */
 const rung = (base: number, j: number) => base * [1, 2, 5][j % 3]! * Math.pow(10, Math.floor(j / 3));
 
+/** How round a multiple k is: the largest of 1, 2, 5, 10, 20... that divides it. */
+function roundness(k: number): number {
+  if (k === 0) return Infinity;
+  let best = 1;
+  for (let j = 1; j < 60; j++) {
+    const m = rung(1, j);
+    if (m > Math.abs(k)) break;
+    if (k % m === 0) best = m;
+  }
+  return best;
+}
+
 /**
- * Ticks at integer multiples k of `unit` from `lo` to `hi`, spaced by the
- * local scale: from each tick, the next is the first multiple of the smallest
- * ladder step (`base` × 1, 2, 5, 10...) that lands at least `gap` pixels
- * further on, measured with `at` (screen position along the axis). With a
- * linear `at` this is evenly spaced; through a lens it is finer where the
- * axis is magnified. Returns the multiples k and the smallest step used.
+ * Ticks at integer multiples k of `unit` from `lo` to `hi`. Through a lens,
+ * the stretch is linear between its knots, so each piece gets its own step
+ * from `stepAt` (in units, given the local pixels per unit); where two pieces
+ * meet, a tick closer than `minGapPx` / 2 to the last one gives way to the
+ * rounder of the two. Without a lens this is one evenly spaced run.
  */
-function walkTicks(lo: number, hi: number, unit: number, base: number, at: (v: number) => number, gap: number): { ks: number[]; finest: number } {
-  const ks: number[] = [], end = hi / unit + 1e-9;
-  let finest = Infinity;
-  // The next multiple after k with room, or null if none fits before the end.
-  const next = (k: number, first: boolean) => {
-    for (let j = 0; j < 60; j++) {
-      const m = rung(base, j), n = first ? Math.ceil(k / m - 1e-9) * m : (Math.floor(k / m + 1e-9) + 1) * m;
-      if (n > end) return null;
-      // The first tick only needs room after it.
-      const from = first ? n : k, to = first ? n + m : n;
-      if (Math.abs(at(to * unit) - at(from * unit)) >= gap - 1e-6 || (first && to > end)) {
-        finest = Math.min(finest, m);
-        return n;
-      }
-    }
-    return null;
-  };
-  // `+ 0` turns the -0 from rounding a tiny negative into 0.
-  for (let k = next(lo / unit, true); k !== null; k = next(k, false)) ks.push(k + 0);
-  return { ks, finest };
+function piecewiseTicks(lo: number, hi: number, unit: number, pxPerUnit: number, stepAt: (px: number) => number, minGapPx: number, warp?: Warp): number[] {
+  const cuts = [lo];
+  if (warp instanceof PiecewiseWarp) for (const x of warp.xs) if (x > lo && x < hi) cuts.push(x);
+  cuts.push(hi);
+  const ks: number[] = [];
+  for (let i = 0; i + 1 < cuts.length; i++) {
+    const a = cuts[i]!, b = cuts[i + 1]!, m = stepAt(pxPerUnit * (warp ? warp.slope((a + b) / 2) : 1));
+    // `+ 0` turns the -0 from ceil of a tiny negative into 0.
+    for (let k = Math.ceil(a / unit / m - 1e-9) * m + 0; k * unit <= b + unit * 1e-9; k += m) if (ks[ks.length - 1] !== k) ks.push(k);
+  }
+  if (!warp) return ks;
+  ks.sort((p, q) => p - q);
+  const at = (k: number) => warp.map(k * unit) * pxPerUnit, out: number[] = [];
+  for (const k of ks) {
+    const last = out[out.length - 1];
+    if (last === k) continue;
+    if (last !== undefined && Math.abs(at(k) - at(last)) < minGapPx / 2) {
+      if (roundness(k) > roundness(last)) out[out.length - 1] = k;
+    } else out.push(k);
+  }
+  return out;
 }
 
 /**
  * Tick values from `lo` to `hi` spaced about `minGapPx` apart at `pxPerUnit`,
- * with the digits each label needs. Through a lens, pass `at` (screen
- * position along the axis) and the largest pixels per unit as `pxPerUnit`:
- * ticks then thin by the local scale.
+ * with the digits each label needs. Through a lens (`warp`), ticks follow
+ * the local scale, so a magnified stretch gets finer ones.
  */
-export function depthTicks(lo: number, hi: number, pxPerUnit: number, minGapPx = 52, at?: (v: number) => number): { values: number[]; digits: number } {
+export function depthTicks(lo: number, hi: number, pxPerUnit: number, minGapPx = 52, warp?: Warp): { values: number[]; digits: number } {
   if (!(hi > lo) || !(pxPerUnit > 0)) return { values: [], digits: 0 };
-  const step = niceStep(minGapPx / pxPerUnit), unit = Math.pow(10, Math.floor(Math.log10(step) + 1e-9));
-  // The round step can be a little under the gap; keep its spacing where the scale is largest.
-  const gap = Math.min(minGapPx, step * pxPerUnit);
-  const { ks, finest } = walkTicks(lo, hi, unit, Math.round(step / unit), at ?? ((v) => v * pxPerUnit), gap);
-  const digits = Math.max(0, -Math.floor(Math.log10(Number.isFinite(finest) ? finest * unit : step) + 1e-9));
+  const finest = niceStep(minGapPx / (pxPerUnit * (warp?.maxSlope ?? 1)));
+  const unit = Math.pow(10, Math.floor(Math.log10(finest) + 1e-9));
+  const digits = Math.max(0, -Math.floor(Math.log10(finest) + 1e-9));
+  const ks = piecewiseTicks(lo, hi, unit, pxPerUnit, (px) => Math.max(1, Math.round(niceStep(minGapPx / px) / unit)), minGapPx, warp);
   return { values: ks.map((k) => +(k * unit).toFixed(digits)), digits };
 }
 
@@ -62,17 +73,18 @@ export function depthTicks(lo: number, hi: number, pxPerUnit: number, minGapPx =
  * spacing, thinned to every 2nd, 5th, 10th... line until they are at least
  * `minLineGapPx` apart, and labels on a subset of those at least
  * `minLabelGapPx` apart. Values are exact multiples of the spacing. Through
- * a lens, pass `at` as for `depthTicks`.
+ * a lens (`warp`), both follow the local scale.
  */
-export function gridTicks(lo: number, hi: number, spacing: number, pxPerUnit: number, minLineGapPx = 8, minLabelGapPx = 52, at?: (v: number) => number): { lines: number[]; labels: number[]; format: (v: number) => string } {
+export function gridTicks(lo: number, hi: number, spacing: number, pxPerUnit: number, minLineGapPx = 8, minLabelGapPx = 52, warp?: Warp): { lines: number[]; labels: number[]; format: (v: number) => string } {
   const format = (v: number) => String(+v.toFixed(Math.max(0, Math.min(6, Math.ceil(-Math.log10(spacing)) + 2))));
   if (!(hi > lo) || !(spacing > 0) || !(pxPerUnit > 0)) return { lines: [], labels: [], format };
-  const pos = at ?? ((v: number) => v * pxPerUnit);
-  // Labels step through multiples of the finest line step anywhere, so where the scale is even they fall on lines.
-  let base = 1;
-  for (let j = 0; j < 60 && rung(1, j) * spacing * pxPerUnit < minLineGapPx; j++) base = rung(1, j + 1);
-  const lines = walkTicks(lo, hi, spacing, 1, pos, minLineGapPx).ks, labels = walkTicks(lo, hi, spacing, base, pos, minLabelGapPx).ks;
-  // Through a lens a label can fall between lines; give it one.
+  // Smallest of 1, 2, 5, 10, 20, 50... lines per step that is at least `gap` pixels at `px` per unit.
+  const every = (gap: number, px: number, base = 1) => {
+    for (let j = 0; ; j++) if (rung(base, j) * spacing * px >= gap || j > 60) return rung(base, j);
+  };
+  const lines = piecewiseTicks(lo, hi, spacing, pxPerUnit, (px) => every(minLineGapPx, px), minLineGapPx, warp);
+  const labels = piecewiseTicks(lo, hi, spacing, pxPerUnit, (px) => every(minLabelGapPx, px, every(minLineGapPx, px)), minLabelGapPx, warp);
+  // Where pieces meet a label can miss the lines; give it one.
   const all = new Set(lines);
   for (const k of labels) all.add(k);
   return { lines: [...all].sort((a, b) => a - b).map((k) => k * spacing), labels: labels.map((k) => k * spacing), format };

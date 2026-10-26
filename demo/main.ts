@@ -82,6 +82,15 @@ $('spineAt').addEventListener('input', (e) => {
   view.setOptions({ spineAt: v });
 });
 $('wheel').addEventListener('change', (e) => view.setOptions({ wheel: (e.target as HTMLSelectElement).value as 'scroll' | 'navigate' }));
+// Lens strength: off at 0, about ×3 a third of the way, ×1000 at the end.
+const magnification = (id: string) => {
+  const v = +$<HTMLInputElement>(id).value / 100, m = v > 0 ? Math.pow(1000, Math.pow(v, 1.5)) : 1;
+  $(id + 'V').textContent = m > 1 ? '×' + (m < 10 ? m.toFixed(1) : Math.round(m)) : 'off';
+  return m;
+};
+const relens = () =>
+  view.setOptions({ lens: { shape: $<HTMLSelectElement>('lensShape').value as 'clade' | 'smooth', depth: magnification('lensDepth'), leaf: magnification('lensLeaf') } });
+for (const id of ['lensShape', 'lensDepth', 'lensLeaf']) $(id).addEventListener('input', relens);
 $('fitFocus').addEventListener('click', () => view.fitFocus());
 $('fitAll').addEventListener('click', () => view.fitAll());
 

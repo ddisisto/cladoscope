@@ -78,6 +78,12 @@
           <input type="range" id="grid" min="0" max="200" value="0" /></div>
         <div class="ctl"><label for="snap">Snap</label>
           <label class="check"><input type="checkbox" id="snap" /> forks to grid</label></div>
+        <div class="ctl"><label for="lensShape">Lens</label>
+          <select id="lensShape"><option value="clade" selected>Clade steps</option><option value="smooth">Smooth</option></select></div>
+        <div class="ctl"><label for="lensDepth">Lens depth<span class="val" id="lensDepthV">off</span></label>
+          <input type="range" id="lensDepth" min="0" max="100" value="0" /></div>
+        <div class="ctl"><label for="lensLeaf">Lens leaves<span class="val" id="lensLeafV">off</span></label>
+          <input type="range" id="lensLeaf" min="0" max="100" value="0" /></div>
         <div class="ctl"><label>&nbsp;</label>
           <div style="display:flex;gap:6px"><button id="reseed" type="button">New tree</button><button id="fitFocus" type="button">Fit focus</button><button id="fitAll" type="button">Fit all</button></div></div>
       </header>

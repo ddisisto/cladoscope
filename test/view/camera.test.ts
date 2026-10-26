@@ -205,20 +205,22 @@ describe('helpers', () => {
   });
 
   it('thins ticks by the local scale through a lens', () => {
-    const w = cladeWarp(0, 10, [[4, 5]], 8), at = (v: number) => w.map(v) * 60, most = w.maxSlope * 60;
+    const w = cladeWarp(0, 10, [[4, 5], [1, 8]], 8), at = (v: number) => w.map(v) * 60;
     const gaps = (vs: number[]) => vs.slice(1).map((v, i) => at(v) - at(vs[i]!));
     const inBand = (vs: number[]) => vs.filter((v) => v > 4 && v < 5).length;
-    const d = depthTicks(0, 10, most, 52, at);
-    expect(Math.min(...gaps(d.values))).toBeGreaterThanOrEqual(52 * 0.95);
+    const d = depthTicks(0, 10, 60, 52, w);
+    expect(Math.min(...gaps(d.values))).toBeGreaterThanOrEqual(26);
     expect(inBand(d.values)).toBeGreaterThan(3);
     expect(d.values).toContain(10);
     expect(d.digits).toBe(1);
-    const g = gridTicks(0, 10, 0.05, most, 8, 52, at);
-    expect(Math.min(...gaps(g.labels))).toBeGreaterThanOrEqual(52);
-    expect(inBand(g.lines)).toBeGreaterThan(10);
-    // The band is magnified 8 times as much as the rest, so its lines are several times denser.
-    expect(inBand(g.lines)).toBeGreaterThan((4 * g.lines.filter((v) => v < 4).length) / 4);
+    const g = gridTicks(0, 10, 0.05, 60, 8, 52, w);
+    expect(Math.min(...gaps(g.labels))).toBeGreaterThanOrEqual(26);
+    // The band is magnified 8 times as much as its surroundings, so its lines are several times denser.
+    expect(inBand(g.lines)).toBeGreaterThan(4 * g.lines.filter((v) => v > 2 && v < 3).length);
     for (const v of g.labels) expect(g.lines).toContain(v);
+    // A band squeezed between two coarse ticks still gets its own.
+    const narrow = cladeWarp(0, 10, [[1, 2], [0.5, 4]], 30);
+    expect(depthTicks(0, 10, 30, 52, narrow).values.filter((v) => v > 1 && v < 2).length).toBeGreaterThan(3);
   });
 
   it('colours the biggest clades and leaves the backbone uncoloured', () => {

@@ -49,10 +49,13 @@ export function drawScene<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
     P.point(u, v, pt);
     p.lineTo(pt[0], pt[1]);
   };
-  // A constant-depth line from u0 to u1, sampled so it bends smoothly.
+  // A constant-depth line from u0 to u1, sampled evenly in stretched space so it bends smoothly through a lens.
   const arcTo = (p: Path2D, v: number, u0: number, u1: number) => {
-    const n = P.steps(u0, u1);
-    for (let k = 1; k <= n; k++) lineTo(p, u0 + ((u1 - u0) * k) / n, v);
+    const a = P.warpU.map(u0), b = P.warpU.map(u1), w = P.warpV.map(v), n = P.stepsWarped(a, b);
+    for (let k = 1; k <= n; k++) {
+      P.pointWarped(a + ((b - a) * k) / n, w, pt);
+      p.lineTo(pt[0], pt[1]);
+    }
   };
   const isoLine = (p: Path2D, v: number) => {
     const gap = strip ? 0 : 0.5;
@@ -147,7 +150,7 @@ export function drawScene<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
   }
 
   // The sideways level: a dashed depth line, nudged below a fork so it reads as "the next level down".
-  const ds = Math.abs(P.point(0, 1)[0] - P.point(0, 0)[0]) + Math.abs(P.point(0, 1)[1] - P.point(0, 0)[1]);
+  const ds = P.depthScale * P.warpV.slope(nav.cutDistance);
   const cutV = nav.cutDistance + (nav.cutBelow ? 5 / Math.max(ds, 1e-9) : 0);
   if (nav.sideways === 'cut') {
     const p = new Path2D();
@@ -256,11 +259,13 @@ function drawLabels<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
     c.clip();
   }
   c.textBaseline = 'middle';
-  // Arc length is exact at the reference depth, so the slot scale is the room each label has there.
-  if (P.anglePerSlot === 0 ? slotPx(P) >= LABEL_MIN_PX : P.tipRadius * P.anglePerSlot >= LABEL_MIN_PX) {
+  // Arc length is exact at the reference depth, so the slot scale there, times the lens's
+  // magnification at the slot, is the room each label has.
+  const room = P.slotPixelsWarped(P.warpV.map(sc.depth));
+  if (room * P.warpU.maxSlope >= LABEL_MIN_PX) {
     c.font = `10.5px ${th.monoFont}`;
     c.fillStyle = th.muted;
-    for (const i of s.terminals) if (i !== nav.spine) label(i);
+    for (const i of s.terminals) if (i !== nav.spine && room * P.warpU.slope(x[i]!) >= LABEL_MIN_PX) label(i);
   }
   if (nav.spine >= 0) {
     c.font = `600 11px ${th.monoFont}`;
@@ -270,21 +275,16 @@ function drawLabels<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
   c.restore();
 }
 
-function slotPx(P: Projection): number {
-  const a = P.point(0, 0), b = P.point(1, 0);
-  return Math.hypot(b[0] - a[0], b[1] - a[1]);
-}
-
 // Depth axis: ticks in the margin for a strip, rings labelled along the spine when bent.
 function drawAxis<T>(c: CanvasRenderingContext2D, sc: Scene<T>, isoLine: (p: Path2D, v: number) => void): void {
   const { projection: P, theme: th, frame: fr } = sc;
-  const o = P.point(0, 0), one = P.point(0, 1);
-  const pxPerUnit = Math.hypot(one[0] - o[0], one[1] - o[1]);
+  // Through a lens, ticks thin by the local scale.
+  const pxPerUnit = P.depthScale, warp = P.warpV.maxSlope > 1 + 1e-9 ? P.warpV : undefined;
   // A set grid spacing places the lines and labels; otherwise ticks fall on round numbers.
   let lines: number[], labels: number[], format: (v: number) => string;
-  if (sc.grid > 0) ({ lines, labels, format } = gridTicks(0, sc.depth, sc.grid, pxPerUnit));
+  if (sc.grid > 0) ({ lines, labels, format } = gridTicks(0, sc.depth, sc.grid, pxPerUnit, 8, 52, warp));
   else {
-    const { values, digits } = depthTicks(0, sc.depth, pxPerUnit);
+    const { values, digits } = depthTicks(0, sc.depth, pxPerUnit, 52, warp);
     lines = labels = values;
     format = (v) => v.toFixed(digits);
   }

@@ -18,6 +18,8 @@ import { Navigator, type FocusOptions, type SidewaysMode } from '../nav/navigato
 import { fitAll, fitRegion, leafDirection, lerpCamera, projectionFor, type Anchor, type Camera, type FitOptions, type Frame, type Shape } from './camera.js';
 import { topClades } from './helpers.js';
 import { hitTest } from './hit.js';
+import { lensWarps, NO_LENS, type Lens, type LensWarps } from './lens.js';
+import { blendWarps } from '../layout/warp.js';
 import { drawScene } from './render.js';
 import { resolveTheme, type Scheme, type Theme } from './theme.js';
 
@@ -33,6 +35,8 @@ export interface CladoscopeOptions<T> {
   grid?: number;
   /** Snap forks to the depth grid (see `SimplifyOptions.snap`). Needs `grid`. */
   snap?: boolean;
+  /** Magnify around the focus along either axis or both, keeping the rest in view. Off by default. */
+  lens?: Lens;
   sideways?: SidewaysMode;
   orientation?: Orientation;
   /** 0 is a straight strip, 1 a closed circle. */
@@ -188,6 +192,11 @@ export class Cladoscope<T = unknown> {
   private camFrom: Camera = { ...this.cam };
   private camTo: Camera = { ...this.cam };
   private camStart = -1;
+  // The lens stretches, animated like the layout.
+  private lens: LensWarps = NO_LENS;
+  private lensFrom: LensWarps = NO_LENS;
+  private lensTo: LensWarps = NO_LENS;
+  private lensStart = -1;
   /** Whether the camera follows "fit all" as things change. */
   private atFit = true;
 
@@ -293,6 +302,7 @@ export class Cladoscope<T = unknown> {
     const resnap = this.snapSpacing(prev) !== this.snapSpacing(this.opts);
     if ('order' in next || 'simplify' in next || resnap) this.rebuild(true);
     else if (next.bend !== undefined || refit) this.relayout(true);
+    else if ('lens' in next) this.retargetLens(true);
     if (!this.atFit && pinned && next.bend !== undefined && next.bend !== prev.bend) {
       const now = this.focusScreen()!;
       this.animateCamera({ ...this.camTo, x: this.camTo.x + pinned[0] - now[0], y: this.camTo.y + pinned[1] - now[1] });
@@ -544,6 +554,7 @@ export class Cladoscope<T = unknown> {
     this.scTo = to;
     if (animate && this.duration > 0) this.layoutStart = performance.now();
     else this.finishLayout();
+    this.retargetLens(animate);
     if (this.atFit) this.animateCamera(fitAll(this.frame(), this.targetShape(), this.fitOptions()), animate);
     this.kick();
   }
@@ -554,14 +565,29 @@ export class Cladoscope<T = unknown> {
     this.sc = { ...this.scTo };
   }
 
+  // Aim the lens at the focus in the target layout, blending from where it is now.
+  private retargetLens(animate: boolean): void {
+    const n = this.nav, f = n.focus;
+    const to = lensWarps(this.simplified_, this.layout_, f, [f >= 0 ? this.layout_.x[f]! : 0, n.focusDistance], this.opts.lens, this.scTo.depth);
+    if (to === NO_LENS && this.lensTo === NO_LENS && this.lens === NO_LENS) return;
+    this.lensFrom = this.lens;
+    this.lensTo = to;
+    if (animate && this.duration > 0) this.lensStart = performance.now();
+    else {
+      this.lensStart = -1;
+      this.lens = to;
+    }
+    this.kick();
+  }
+
   private targetShape(): Shape {
     const o = this.opts.orientation ?? 'down';
-    return { orientation: o, bend: clamp01(this.scTo.bend), width: this.scTo.width, depth: this.scTo.depth, centre: this.scTo.centre };
+    return { orientation: o, bend: clamp01(this.scTo.bend), width: this.scTo.width, depth: this.scTo.depth, centre: this.scTo.centre, warpU: this.lensTo.u, warpV: this.lensTo.v };
   }
 
   private currentShape(): Shape {
     const o = this.opts.orientation ?? 'down';
-    return { orientation: o, bend: clamp01(this.sc.bend), width: this.sc.width, depth: this.sc.depth, centre: this.sc.centre };
+    return { orientation: o, bend: clamp01(this.sc.bend), width: this.sc.width, depth: this.sc.depth, centre: this.sc.centre, warpU: this.lens.u, warpV: this.lens.v };
   }
 
   private snapSpacing(o: CladoscopeOptions<T>): number {
@@ -600,6 +626,7 @@ export class Cladoscope<T = unknown> {
 
   private navigated(): void {
     if (this.nav.spine !== this.layout_.spine) this.relayout(true);
+    else this.retargetLens(true);
     if (!this.atFit) this.follow();
     this.afterChange();
     this.kick();
@@ -662,6 +689,12 @@ export class Cladoscope<T = unknown> {
       for (const k of ['centre', 'width', 'depth', 'bend'] as const) this.sc[k] = this.scFrom[k] + (this.scTo[k] - this.scFrom[k]) * e;
       if (t < 1) more = true;
       else this.finishLayout();
+    }
+    if (this.lensStart >= 0) {
+      const t = Math.min(1, (now - this.lensStart) / this.duration), e = ease(t), a = this.lensFrom, b = this.lensTo;
+      this.lens = t < 1 ? { u: blendWarps(a.u, b.u, e), v: blendWarps(a.v, b.v, e) } : b;
+      if (t < 1) more = true;
+      else this.lensStart = -1;
     }
     if (this.camStart >= 0) {
       const t = Math.min(1, (now - this.camStart) / this.duration);
