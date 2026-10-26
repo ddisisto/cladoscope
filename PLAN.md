@@ -1,6 +1,6 @@
 # Extraction plan
 
-Working doc for turning `poc/cladoscope_poc.html` into the `cladoscope` library. Update it as steps land; delete it once the plan is done. Step numbers may shift as steps are split.
+Working doc for the `cladoscope` library: replacing `poc/cladoscope_poc.html` (complete once the axis transforms land), then an MVP of lanes. The showcase demo has its own plan in `DEMO-PLAN.md`. Update this as steps land; delete it once the plan is done. Step numbers may shift as steps are split.
 
 ## Decisions so far
 
@@ -108,10 +108,11 @@ In a bent layout a lane is a wedge, so rectangular content mostly makes sense in
     - **Markers:** parent and child (where up and down go) as rings in the spine colour; sideways neighbours stay in the cut colour. On very short branches the child marker sits under the focus ring.
   - **Decided:** zoom and bend stay independent; zoom-linked bend ("zoom unrolls the circle") is dropped. Zooming in near an edge approaches the flat view anyway. Fitting in-between bends is low priority: flat and round are the main shapes. The fixed spine should make the in-between fit simpler.
 - [x] **6d. Snap replaces automatic combs** (`simplify: { snap: spacing }`): a hard snap. A fork moves up to the grid line above it (never above a single-child parent in the same cell) and the forks below it down to the next line fold into it; tips stay at their true distance. Anchored windows and `autoCombs` are gone. Each comb records its `top`, and `Simplified.y` gives every node's depth position (true distance except snapped forks); navigation, drawing and hit-testing all use it. A snapped fork that folds nothing is still a comb, so it moves too, but it draws no slab. In the view, `grid` sets the spacing of the depth grid lines and axis labels (thinned by pixels, labels on a subset; automatic round-number ticks when unset), and `snap: true` snaps forks to that grid. The demo has a "Grid spacing" slider up to the full depth and a snap checkbox. A spacing of the full depth makes one comb over the whole tree: every tip hangs from the root at its true depth, each with its own path, and sideways moves cross every leaf.
-- [ ] **Grid navigation** (to discuss): moving over the snap grid itself rather than the tree, and what the spine shows when the cursor is off every thread.
-- [ ] **7. Demo** (next up): the POC controls rebuilt on the public API. Visitors can load their own data (Newick, JSON hierarchy, CSV rows) by pasting, uploading a file or dropping one on the page, as well as using the generators.
-- [ ] **8. Axis transforms** (spec still to be written, after seeing the demo): fisheye as a source of slot widths, depth bands, and the length map. Decide how they compose with the linear layout and projection before building.
-- [ ] **9. Lanes**: slot widths plus the geometry callback, with a demo of text along the spine.
+  - **Dropped:** grid navigation (moving over the snap grid rather than the tree). The input options are complex enough, and there's no use case for it yet.
+- [ ] **7. Axis transforms** (next up; spec to be written together before building): fisheye as a source of slot widths, depth bands, and the length map. Decide how they compose with the linear layout and projection. This completes the POC replacement.
+- [ ] **8. Lanes MVP**: slot widths plus the geometry callback, with a demo of text along the spine.
+
+The showcase demo (data loading, page design, control concept) follows in `DEMO-PLAN.md`.
 
 Steps 2–5 are pure logic with no DOM.
 
