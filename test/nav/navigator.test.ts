@@ -155,6 +155,17 @@ describe('Navigator on a small tree', () => {
     expect(b.sync()).toBe(true);
     expect(key(b.spine)).toBe('c1');
     expect(b.sync()).toBe(false);
+
+    // A view parked on a leaf keeps showing it after a choice elsewhere replaces it...
+    b.focusOn(ix('c2x'));
+    a.focusOn(ix('c2y'));
+    expect(b.sync(changes[changes.length - 1]!.keys)).toBe(false);
+    expect(key(b.spine)).toBe('c2x');
+    // ...but on its next move the memory wins, so going back down can't undo the other choice.
+    b.toParent();
+    expect([key(b.focus), key(b.spine), key(b.childTarget)]).toEqual(['c2', 'c2y', 'c2y']);
+    b.toChild();
+    expect([key(b.spine), memory.get('c2'), memory.get('r')]).toEqual(['c2y', 'c2y', 'c2y']);
   });
 
   it('walks sideways along the depth line from a terminal, through forks on it', () => {

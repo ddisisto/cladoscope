@@ -7,6 +7,8 @@
  * fork not yet chosen past. Moving the focus keeps the spine where it can,
  * else returns to the last spine end used inside that node, else ends at the
  * node itself, so moving through a fork never chooses anything below it.
+ * With a shared memory, a spine that another navigator's choice has since
+ * replaced gives way to the memory on the next move.
  *
  * Every step is chosen by hand. At a fork, sideways moves propose one of its
  * children without moving: the spine lines up with it, but nothing is
@@ -382,7 +384,7 @@ export class Navigator<T = unknown> {
     if (o.spine !== undefined) {
       if (!s.navigable(o.spine) || !s.ordering.contains(n, o.spine)) throw new Error(`Spine ${o.spine} is not a navigable node inside node ${n}`);
       sp = o.spine;
-    } else if (this.sp >= 0 && s.navigable(this.sp) && s.ordering.contains(n, this.sp)) sp = this.sp;
+    } else if (this.sp >= 0 && s.navigable(this.sp) && s.ordering.contains(n, this.sp) && this.agrees(n)) sp = this.sp;
     else sp = this.recall(n);
     this.f = n;
     this.fy = fy;
@@ -404,6 +406,17 @@ export class Navigator<T = unknown> {
     const t = this.s.tree, k = t.key(sp), w: [NodeKey, NodeKey][] = [];
     for (let a = t.parent(sp); a >= 0; a = t.parent(a)) w.push([t.key(a), k]);
     this.mem.restore(w, this);
+  }
+
+  // Whether the memory at node n still leads to the spine's end, or says
+  // nothing. Only a shared memory disagrees: a choice made elsewhere wins over
+  // a spine left from before it.
+  private agrees(n: number): boolean {
+    if (n === this.sp) return true;
+    const t = this.s.tree, k = this.mem.get(t.key(n));
+    if (k === undefined) return true;
+    const e = t.indexOf(k);
+    return e < 0 || this.s.navNode(e) === this.sp;
   }
 
   // The remembered spine end inside navigable node n, else n itself.
