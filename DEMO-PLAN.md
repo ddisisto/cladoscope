@@ -18,8 +18,8 @@ Design work starts after the library's axis transforms and lanes MVP, because th
   - **No cut:** pruning short branches is dropped from the demo and from the options tree; anyone who wants it can prune their tree before showing it (the library's `simplify.prune` stays in the lower layer).
   - **Data and code:** the bundle is data: every option, its place, label, order, branch length, default, and a plain value on each leaf, including presentation choices such as pop-out and placement. Code holds what a choice does (one binding from a fork's key to an effect, mostly "set this view option"), generators that expand ranges and lists into leaves, the drawing recipe for each kind of control, and everything that isn't a discrete choice. Controls that move or hide the control surface need an escape that doesn't depend on them (a key, or reset to the seed).
 - **Build order:**
-  1. Library: an element's options tree (PLAN.md step 13).
-  2. The main view plus an options view of its tree, sharing a memory and bound generically, replacing the HTML layout and draw controls.
+  1. ✓ Library: an element's options tree (PLAN.md step 13).
+  2. ✓ The main view plus an options view of its tree, sharing a memory and bound generically, replacing the HTML layout and draw controls.
   3. The page as units: each element is its options subtree plus page extras such as show/hide. The options view becomes an element too, with an escape key, since it can configure itself. The main view can switch between the bundle and the data.
   4. One sample of each control type (toggle, radio, dial, slider), split out as a subtree view with `root`.
   5. See from there.

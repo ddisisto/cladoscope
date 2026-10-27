@@ -1,9 +1,8 @@
 // Bare demo for the view, built on the public API.
-import { Cladoscope, Memory, fromHierarchy, pruneShort, type Orientation, type SiblingOrder, type SidewaysMode, type SimplifyOptions } from '../src/index.js';
+import { Cladoscope, Memory, optionDefaults, optionsTree, readOptions, type CladoscopeOptions, type OptionNode } from '../src/index.js';
 import { generate, type GenNode, type Shape } from '../test/fixtures/generators.js';
 
 const $ = <E extends HTMLElement>(id: string) => document.getElementById(id) as E;
-const stage = $('stage');
 let seed = 7;
 
 const newTree = () => generate($<HTMLSelectElement>('shape').value as Shape, +$<HTMLSelectElement>('size').value, seed);
@@ -14,19 +13,44 @@ const memory = () => {
   if (!memories.has(id)) memories.set(id, new Memory());
   return memories.get(id)!;
 };
-const view = new Cladoscope<GenNode>(stage, newTree(), { label: (i) => 'n' + i, wheel: 'navigate', memory: memory() });
 
-// Sliders are quadratic so the fine end has more travel; the maximum is half the tree's depth.
-const sliderLen = (id: string) => 0.5 * Math.pow(+$<HTMLInputElement>(id).value / 200, 2) * view.tree.maxDistance;
-const fmt = (v: number) => v.toFixed(3);
+// The main view's options, as a tree with its own memory: the demo's defaults first, then the library's.
+const optTree = optionsTree('main');
+const settings = new Memory();
+settings.seed([
+  ['main/navigation/wheel', 'main/navigation/wheel/navigate'],
+  ['main/lens/shape', 'main/lens/shape/smooth'],
+]);
+settings.seed(optionDefaults(optTree));
 
-function simplifyOptions(): SimplifyOptions {
-  const cut = sliderLen('cut'), t = view.tree;
-  $('cutV').textContent = cut > 0 ? fmt(cut) : 'off';
-  return {
-    ...(cut > 0 ? { prune: pruneShort(t, cut) } : {}),
-  };
-}
+const first = newTree();
+const chosen = () => readOptions<GenNode>(optTree, settings, { depth: view.tree.maxDistance });
+let applied: Partial<CladoscopeOptions<GenNode>> = readOptions(optTree, settings, { depth: first.maxDistance });
+const view = new Cladoscope<GenNode>($('stage'), first, { label: (i) => 'n' + i, memory: memory(), ...applied });
+// Apply only what changed, so a new bend doesn't also rebuild for the sibling order.
+const apply = () => {
+  const next = chosen(), diff: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(next)) if (JSON.stringify(v) !== JSON.stringify(applied[k as keyof typeof applied])) diff[k] = v;
+  applied = next;
+  if (Object.keys(diff).length) view.setOptions(diff as Partial<CladoscopeOptions<GenNode>>);
+  readout();
+};
+settings.on('change', apply);
+
+// The options view: the same tree as a menu, in insertion order. Fork names run along their branches,
+// and a lens along the leaves opens up the focused group.
+const optLabel = (i: number, t: { datum(i: number): OptionNode | undefined }) => t.datum(i)?.label ?? '';
+const opts = new Cladoscope<OptionNode>($('opts'), optTree, {
+  memory: settings,
+  order: 'insertion',
+  orientation: 'right',
+  wheel: 'navigate',
+  colourClades: false,
+  label: optLabel,
+  branchLabel: (i, t) => (t.isLeaf(i) ? null : optLabel(i, t)),
+  draw: { axis: false, cut: false },
+  lens: { leaf: 6, shape: 'clade' },
+});
 
 function readout() {
   const s = view.simplified, t = view.tree, nav = view.navigator, f = nav.focus;
@@ -34,37 +58,21 @@ function readout() {
   $('r-focus').textContent = 'n' + f;
   const kind = s.terminal[f] ? (t.isLeaf(f) ? 'leaf' : `terminal · ${s.hiddenLeaves(f)} hidden`) : `fork · ${s.termCount(f)} tips`;
   $('r-kind').textContent = kind + (s.combAt(f) ? ' · snapped' : '') + (nav.midBranch ? ' · mid-branch' : '');
-  $('r-d').textContent = fmt(nav.focusDistance);
+  $('r-d').textContent = nav.focusDistance.toFixed(3);
   $('r-spine').textContent = 'n' + nav.spine;
-  $('r-simp').textContent = s.visibleLeafCount < t.leafCount(t.root) || s.combs.length ? `${t.leafCount(t.root) - s.visibleLeafCount} leaves trimmed · ${s.combs.reduce((a, c) => a + c.absorbed.length, 0)} forks folded` : 'off';
+  $('r-simp').textContent = s.combs.length ? `${s.combs.reduce((a, c) => a + c.absorbed.length, 0)} forks folded` : 'off';
 }
 // Handy from the console.
-(window as unknown as { view: typeof view }).view = view;
+Object.assign(window, { view, opts, settings });
 view.on('change', readout);
-view.on('hover', (e) => ($('r-hover').textContent = e.node < 0 ? '–' : `n${e.node} at ${fmt(e.at)}`));
+view.on('hover', (e) => ($('r-hover').textContent = e.node < 0 ? '–' : `n${e.node} at ${e.at.toFixed(3)}`));
 readout();
 
-const resim = () => {
-  view.setOptions({ simplify: simplifyOptions() });
-  readout();
-};
-$('cut').addEventListener('input', resim);
-// Grid spacing runs up to the full depth: one grid cell over the whole tree folds every fork into the root.
-const gridSpacing = () => Math.pow(+$<HTMLInputElement>('grid').value / 200, 2) * view.tree.maxDistance;
-const regrid = () => {
-  const g = gridSpacing();
-  $('gridV').textContent = g > 0 ? fmt(g) : 'auto';
-  view.setOptions({ grid: g, snap: $<HTMLInputElement>('snap').checked });
-  readout();
-};
-$('grid').addEventListener('input', regrid);
-$('snap').addEventListener('change', regrid);
 const reload = () => {
   view.setTree(newTree(), { memory: memory() });
   twin?.setTree(view.tree, { memory: memory() });
-  $('gridV').textContent = gridSpacing() > 0 ? fmt(gridSpacing()) : 'auto';
-  view.setOptions({ simplify: simplifyOptions(), grid: gridSpacing(), snap: $<HTMLInputElement>('snap').checked });
-  readout();
+  // Settings measured in tree distance follow the new tree's depth.
+  apply();
 };
 // A second view of the same tree and memory: each keeps its own focus, and follows the other's choices.
 let twin: Cladoscope<GenNode> | null = null;
@@ -73,7 +81,7 @@ $('twinOn').addEventListener('change', (e) => {
   $('twin').hidden = !on;
   twin?.destroy();
   twin = on ? new Cladoscope<GenNode>($('twin'), view.tree, { label: (i) => 'n' + i, wheel: 'navigate', memory: view.navigator.memory }) : null;
-  (window as unknown as { twin: typeof twin }).twin = twin;
+  Object.assign(window, { twin });
   $<HTMLButtonElement>('twinRoot').disabled = !on;
 });
 // Root the twin at the main view's focus (its fork, from a terminal), or back at the whole tree.
@@ -88,82 +96,33 @@ $('reseed').addEventListener('click', () => {
   seed++;
   reload();
 });
-$('order').addEventListener('change', (e) => view.setOptions({ order: (e.target as HTMLSelectElement).value as SiblingOrder<GenNode> }));
-$('orient').addEventListener('change', (e) => view.setOptions({ orientation: (e.target as HTMLSelectElement).value as Orientation }));
-$('wrap').addEventListener('change', (e) => view.setOptions({ wrap: (e.target as HTMLInputElement).checked }));
-$('mid').addEventListener('change', (e) => view.setOptions({ midBranch: (e.target as HTMLInputElement).checked }));
-$('side').addEventListener('change', (e) => view.setOptions({ sideways: (e.target as HTMLSelectElement).value as SidewaysMode }));
-$('bend').addEventListener('input', (e) => {
-  const b = +(e.target as HTMLInputElement).value / 100;
-  $('bendV').textContent = b.toFixed(2);
-  view.setOptions({ bend: b });
-  // Keep the dial on the nearest of its values.
-  const near = BENDS.reduce((m, v) => (Math.abs(+v - b) < Math.abs(+m - b) ? v : m));
-  following = true;
-  dial.focusOn(dialTree.indexOf(near));
-  following = false;
-});
 
-// The bend dial: a root with five branches of length 1, one per value. Turning the wheel over it
-// steps sideways; the chosen value is the spine, shown in the band.
-const BENDS = ['0', '0.25', '0.5', '0.75', '1'];
-const dialTree = fromHierarchy<{ v?: string; children?: { v: string }[] }>({ children: BENDS.map((v) => ({ v })) }, { key: (d) => d.v ?? 'root' });
-const dial = new Cladoscope($('dial'), dialTree, {
+// The bend dial: the bend setting alone, as a subtree view of the options tree sharing its memory.
+// It parks at the setting while idle, so it follows choices made elsewhere, and steps between
+// values directly while the pointer or keyboard is on it.
+const dial = new Cladoscope<OptionNode>($('dial'), optTree, {
+  memory: settings,
+  root: optTree.indexOf('main/layout/bend'),
+  order: 'insertion',
   orientation: 'right',
   wheel: 'navigate',
   wrap: true,
   spineWidth: 30,
   colourClades: false,
   draw: { axis: false, cut: false, markers: false, tipLabels: false, margins: false },
-  branchLabel: (i, t) => String(t.key(i)),
+  branchLabel: optLabel,
   duration: 260,
 });
-dial.focusOn(dialTree.indexOf('0'));
-// Set while the dial follows the slider, so it doesn't set the bend back.
-let following = false;
-dial.on('spinechange', ({ spine }) => {
-  if (following) return;
-  const b = +String(dialTree.key(spine));
-  $<HTMLInputElement>('bend').value = String(b * 100);
-  $('bendV').textContent = b.toFixed(2);
-  view.setOptions({ bend: b });
-});
-$('anchor').addEventListener('change', (e) => {
-  const v = (e.target as HTMLSelectElement).value;
-  view.setOptions({ anchor: v === 'free' || v === 'still' ? v : 'spine', panAcross: v === 'spine-pan' });
-});
-$('spineAt').addEventListener('input', (e) => {
-  const v = +(e.target as HTMLInputElement).value / 100;
-  $('spineAtV').textContent = v.toFixed(2);
-  view.setOptions({ spineAt: v });
-});
-$('wheel').addEventListener('change', (e) => view.setOptions({ wheel: (e.target as HTMLSelectElement).value as 'scroll' | 'navigate' }));
-// Lens strength: off at 0, about ×3 a third of the way, ×1000 at the end.
-const magnification = (id: string) => {
-  const v = +$<HTMLInputElement>(id).value / 100, m = v > 0 ? Math.pow(1000, Math.pow(v, 1.5)) : 1;
-  $(id + 'V').textContent = m > 1 ? '×' + (m < 10 ? m.toFixed(1) : Math.round(m)) : 'off';
-  return m;
-};
-const relens = () => {
-  const shape = $<HTMLSelectElement>('lensShape').value;
-  view.setOptions({
-    lens: { shape: shape === 'clade' ? 'clade' : 'smooth', centre: shape === 'pointer' ? 'pointer' : 'focus', depth: magnification('lensDepth'), leaf: magnification('lensLeaf') },
-  });
-};
-for (const id of ['lensShape', 'lensDepth', 'lensLeaf']) $(id).addEventListener('input', relens);
-$('trace').addEventListener('change', (e) => view.setOptions({ trace: (e.target as HTMLInputElement).checked }));
-$('spineWidth').addEventListener('input', (e) => {
-  const w = +(e.target as HTMLInputElement).value;
-  $('spineWidthV').textContent = w ? w + 'px' : 'line';
-  view.setOptions({ spineWidth: w });
-});
+Object.assign(window, { dialView: dial });
+const engage = () => dial.focus === dial.simplified.root && dial.focusOn(dial.spine);
+dial.canvas.addEventListener('pointerenter', engage);
+dial.canvas.addEventListener('focus', engage);
+dial.canvas.addEventListener('pointerleave', () => document.activeElement !== dial.canvas && dial.move('root'));
+dial.canvas.addEventListener('blur', () => dial.move('root'));
+
 $('branchLabels').addEventListener('change', (e) => {
   const on = (e.target as HTMLInputElement).checked;
   view.setOptions(on ? { branchLabel: (i) => 'n' + i } : { branchLabel: () => null });
-});
-$('drawMode').addEventListener('change', (e) => {
-  const m = (e.target as HTMLSelectElement).value;
-  view.setOptions({ draw: { lines: m === 'boxes' ? 'none' : m === 'gutter' ? 'gutter' : 'branches', lanes: m === 'lines' ? 'none' : m === 'outline' ? 'outline' : 'fill' } });
 });
 $('fitFocus').addEventListener('click', () => view.fitFocus());
 $('fitAll').addEventListener('click', () => view.fitAll());
