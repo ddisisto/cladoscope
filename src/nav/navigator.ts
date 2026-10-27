@@ -1,7 +1,8 @@
 /**
  * Navigation: the focus, the spine through it, and moves between nodes.
  *
- * The focus is a navigable node, optionally partway up its branch. The spine
+ * The focus is a navigable node, or with `midBranch`, a point partway up its
+ * branch. The spine
  * runs from the root to its end, a node inside the focus: a terminal, or a
  * fork not yet chosen past. Moving the focus keeps the spine where it can,
  * else returns to the last spine end used inside that node, else ends at the
@@ -14,8 +15,9 @@
  * other way drops the proposal. A comb head is one multi-way fork whose
  * children are its teeth.
  *
- * Elsewhere (at a terminal, or partway up a branch) sideways moves step
- * between the nodes at one level of the tree, in display order. The level is
+ * At a terminal, sideways moves go to its neighbouring siblings. With
+ * `midBranch`, sideways moves from a terminal or partway up a branch step
+ * instead between the nodes at one level of the tree, in display order. The level is
  * either a depth line (`cut`: the branches crossing one distance from the
  * root) or an effective depth (`depth`: nodes the same number of forks from
  * the root). A sideways move keeps the level, so repeated moves walk across
@@ -28,12 +30,18 @@ import type { Simplified } from '../model/simplify.js';
 export type SidewaysMode = 'cut' | 'depth';
 
 export interface NavigatorOptions {
-  /** How sideways moves pick a level. Defaults to `cut`. */
+  /** How sideways moves pick a level, with `midBranch`. Defaults to `cut`. */
   sideways?: SidewaysMode;
+  /**
+   * Let the focus sit partway up a branch, as where a click lands and where
+   * sideways walks along a level stop. Off by default: every move lands on a
+   * node, for trees where only nodes mean anything.
+   */
+  midBranch?: boolean;
 }
 
 export interface FocusOptions {
-  /** Depth along the node's branch (see `Simplified.y`); must lie between its parent and the node. Defaults to the node itself. */
+  /** Depth along the node's branch (see `Simplified.y`), with `midBranch`; must lie between its parent and the node. Defaults to the node itself. */
   at?: number;
   /** Node inside the node to end the spine at. */
   spine?: number;
@@ -42,6 +50,7 @@ export interface FocusOptions {
 export class Navigator<T = unknown> {
   private s: Simplified<T>;
   private mode: SidewaysMode;
+  private mid: boolean;
   /** For each node, the last spine end inside it. */
   private readonly memory = new Map<number, number>();
   private f = -1;
@@ -58,6 +67,7 @@ export class Navigator<T = unknown> {
   constructor(simplified: Simplified<T>, opts: NavigatorOptions = {}) {
     this.s = simplified;
     this.mode = opts.sideways ?? 'cut';
+    this.mid = opts.midBranch ?? false;
     if (simplified.tree.size) this.go(simplified.tree.root, {});
   }
 
@@ -206,6 +216,17 @@ export class Navigator<T = unknown> {
     return this.changes(() => this.go(a, a === this.f ? { spine: t, at: this.fy } : { spine: t }));
   }
 
+  /** Let the focus sit partway up a branch, or not; turning it off moves the focus to its node. */
+  setMidBranch(on: boolean): boolean {
+    return this.changes(() => {
+      this.mid = on;
+      if (this.f < 0) return;
+      this.fy = this.s.y[this.f]!;
+      this.walk = false;
+      this.refresh();
+    });
+  }
+
   setSideways(mode: SidewaysMode): boolean {
     return this.changes(() => {
       this.mode = mode;
@@ -237,7 +258,7 @@ export class Navigator<T = unknown> {
         this.fy = this.s.y[f]!;
       }
       const p = s.effParent[f]!;
-      if (p >= 0 && this.fy <= this.s.y[p]!) this.fy = this.s.y[f]!;
+      if (!this.mid || (p >= 0 && this.fy <= this.s.y[p]!)) this.fy = this.s.y[f]!;
       if (this.pr >= 0 && !(s.navigable(this.pr) && s.effParent[this.pr] === f)) this.pr = -1;
       this.walk = false;
       // A spine end that is hidden moves up to its nearest navigable node; one that was collapsed and
@@ -261,7 +282,7 @@ export class Navigator<T = unknown> {
   private go(node: number, o: FocusOptions & { keep?: boolean }): void {
     const s = this.s, t = s.tree, n = s.navNode(node);
     const y = this.s.y[n]!, p = s.effParent[n]!, py = p >= 0 ? this.s.y[p]! : -Infinity;
-    let fy = o.keep ? (this.mode === 'cut' ? Math.min(this.cut, y) : y) : (o.at ?? y);
+    let fy = !this.mid ? y : o.keep ? (this.mode === 'cut' ? Math.min(this.cut, y) : y) : (o.at ?? y);
     if (!(fy > py && fy <= y)) fy = y;
 
     let sp: number;
@@ -306,7 +327,7 @@ export class Navigator<T = unknown> {
       if (this.atFork()) {
         this.pr = n;
         this.neighbours();
-      } else this.go(n, { keep: true });
+      } else this.go(n, this.mid ? { keep: true } : {});
     });
   }
 
@@ -332,8 +353,8 @@ export class Navigator<T = unknown> {
 
   // At a fork, the children either side of the proposal, or of the child on
   // the spine; with neither, either side of the middle gap the fork sits in
-  // (see `layoutSpine`). Elsewhere, the neighbours of the level node on the
-  // spine.
+  // (see `layoutSpine`). At a terminal, its siblings; with `midBranch`, the
+  // neighbours of the level node on the spine.
   private neighbours(): void {
     const s = this.s, ord = s.ordering, sp = this.sp;
     if (this.atFork()) {
@@ -341,6 +362,13 @@ export class Navigator<T = unknown> {
       const i = ks.indexOf(cur), g = ks.length >> 1;
       this.pv = (i >= 0 ? ks[i - 1] : ks[g - 1]) ?? -1;
       this.nx = (i >= 0 ? ks[i + 1] : ks[g]) ?? -1;
+      return;
+    }
+    if (!this.mid) {
+      // Discrete: at a terminal, its siblings either side.
+      const p = s.effParent[this.f]!, ks = p >= 0 ? s.effChildren(p) : [], i = ks.indexOf(this.f);
+      this.pv = (i >= 0 ? ks[i - 1] : undefined) ?? -1;
+      this.nx = (i >= 0 ? ks[i + 1] : undefined) ?? -1;
       return;
     }
     const list = this.levelNodes(), i = list.findIndex((m) => ord.contains(m, sp));

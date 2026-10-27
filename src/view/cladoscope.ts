@@ -45,6 +45,9 @@ export interface CladoscopeOptions<T> {
   trace?: boolean;
   /** Magnify around the focus along either axis or both, keeping the rest in view. Off by default. */
   lens?: Lens;
+  /** Let the focus sit partway up a branch (see `NavigatorOptions.midBranch`). Off by default: every move lands on a node. */
+  midBranch?: boolean;
+  /** How sideways moves pick a level, with `midBranch`. */
   sideways?: SidewaysMode;
   orientation?: Orientation;
   /** 0 is a straight strip, 1 a closed circle. */
@@ -357,6 +360,7 @@ export class Cladoscope<T = unknown> {
     if (next.duration !== undefined) this.duration = next.duration;
     if ('keyboard' in next) this.canvas.tabIndex = next.keyboard === false ? -1 : 0;
     if (next.sideways && next.sideways !== prev.sideways) this.nav.setSideways(next.sideways);
+    if ('midBranch' in next && !!next.midBranch !== !!prev.midBranch) this.nav.setMidBranch(!!next.midBranch);
     // A new orientation turns the whole picture, and a new anchor changes what the camera means,
     // so start again from fitting everything.
     const refit = (['orientation', 'anchor', 'spineAt'] as const).some((k) => k in next && next[k] !== prev[k]) || ('draw' in next && next.draw?.margins !== prev.draw?.margins);
@@ -365,7 +369,7 @@ export class Cladoscope<T = unknown> {
     const resnap = this.snapSpacing(prev) !== this.snapSpacing(this.opts);
     if ('order' in next || 'simplify' in next || resnap) this.rebuild(true);
     else if (next.bend !== undefined || refit || ('trace' in next && next.trace !== prev.trace) || ('spineWidth' in next && next.spineWidth !== prev.spineWidth) || ('draw' in next && (next.draw?.lines === 'gutter') !== (prev.draw?.lines === 'gutter'))) this.relayout(true);
-    else if ('lens' in next) this.retargetLens(true);
+    else if ('lens' in next || 'midBranch' in next) this.retargetLens(true);
     if (!this.atFit && pinned && next.bend !== undefined && next.bend !== prev.bend) {
       const now = this.focusScreen()!;
       this.animateCamera({ ...this.camTo, x: this.camTo.x + pinned[0] - now[0], y: this.camTo.y + pinned[1] - now[1] });
@@ -617,7 +621,7 @@ export class Cladoscope<T = unknown> {
     this.ordering_ = orderTree(tree, this.opts.order ?? 'deepest-first', this.ordering_?.tree === tree ? this.ordering_ : undefined);
     this.simplified_ = simplify(this.ordering_, this.simplifyOptions());
     this.clades = this.opts.colourClades === false ? new Int16Array(tree.size).fill(-1) : topClades(this.ordering_);
-    if (!this.nav) this.nav = new Navigator(this.simplified_, this.opts.sideways ? { sideways: this.opts.sideways } : {});
+    if (!this.nav) this.nav = new Navigator(this.simplified_, { ...(this.opts.sideways ? { sideways: this.opts.sideways } : {}), midBranch: !!this.opts.midBranch });
     else this.nav.update(this.simplified_);
     this.relayout(animate);
   }

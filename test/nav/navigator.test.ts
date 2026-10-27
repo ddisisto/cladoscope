@@ -27,10 +27,10 @@ const data: N = {
     { k: 'c', children: [{ k: 'c1', len: 0.5 }, { k: 'c2', children: [{ k: 'c2x' }, { k: 'c2y' }] }, { k: 'c3', len: 2 }] },
   ],
 };
-function setup(opts: SimplifyOptions = {}, sideways: SidewaysMode = 'cut') {
+function setup(opts: SimplifyOptions = {}, sideways: SidewaysMode = 'cut', midBranch = true) {
   const t = fromHierarchy<N>(data, { key: (d) => d.k, length: (d) => d.len });
   const s = simplify(orderTree(t, 'insertion'), opts);
-  const nav = new Navigator(s, { sideways });
+  const nav = new Navigator(s, { sideways, midBranch });
   const ix = (k: string) => t.indexOf(k);
   const key = (i: number) => (i < 0 ? null : t.key(i));
   const state = () => ({ focus: key(nav.focus), spine: key(nav.spine), prev: key(nav.prev), next: key(nav.next) });
@@ -130,6 +130,27 @@ describe('Navigator on a small tree', () => {
     expect(key(nav.spine)).toBe('a2');
     nav.focusOn(ix('c'));
     expect(key(nav.spine)).toBe('c2y');
+  });
+
+  it('lands only on nodes without midBranch, and steps between siblings at a terminal', () => {
+    const { nav, state, ix } = setup({}, 'cut', false);
+    nav.focusOn(ix('a2'), { at: 1.5 });
+    expect(nav.midBranch).toBe(false);
+    expect(nav.focusDistance).toBe(3);
+    expect(state()).toEqual({ focus: 'a2', spine: 'a2', prev: 'a1', next: null });
+    nav.toPrev();
+    expect(state()).toEqual({ focus: 'a1', spine: 'a1', prev: null, next: 'a2' });
+    expect(nav.toPrev()).toBe(false);
+    // A fork among the siblings is a sibling like any other; from it, sideways proposes.
+    nav.focusOn(ix('c1'));
+    nav.toNext();
+    expect(state()).toEqual({ focus: 'c2', spine: 'c2', prev: 'c2x', next: 'c2y' });
+    // Turning midBranch on and off moves the focus to its node.
+    nav.setMidBranch(true);
+    nav.focusOn(ix('b'), { at: 1 });
+    expect(nav.midBranch).toBe(true);
+    nav.setMidBranch(false);
+    expect(nav.focusDistance).toBe(2);
   });
 
   it('steps by effective depth in depth mode', () => {
@@ -257,13 +278,14 @@ describe('Navigator on a small tree', () => {
 });
 
 describe('Navigator random walks on fixtures', () => {
-  const cases = SHAPES.flatMap((shape) => (['cut', 'depth'] as const).map((mode) => [shape, mode] as const));
+  const cases = SHAPES.flatMap((shape) => (['cut', 'depth', 'nodes'] as const).map((mode) => [shape, mode] as const));
 
-  it.each(cases)('%s, %s', (shape, mode) => {
+  it.each(cases)('%s, %s', (shape, how) => {
+    const mode = how === 'depth' ? 'depth' : 'cut', mid = how !== 'nodes';
     const t = generate(shape, 150, 51);
     const s = simplify(orderTree(t), { prune: pruneShort(t, 0.01 * t.maxDistance), snap: 0.08 * t.maxDistance });
-    const nav = new Navigator(s, { sideways: mode });
-    const ord = s.ordering, r = rng(shape.length * 3 + (mode === 'cut' ? 0 : 1));
+    const nav = new Navigator(s, { sideways: mode, midBranch: mid });
+    const ord = s.ordering, r = rng(shape.length * 3 + (how === 'cut' ? 0 : how === 'depth' ? 1 : 2));
     const nodes = Array.from({ length: t.size }, (_, i) => i);
 
     const check = () => {
@@ -283,6 +305,13 @@ describe('Navigator random walks on fixtures', () => {
         expect(nav.childTarget).toBe(cur);
         expect(nav.prev).toBe((k >= 0 ? ks[k - 1] : ks[(ks.length >> 1) - 1]) ?? -1);
         expect(nav.next).toBe((k >= 0 ? ks[k + 1] : ks[ks.length >> 1]) ?? -1);
+      } else if (!mid) {
+        // Discrete: always at a node, stepping between a terminal's siblings.
+        expect(pr).toBe(-1);
+        expect(nav.focusDistance).toBe(s.y[f]);
+        const q = s.effParent[f]!, ks = q >= 0 ? s.effChildren(q) : [], k = ks.indexOf(f);
+        expect(nav.prev).toBe(ks[k - 1] ?? -1);
+        expect(nav.next).toBe(ks[k + 1] ?? -1);
       } else {
         expect(pr).toBe(-1);
         const level = nav.levelNodes(), i = level.findIndex((m) => ord.contains(m, sp));
@@ -318,6 +347,7 @@ describe('Navigator random walks on fixtures', () => {
     // walking sideways visits the whole level in order, both ways
     // From a terminal, the walk crosses forks on its line too.
     nav.focusOn(s.terminals[Math.floor(r() * s.terminals.length)]!);
+    if (!mid) return;
     const list = nav.levelNodes(), start = list.findIndex((m) => ord.contains(m, nav.spine));
     const seen = [list[start]];
     while (nav.toNext()) seen.push(nav.focus);

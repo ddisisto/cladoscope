@@ -66,6 +66,7 @@ $('reseed').addEventListener('click', () => {
 });
 $('order').addEventListener('change', (e) => view.setOptions({ order: (e.target as HTMLSelectElement).value as SiblingOrder<GenNode> }));
 $('orient').addEventListener('change', (e) => view.setOptions({ orientation: (e.target as HTMLSelectElement).value as Orientation }));
+$('mid').addEventListener('change', (e) => view.setOptions({ midBranch: (e.target as HTMLInputElement).checked }));
 $('side').addEventListener('change', (e) => view.setOptions({ sideways: (e.target as HTMLSelectElement).value as SidewaysMode }));
 $('bend').addEventListener('input', (e) => {
   const b = +(e.target as HTMLInputElement).value / 100;
