@@ -79,6 +79,21 @@ describe('simplify on a small tree', () => {
     expect(s.hiddenLeaves(small.root)).toBe(6);
   });
 
+  it('shows one subtree, with depths measured from its root', () => {
+    const s = simplify(ord, { root: ix('a'), prune: (i) => i === ix('a1') || i === ix('a') });
+    // The root is never pruned; everything outside it is hidden and leads to it.
+    expect([s.root, s.navigable(ix('a')), s.navigable(ix('a1'))]).toEqual([ix('a'), true, false]);
+    expect(['r', 'b', 'c', 'c1'].map((k) => [s.hidden[ix(k)], s.navNode(ix(k))])).toEqual(Array(4).fill([1, ix('a')]));
+    expect(names(s, s.terminals)).toEqual(['a2']);
+    expect([s.effParent[ix('a')], s.effDepth[ix('a')], s.effDepth[ix('a2')]]).toEqual([-1, 0, 1]);
+    expect([s.y[ix('a')], s.y[ix('a2')], s.visDeepest[ix('a')], s.visibleLeafCount, s.hiddenLeaves(ix('a'))]).toEqual([0, 3, 3, 1, 1]);
+    // The snap grid runs from the root too: c's children are 0.1 below it, so a grid of 0.5 folds nothing at c.
+    const g = simplify(ord, { root: ix('c'), snap: 0.5 });
+    expect([g.combs.length, g.combAt(ix('c'))?.top]).toEqual([1, 0]);
+    expect(g.y[ix('c1')]).toBeCloseTo(0.1, 12);
+    expect(() => simplify(ord, { root: 99 })).toThrow(/root/);
+  });
+
   it('handles an empty tree', () => {
     const s = simplify(orderTree(new Tree()));
     expect(s.terminals.length).toBe(0);
@@ -128,6 +143,22 @@ describe('simplify invariants on fixtures', () => {
       expect(s.hiddenLeaves(i)).toBe(hiddenLeaves);
     }
     expect(s.visibleLeafCount).toBe(Array.from(s.terminals).filter((x) => t.isLeaf(x)).length);
+
+    // A subtree shows exactly the part of the whole below its root, shifted up to start at 0.
+    const root = Array.from(s.terminals).map((x) => t.parent(x)).find((p) => p > 0 && !s.collapsed[p]) ?? t.root;
+    const sub = simplify(ord, { prune: pruneShort(t, minLen), collapsed, root }), o = t.distance(root);
+    expect(Array.from(sub.terminals)).toEqual(Array.from(s.terminals).filter((x) => ord.contains(root, x)));
+    for (let i = 0; i < n; i++) {
+      if (!ord.contains(root, i)) {
+        expect([sub.hidden[i], sub.navNode(i)]).toEqual([1, root]);
+        continue;
+      }
+      expect(sub.hidden[i]).toBe(s.hidden[i]);
+      if (sub.hidden[i]) continue;
+      expect(sub.effParent[i]).toBe(i === root ? -1 : s.effParent[i]);
+      expect(sub.y[i]).toBeCloseTo(s.y[i]! - o, 9);
+      expect(sub.visDeepest[i]).toBeCloseTo(s.visDeepest[i]! - o, 9);
+    }
   });
 
   it('simplifies 10k leaves quickly', () => {

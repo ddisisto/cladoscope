@@ -74,6 +74,13 @@ $('twinOn').addEventListener('change', (e) => {
   twin?.destroy();
   twin = on ? new Cladoscope<GenNode>($('twin'), view.tree, { label: (i) => 'n' + i, wheel: 'navigate', memory: view.navigator.memory }) : null;
   (window as unknown as { twin: typeof twin }).twin = twin;
+  $<HTMLButtonElement>('twinRoot').disabled = !on;
+});
+// Root the twin at the main view's focus (its fork, from a terminal), or back at the whole tree.
+$('twinRoot').addEventListener('click', () => {
+  if (!twin) return;
+  const s = view.simplified, f = view.focus, root = s.terminal[f] && s.effParent[f]! >= 0 ? s.effParent[f]! : f;
+  twin.setOptions({ root: root === s.root || root === twin.simplified.root ? undefined : root });
 });
 $('shape').addEventListener('change', reload);
 $('size').addEventListener('change', reload);

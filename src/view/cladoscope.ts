@@ -32,6 +32,12 @@ export interface CladoscopeOptions<T> {
   /** Prune, collapse and comb settings. */
   simplify?: SimplifyOptions;
   /**
+   * Show only this node's subtree (see `SimplifyOptions.root`), by index in
+   * the current tree: the focus stays inside it, and choices inside it still
+   * write the memory of the nodes above it. `setTree` resets it.
+   */
+  root?: number | undefined;
+  /**
    * Spacing of the depth grid: the grid lines and axis labels fall on its
    * multiples. Left out or 0, they fall on round numbers that suit the zoom.
    */
@@ -389,11 +395,11 @@ export class Cladoscope<T = unknown> {
     if ('wrap' in next && !!next.wrap !== !!prev.wrap) this.nav.setWrap(!!next.wrap);
     // A new orientation turns the whole picture, and a new anchor changes what the camera means,
     // so start again from fitting everything.
-    const refit = (['orientation', 'anchor', 'spineAt'] as const).some((k) => k in next && next[k] !== prev[k]) || ('draw' in next && next.draw?.margins !== prev.draw?.margins);
+    const refit = (['orientation', 'anchor', 'spineAt', 'root'] as const).some((k) => k in next && next[k] !== prev[k]) || ('draw' in next && next.draw?.margins !== prev.draw?.margins);
     if (refit) this.atFit = true;
     // The grid spacing only changes the drawing, unless forks snap to it.
     const resnap = this.snapSpacing(prev) !== this.snapSpacing(this.opts);
-    if ('order' in next || 'simplify' in next || resnap) this.rebuild(true);
+    if ('order' in next || 'simplify' in next || ('root' in next && next.root !== prev.root) || resnap) this.rebuild(true);
     else if (next.bend !== undefined || refit || ('trace' in next && next.trace !== prev.trace) || ('spineWidth' in next && next.spineWidth !== prev.spineWidth) || ('draw' in next && (next.draw?.lines === 'gutter') !== (prev.draw?.lines === 'gutter'))) this.relayout(true);
     else if ('lens' in next || 'midBranch' in next) this.retargetLens(true);
     if (!this.atFit && pinned && next.bend !== undefined && next.bend !== prev.bend) {
@@ -403,9 +409,14 @@ export class Cladoscope<T = unknown> {
     this.afterChange();
   }
 
-  /** Show a different tree, optionally with its own memory: keep one memory per tree to switch between trees without losing choices. */
-  setTree(tree: Tree<T>, opts: { memory?: Memory } = {}): void {
+  /**
+   * Show a different tree, optionally with its own memory (keep one memory
+   * per tree to switch between trees without losing choices) and a subtree
+   * `root` in it.
+   */
+  setTree(tree: Tree<T>, opts: { memory?: Memory; root?: number } = {}): void {
     this.tree_ = tree;
+    this.opts = { ...this.opts, root: opts.root };
     this.nextMemory = opts.memory;
     this.atFit = true;
     this.x = this.xFrom = this.xTo = new Float64Array(0);
@@ -676,7 +687,7 @@ export class Cladoscope<T = unknown> {
     const to: Scalars = {
       centre: this.nav.spine >= 0 && this.anchor() !== 'still' ? this.layout_.x[this.nav.spine]! : this.layout_.width / 2,
       width: Math.max(this.layout_.width, 1e-9),
-      depth: n && s.visDeepest[this.tree_.root]! > 0 ? s.visDeepest[this.tree_.root]! : 1,
+      depth: n && s.visDeepest[s.root]! > 0 ? s.visDeepest[s.root]! : 1,
       bend: this.opts.bend ?? 0,
     };
     // Nodes added since the last layout start where their parent is now.
@@ -750,8 +761,8 @@ export class Cladoscope<T = unknown> {
 
   // The view's snap setting, applied over the consumer's simplify options.
   private simplifyOptions(): SimplifyOptions {
-    const snap = this.snapSpacing(this.opts), base = this.opts.simplify ?? {};
-    return snap ? { ...base, snap } : base;
+    const snap = this.snapSpacing(this.opts), root = this.opts.root, base = this.opts.simplify ?? {};
+    return { ...base, ...(snap ? { snap } : {}), ...(root !== undefined ? { root } : {}) };
   }
 
   // The band only opens along the spine: with a still picture the straight column isn't the spine.

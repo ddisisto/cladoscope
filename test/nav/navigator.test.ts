@@ -168,6 +168,25 @@ describe('Navigator on a small tree', () => {
     expect([key(b.spine), memory.get('c2'), memory.get('r')]).toEqual(['c2y', 'c2y', 'c2y']);
   });
 
+  it('keeps the focus inside a subtree view, whose choices reach a view of the whole', () => {
+    const memory = new Memory(), t = fromHierarchy<N>(data, { key: (d) => d.k, length: (d) => d.len });
+    const ord = orderTree(t, 'insertion'), ix = (k: string) => t.indexOf(k), key = (i: number) => (i < 0 ? null : t.key(i));
+    const whole = new Navigator(simplify(ord), { memory }), sub = new Navigator(simplify(ord, { root: ix('c') }), { memory, wrap: true });
+    expect([key(sub.focus), key(sub.spine), sub.parentTarget]).toEqual(['c', 'c', -1]);
+    // Nothing outside is reachable: up stops, a focus outside lands on the root, and wrap stays among its children.
+    expect(sub.toParent()).toBe(false);
+    sub.focusOn(ix('a1'));
+    expect(key(sub.focus)).toBe('c');
+    sub.focusOn(ix('c3'));
+    expect([key(sub.prev), key(sub.next)]).toEqual(['c2', 'c1']);
+    expect(sub.toRoot()).toBe(true);
+    expect(key(sub.focus)).toBe('c');
+    // The choice was written above the subtree too, so the whole view at its root follows it.
+    expect([memory.get('r'), memory.get('c')]).toEqual(['c3', 'c3']);
+    expect(whole.sync(['r'])).toBe(true);
+    expect([key(whole.focus), key(whole.spine)]).toEqual(['r', 'c3']);
+  });
+
   it('walks sideways along the depth line from a terminal, through forks on it', () => {
     const { nav, state, key, ix } = setup();
     nav.focusOn(ix('b'));
@@ -403,12 +422,17 @@ describe('Navigator on a small tree', () => {
 });
 
 describe('Navigator random walks on fixtures', () => {
-  const cases = SHAPES.flatMap((shape) => (['cut', 'depth', 'nodes'] as const).map((mode) => [shape, mode] as const));
+  const cases = SHAPES.flatMap((shape) => (['cut', 'depth', 'nodes', 'subtree'] as const).map((mode) => [shape, mode] as const));
 
   it.each(cases)('%s, %s', (shape, how) => {
-    const mode = how === 'depth' ? 'depth' : 'cut', mid = how !== 'nodes';
+    const mode = how === 'depth' ? 'depth' : 'cut', mid = how === 'cut' || how === 'depth';
     const t = generate(shape, 150, 51);
-    const s = simplify(orderTree(t), { prune: pruneShort(t, 0.01 * t.maxDistance), snap: 0.08 * t.maxDistance });
+    const opts = { prune: pruneShort(t, 0.01 * t.maxDistance), snap: 0.08 * t.maxDistance };
+    // A subtree view: the largest fork below the root.
+    const whole = simplify(orderTree(t), opts);
+    const forks = Array.from({ length: t.size }, (_, i) => i).filter((i) => i !== t.root && whole.navigable(i) && !whole.terminal[i]);
+    const root = how === 'subtree' && forks.length ? forks.sort((a, b) => whole.termCount(b) - whole.termCount(a))[0]! : t.root;
+    const s = simplify(orderTree(t), { ...opts, root });
     const nav = new Navigator(s, { sideways: mode, midBranch: mid });
     const ord = s.ordering, r = rng(shape.length * 3 + (how === 'cut' ? 0 : how === 'depth' ? 1 : 2));
     const nodes = Array.from({ length: t.size }, (_, i) => i);
@@ -445,6 +469,10 @@ describe('Navigator random walks on fixtures', () => {
       expect(s.navigable(f)).toBe(true);
       expect(s.navigable(sp)).toBe(true);
       expect(ord.contains(f, sp)).toBe(true);
+      // The focus never leaves the subtree, and the memory above it leads into it.
+      expect(ord.contains(root, f)).toBe(true);
+      const above = nav.remembered(t.root);
+      if (above >= 0) expect(ord.contains(root, above)).toBe(true);
       const p = s.effParent[f]!;
       // Depth positions, which snapping moves; a snapped fork can sit level with its parent.
       expect(nav.focusDistance).toBeLessThanOrEqual(s.y[f]!);

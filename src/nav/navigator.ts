@@ -112,7 +112,7 @@ export class Navigator<T = unknown> {
     this.wraps = opts.wrap ?? false;
     this.ownMemory = !opts.memory;
     this.mem = opts.memory ?? new Memory();
-    if (simplified.tree.size) this.go(simplified.tree.root, {});
+    if (simplified.tree.size) this.go(simplified.root, {});
   }
 
   get simplified(): Simplified<T> {
@@ -254,7 +254,7 @@ export class Navigator<T = unknown> {
   }
 
   toRoot(): boolean {
-    return this.f >= 0 && this.focusOn(this.s.tree.root);
+    return this.f >= 0 && this.focusOn(this.s.root);
   }
 
   /**
@@ -342,7 +342,7 @@ export class Navigator<T = unknown> {
         if (this.ownMemory) this.mem.clear();
         this.f = this.sp = this.pr = -1;
         this.walk = false;
-        if (t.size) this.go(t.root, {});
+        if (t.size) this.go(s.root, {});
         else this.pv = this.nx = -1;
         return;
       }

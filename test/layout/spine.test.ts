@@ -186,6 +186,13 @@ describe('layoutSpine invariants on fixtures', () => {
         const e = layoutSpine(s, { spine: end, remembered: stopsAt });
         for (let a = end; a >= 0; a = t.parent(a)) expect(e.x[a]).toBe(e.x[end]);
         expect(crossings(s, e, strict)).toEqual([]);
+        // A subtree view, rooted at the fork, keeps them all as well.
+        const sub = simplify(ord, { ...(cfg.cut ? { prune: pruneShort(t, cfg.cut * t.maxDistance) } : {}), ...(cfg.comb ? { snap: cfg.comb * t.maxDistance } : {}), root: end });
+        const tip = sub.terminals[Math.floor(r() * sub.terminals.length)]!, l = layoutSpine(sub, { spine: tip, remembered: stopsAt });
+        for (let a = tip; a !== end; a = t.parent(a)) expect(l.x[a]).toBe(l.x[tip]);
+        expect(l.x[end]).toBe(l.x[tip]);
+        expect(l.width).toBeCloseTo(sub.terminals.length, 9);
+        expect(crossings(sub, l, strict)).toEqual([]);
       }
     }
   });
