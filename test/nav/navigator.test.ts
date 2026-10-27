@@ -38,16 +38,34 @@ function setup(opts: SimplifyOptions = {}, sideways: SidewaysMode = 'cut') {
 }
 
 describe('Navigator on a small tree', () => {
-  it('starts at the root with nothing chosen, sideways moves either side of the middle gap', () => {
-    const { nav, state, key } = setup();
+  it('starts at the root with nothing chosen, and proposes children sideways before going down', () => {
+    const { nav, state, key, ix } = setup();
     expect(state()).toEqual({ focus: 'r', spine: 'r', prev: 'a', next: 'b' });
     expect(nav.cutBelow).toBe(true);
-    expect(key(nav.remembered(nav.focus))).toBe(null);
-    // Down chooses the biggest child, and only that one level.
+    // Down needs a proposal first.
+    expect(nav.childTarget).toBe(-1);
+    expect(nav.toChild()).toBe(false);
+    // Sideways proposes without moving; the spine stops at the focus.
+    expect(nav.toNext()).toBe(true);
+    expect({ ...state(), proposal: key(nav.proposal) }).toEqual({ focus: 'r', spine: 'r', prev: 'a', next: 'c', proposal: 'b' });
+    nav.toNext();
+    expect(nav.toNext()).toBe(false);
     expect(key(nav.childTarget)).toBe('c');
+    // Down accepts it, one level.
     nav.toChild();
     expect(state()).toEqual({ focus: 'c', spine: 'c', prev: 'c1', next: 'c2' });
-    expect(key(nav.remembered(0))).toBe('c');
+    expect(key(nav.remembered(ix('r')))).toBe('c');
+    // A proposal left by going up is dropped, and was never remembered.
+    nav.toNext();
+    expect(key(nav.spine)).toBe('c');
+    nav.toParent();
+    expect({ ...state(), proposal: key(nav.proposal) }).toEqual({ focus: 'r', spine: 'c', prev: 'b', next: null, proposal: null });
+    expect(nav.remembered(ix('c'))).toBe(-1);
+    // Back at a chosen fork, down follows the spine, and a new proposal moves the spine's end up to the focus.
+    expect(key(nav.childTarget)).toBe('c');
+    nav.toPrev();
+    expect(key(nav.spine)).toBe('r');
+    expect(key(nav.childTarget)).toBe('b');
   });
 
   it('remembers the last spine inside each node, through simplification changes', () => {
@@ -68,22 +86,26 @@ describe('Navigator on a small tree', () => {
     expect(nav.remembered(other.indexOf('a'))).toBe(-1);
   });
 
-  it('moves down the spine and sideways along the depth line below the fork', () => {
-    const { nav, state, key } = setup();
-    expect(nav.toChild()).toBe(true);
-    expect(state()).toEqual({ focus: 'c', spine: 'c', prev: 'c1', next: 'c2' });
-    // the line just below c crosses a's children and b as well as c's children
-    expect(nav.levelNodes().map(key)).toEqual(['a1', 'a2', 'b', 'c1', 'c2', 'c3']);
-
+  it('walks sideways along the depth line from a terminal, through forks on it', () => {
+    const { nav, state, key, ix } = setup();
+    nav.focusOn(ix('b'));
+    expect(nav.levelNodes().map(key)).toEqual(['a1', 'a2', 'b', 'c2', 'c3']);
+    // c2 sits on the line: the walk lands on it and carries on.
+    nav.toNext();
+    expect(state()).toEqual({ focus: 'c2', spine: 'c2', prev: 'b', next: 'c3' });
+    expect(key(nav.childTarget)).toBe('c2');
+    nav.toNext();
+    expect(state()).toEqual({ focus: 'c3', spine: 'c3', prev: 'c2', next: null });
+    nav.toPrev();
+    // Down lands on the fork itself, and from there sideways proposes its children.
+    nav.toChild();
+    expect(state()).toEqual({ focus: 'c2', spine: 'c2', prev: 'c2x', next: 'c2y' });
+    expect(nav.childTarget).toBe(-1);
+    nav.focusOn(ix('c1'));
     expect(nav.toPrev()).toBe(true);
-    expect(state()).toEqual({ focus: 'c1', spine: 'c1', prev: 'b', next: 'c2' });
     // sideways moves land on the line, so partway up the branch
+    expect(state()).toEqual({ focus: 'b', spine: 'b', prev: 'a2', next: 'c1' });
     expect(nav.midBranch).toBe(true);
-    nav.toPrev();
-    nav.toPrev();
-    expect(state()).toEqual({ focus: 'a2', spine: 'a2', prev: 'a1', next: 'b' });
-    expect(nav.toPrev()).toBe(true);
-    expect(nav.toPrev()).toBe(false);
   });
 
   it('goes from partway up a branch to its node, then sideways at the node\'s depth', () => {
@@ -111,22 +133,24 @@ describe('Navigator on a small tree', () => {
   });
 
   it('steps by effective depth in depth mode', () => {
-    const { nav, key, state } = setup({}, 'depth');
-    nav.toChild();
+    const { nav, key, state, ix } = setup({}, 'depth');
+    nav.focusOn(ix('c1'));
     expect(nav.level).toBe(2);
     expect(nav.levelNodes().map(key)).toEqual(['a1', 'a2', 'c1', 'c2', 'c3']);
     nav.toPrev();
-    expect(state()).toEqual({ focus: 'c1', spine: 'c1', prev: 'a2', next: 'c2' });
+    expect(state()).toEqual({ focus: 'a2', spine: 'a2', prev: 'a1', next: 'c1' });
     expect(nav.midBranch).toBe(false);
     nav.setSideways('cut');
     expect(nav.sideways).toBe('cut');
-    expect(key(nav.prev)).toBe('b');
+    expect(key(nav.next)).toBe('c2x');
   });
 
   it('treats a comb head as one multi-way fork', () => {
     const { nav, state, key, ix } = setup({ combs: [{ head: 0, bottom: 1 }] });
     expect(nav.levelNodes().map(key)).toEqual(['a1', 'a2', 'b', 'c1', 'c2', 'c3']);
     expect(state()).toEqual({ focus: 'r', spine: 'r', prev: 'b', next: 'c1' });
+    nav.toNext();
+    nav.toNext();
     nav.toChild();
     expect(key(nav.focus)).toBe('c2');
     expect(key(nav.parentTarget)).toBe('r');
@@ -137,7 +161,7 @@ describe('Navigator on a small tree', () => {
 
   it('places sideways markers on the depth line', () => {
     const { nav, ix } = setup();
-    nav.toChild();
+    nav.focusOn(ix('c'));
     expect(nav.sidewaysDistance(ix('c1'))).toBeCloseTo(1, 6);
     expect(nav.sidewaysDistance(ix('c1'))).toBeGreaterThan(1);
   });
@@ -218,15 +242,17 @@ describe('Navigator on a small tree', () => {
     expect(nav.spine).toBe(0);
   });
 
-  it('copes with a fork whose spine path is all zero-length', () => {
+  it('proposes the children of a fork whose children are all zero-length', () => {
     const t = fromHierarchy<N>(
       { k: 'r', children: [{ k: 'x', len: 0, children: [{ k: 'x1', len: 0 }, { k: 'x2', len: 0 }] }, { k: 'y' }] },
       { key: (d) => d.k, length: (d) => d.len },
     );
     const nav = new Navigator(simplify(orderTree(t, 'insertion')));
     nav.focusOn(t.indexOf('x'));
-    expect(nav.cutBelow).toBe(false);
-    expect(nav.spine).toBe(t.indexOf('x'));
+    expect([nav.spine, nav.prev, nav.next]).toEqual(['x', 'x1', 'x2'].map((k) => t.indexOf(k)));
+    nav.toNext();
+    nav.toChild();
+    expect(nav.focus).toBe(t.indexOf('x2'));
   });
 });
 
@@ -249,19 +275,23 @@ describe('Navigator random walks on fixtures', () => {
       // Depth positions, which snapping moves; a snapped fork can sit level with its parent.
       expect(nav.focusDistance).toBeLessThanOrEqual(s.y[f]!);
       if (p >= 0 && s.y[f]! > s.y[p]!) expect(nav.focusDistance).toBeGreaterThan(s.y[p]!);
-      const list = nav.levelNodes(), i = list.findIndex((m) => ord.contains(m, sp));
-      if (i >= 0) {
-        expect(nav.prev).toBe(i > 0 ? list[i - 1] : -1);
-        expect(nav.next).toBe(i < list.length - 1 ? list[i + 1] : -1);
+      const pr = nav.proposal;
+      if (!nav.midBranch && !s.terminal[f] && nav.childTarget !== f) {
+        // At a fork: sideways proposes the children either side of the proposal, the spine's child, or the middle gap.
+        const ks = s.effChildren(f), cur = pr >= 0 ? pr : (ks.find((c) => ord.contains(c, sp)) ?? -1), k = ks.indexOf(cur);
+        if (pr >= 0) expect(s.effParent[pr]).toBe(f);
+        expect(nav.childTarget).toBe(cur);
+        expect(nav.prev).toBe((k >= 0 ? ks[k - 1] : ks[(ks.length >> 1) - 1]) ?? -1);
+        expect(nav.next).toBe((k >= 0 ? ks[k + 1] : ks[ks.length >> 1]) ?? -1);
       } else {
-        // A spine ending above the level sits in the middle gap of the level nodes inside it.
-        const inside = list.filter((m) => ord.contains(sp, m));
-        expect(inside.length).toBeGreaterThan(0);
-        const g = list.indexOf(inside[0]!) + (inside.length >> 1);
-        expect(nav.prev).toBe(g > 0 ? list[g - 1] : -1);
-        expect(nav.next).toBe(g < list.length ? list[g] : -1);
+        expect(pr).toBe(-1);
+        const level = nav.levelNodes(), i = level.findIndex((m) => ord.contains(m, sp));
+        expect(i).toBeGreaterThanOrEqual(0);
+        expect(nav.prev).toBe(i > 0 ? level[i - 1] : -1);
+        expect(nav.next).toBe(i < level.length - 1 ? level[i + 1] : -1);
       }
       // the level is an antichain: no member contains another
+      const list = nav.levelNodes();
       for (let k = 1; k < list.length; k++) expect(ord.prePos[list[k]!]!).toBeGreaterThanOrEqual(ord.preEnd[list[k - 1]!]!);
     };
 
@@ -277,7 +307,7 @@ describe('Navigator random walks on fixtures', () => {
       }
       check();
       // child then parent comes back to the same node
-      if (step % 10 === 0 && !nav.midBranch && nav.childTarget >= 0) {
+      if (step % 10 === 0 && !nav.midBranch && nav.childTarget >= 0 && nav.childTarget !== nav.focus) {
         const f = nav.focus;
         nav.toChild();
         nav.toParent();
@@ -286,8 +316,8 @@ describe('Navigator random walks on fixtures', () => {
     }
 
     // walking sideways visits the whole level in order, both ways
-    // From a gap, step onto the level first.
-    if (!nav.levelNodes().some((m) => ord.contains(m, nav.spine))) nav.toNext();
+    // From a terminal, the walk crosses forks on its line too.
+    nav.focusOn(s.terminals[Math.floor(r() * s.terminals.length)]!);
     const list = nav.levelNodes(), start = list.findIndex((m) => ord.contains(m, nav.spine));
     const seen = [list[start]];
     while (nav.toNext()) seen.push(nav.focus);

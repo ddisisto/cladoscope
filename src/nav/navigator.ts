@@ -6,14 +6,21 @@
  * fork not yet chosen past. Moving the focus keeps the spine where it can,
  * else returns to the last spine end used inside that node, else ends at the
  * node itself, so moving through a fork never chooses anything below it.
- * Moving down from a spine's end chooses one child.
  *
- * Up and down move along the spine. Sideways moves step between the nodes
- * at one level of the tree, in display order. The level is either a depth
- * line (`cut`: the branches crossing one distance from the root) or an
- * effective depth (`depth`: nodes the same number of forks from the root).
- * A sideways move keeps the level, so repeated moves walk across it. A comb
- * head is one multi-way fork whose children are its teeth.
+ * Every step is chosen by hand. At a fork, sideways moves propose one of its
+ * children without moving: the spine lines up with it, but nothing is
+ * chosen. Down accepts the proposal (or follows the spine, where it already
+ * runs below), and is unavailable until there is one. Leaving the fork any
+ * other way drops the proposal. A comb head is one multi-way fork whose
+ * children are its teeth.
+ *
+ * Elsewhere (at a terminal, or partway up a branch) sideways moves step
+ * between the nodes at one level of the tree, in display order. The level is
+ * either a depth line (`cut`: the branches crossing one distance from the
+ * root) or an effective depth (`depth`: nodes the same number of forks from
+ * the root). A sideways move keeps the level, so repeated moves walk across
+ * it; a fork reached on the walk is treated like a point on its branch, so
+ * the walk continues, and down lands on the fork itself.
  */
 
 import type { Simplified } from '../model/simplify.js';
@@ -40,6 +47,8 @@ export class Navigator<T = unknown> {
   private f = -1;
   private fy = 0;
   private sp = -1;
+  private pr = -1;
+  private walk = false;
   private cut = 0;
   private below = false;
   private lvl = 0;
@@ -67,11 +76,19 @@ export class Navigator<T = unknown> {
   get midBranch(): boolean {
     return this.f >= 0 && this.fy < this.s.y[this.f]!;
   }
-  /** The spine's end: a terminal, or a fork not yet chosen past; -1 for an empty tree. */
+  /**
+   * The spine's end: a terminal, or a fork not yet chosen past; -1 for an
+   * empty tree. While a proposal leads away from it, the spine ends at the
+   * focus.
+   */
   get spine(): number {
-    return this.sp;
+    return this.pr >= 0 && !this.s.ordering.contains(this.pr, this.sp) ? this.f : this.sp;
   }
-  /** Sideways neighbours, or -1. */
+  /** The child of the focus fork that sideways moves have proposed, or -1. */
+  get proposal(): number {
+    return this.pr;
+  }
+  /** Where sideways moves go, or -1: the children to propose at a fork, else the neighbours on the level. */
   get prev(): number {
     return this.pv;
   }
@@ -101,16 +118,17 @@ export class Navigator<T = unknown> {
   }
 
   /**
-   * Where `toChild` goes: the focus itself when partway up its branch, else
-   * the child on the spine, or the biggest child where the spine ends at the
-   * focus; -1 at a terminal.
+   * Where `toChild` goes: the focus itself when partway up its branch or
+   * reached on a sideways walk, else the proposal, or the child on the
+   * spine; -1 at a terminal, or at a fork with neither.
    */
   get childTarget(): number {
     if (this.f < 0) return -1;
     if (this.midBranch) return this.f;
     if (this.s.terminal[this.f]) return -1;
-    const ks = this.s.effChildren(this.f);
-    return ks.find((c) => this.s.ordering.contains(c, this.sp)) ?? this.biggest(ks);
+    if (this.walk) return this.f;
+    if (this.pr >= 0) return this.pr;
+    return this.s.effChildren(this.f).find((c) => this.s.ordering.contains(c, this.sp)) ?? -1;
   }
   get sideways(): SidewaysMode {
     return this.mode;
@@ -165,11 +183,11 @@ export class Navigator<T = unknown> {
   }
 
   toPrev(): boolean {
-    return this.pv >= 0 && this.changes(() => this.go(this.pv, { keep: true }));
+    return this.step(this.pv);
   }
 
   toNext(): boolean {
-    return this.nx >= 0 && this.changes(() => this.go(this.nx, { keep: true }));
+    return this.step(this.nx);
   }
 
   toRoot(): boolean {
@@ -207,7 +225,8 @@ export class Navigator<T = unknown> {
       const s = simplified, t = s.tree;
       if (!sameTree || this.f < 0) {
         this.memory.clear();
-        this.f = this.sp = -1;
+        this.f = this.sp = this.pr = -1;
+        this.walk = false;
         if (t.size) this.go(t.root, {});
         else this.pv = this.nx = -1;
         return;
@@ -219,6 +238,8 @@ export class Navigator<T = unknown> {
       }
       const p = s.effParent[f]!;
       if (p >= 0 && this.fy <= this.s.y[p]!) this.fy = this.s.y[f]!;
+      if (this.pr >= 0 && !(s.navigable(this.pr) && s.effParent[this.pr] === f)) this.pr = -1;
+      this.walk = false;
       // A spine end that is hidden moves up to its nearest navigable node; one that was collapsed and
       // is now a fork again follows its memory back down.
       let sp = s.navNode(this.sp);
@@ -231,9 +252,10 @@ export class Navigator<T = unknown> {
 
   // Run a mutation and report whether the visible state changed.
   private changes(fn: () => void): boolean {
-    const before = [this.f, this.fy, this.sp, this.pv, this.nx, this.cut, this.lvl, this.mode].join();
+    const state = () => [this.f, this.fy, this.sp, this.pr, this.walk, this.pv, this.nx, this.cut, this.lvl, this.mode].join();
+    const before = state();
     fn();
-    return before !== [this.f, this.fy, this.sp, this.pv, this.nx, this.cut, this.lvl, this.mode].join();
+    return before !== state();
   }
 
   private go(node: number, o: FocusOptions & { keep?: boolean }): void {
@@ -250,6 +272,8 @@ export class Navigator<T = unknown> {
     else sp = this.recall(n);
     this.f = n;
     this.fy = fy;
+    this.pr = -1;
+    this.walk = !!o.keep;
     this.setSpineEnd(sp);
     if (o.keep) this.neighbours();
     else this.refresh();
@@ -270,17 +294,20 @@ export class Navigator<T = unknown> {
     return r >= 0 ? r : n;
   }
 
-  // The child with the most terminals.
-  private biggest(ks: readonly number[]): number {
-    let best = -1, most = -1;
-    for (const c of ks) {
-      const k = this.s.termCount(c);
-      if (k > most) {
-        most = k;
-        best = c;
-      }
-    }
-    return best;
+  // Whether the focus is at a fork, where sideways moves propose a child.
+  private atFork(): boolean {
+    return this.f >= 0 && !this.walk && !this.s.terminal[this.f] && this.fy === this.s.y[this.f];
+  }
+
+  // A sideways move: a proposal at a fork, else a step along the level.
+  private step(n: number): boolean {
+    if (n < 0) return false;
+    return this.changes(() => {
+      if (this.atFork()) {
+        this.pr = n;
+        this.neighbours();
+      } else this.go(n, { keep: true });
+    });
   }
 
   // Set the sideways level from the focus, then find the neighbours.
@@ -301,30 +328,23 @@ export class Navigator<T = unknown> {
       this.lvl = s.effDepth[n]! + 1;
     }
     this.neighbours();
-    // A fork whose spine path is all zero-length has nothing below it to cross; use the fork's own level.
-    if (this.mode === 'cut' && this.below && this.pv < 0 && this.nx < 0 && !this.levelNodes().some((m) => s.ordering.contains(m, this.sp) || s.ordering.contains(this.sp, m))) {
-      this.cut = y;
-      this.below = false;
-      this.neighbours();
-    }
   }
 
-  // The neighbours of the level node on the spine. A spine ending above the
-  // level sits in the middle gap between the level nodes inside its end (see
-  // `layoutSpine`), so they are the two nodes either side of that gap.
+  // At a fork, the children either side of the proposal, or of the child on
+  // the spine; with neither, either side of the middle gap the fork sits in
+  // (see `layoutSpine`). Elsewhere, the neighbours of the level node on the
+  // spine.
   private neighbours(): void {
-    const list = this.levelNodes(), sp = this.sp, ord = this.s.ordering;
-    const i = list.findIndex((m) => ord.contains(m, sp));
-    if (i >= 0) {
-      this.pv = i > 0 ? list[i - 1]! : -1;
-      this.nx = i < list.length - 1 ? list[i + 1]! : -1;
+    const s = this.s, ord = s.ordering, sp = this.sp;
+    if (this.atFork()) {
+      const ks = s.effChildren(this.f), cur = this.pr >= 0 ? this.pr : (ks.find((c) => ord.contains(c, sp)) ?? -1);
+      const i = ks.indexOf(cur), g = ks.length >> 1;
+      this.pv = (i >= 0 ? ks[i - 1] : ks[g - 1]) ?? -1;
+      this.nx = (i >= 0 ? ks[i + 1] : ks[g]) ?? -1;
       return;
     }
-    const a = list.findIndex((m) => ord.contains(sp, m));
-    let b = a;
-    while (b + 1 < list.length && ord.contains(sp, list[b + 1]!)) b++;
-    const g = a + Math.floor((b - a + 1) / 2);
-    this.pv = a >= 0 && g > 0 ? list[g - 1]! : -1;
-    this.nx = a >= 0 && g < list.length ? list[g]! : -1;
+    const list = this.levelNodes(), i = list.findIndex((m) => ord.contains(m, sp));
+    this.pv = i > 0 ? list[i - 1]! : -1;
+    this.nx = i >= 0 && i < list.length - 1 ? list[i + 1]! : -1;
   }
 }

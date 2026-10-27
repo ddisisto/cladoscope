@@ -20,6 +20,11 @@ import type { Simplified } from '../model/simplify.js';
 export interface LayoutOptions {
   /** Navigable node to pull the path to straight, normally a terminal. Omit for a plain layout with no spine. */
   spine?: number;
+  /**
+   * A child of a spine that ends at a fork, proposed but not chosen
+   * (`Navigator.proposal`): the spine lines up with it.
+   */
+  proposed?: number;
   /** Width of each terminal's slot, by node index. Defaults to 1. */
   slotWidth?: (i: number) => number;
   /**
@@ -47,6 +52,8 @@ export class Layout<T = unknown> {
   readonly width: number;
   /** The spine's end, or -1. */
   readonly spine: number;
+  /** The proposed child the spine lines up with, or -1. */
+  readonly proposed: number;
   /** Nodes on the path from the root to the spine's end, hidden or not. */
   readonly onSpine: Uint8Array;
 
@@ -60,6 +67,8 @@ export class Layout<T = unknown> {
       throw new Error(`Spine must end at a navigable node, got node ${spine}`);
     }
     this.spine = spine;
+    const proposed = opts.proposed ?? -1;
+    this.proposed = spine >= 0 && proposed >= 0 && s.navigable(proposed) && s.effParent[proposed] === spine ? proposed : -1;
 
     this.slotStart = new Float64Array(terms.length);
     const slotX = new Float64Array(terms.length), edge = opts.place === 'edge';
@@ -105,7 +114,7 @@ export class Layout<T = unknown> {
         }
         // A remembered node is followed through the child holding it, so that child sits on it too.
         // At the edge, a fork sits on its first child, so a line continues straight into it.
-        const r = rem[i]!;
+        const r = i === spine && this.proposed >= 0 ? this.proposed : rem[i]!;
         if (r >= 0) x[i] = Math.min(Math.max(x[r]!, lo), hi);
         else if (edge) x[i] = lo;
         else if (stops[i] && ks.length > 1) {

@@ -625,7 +625,7 @@ export class Cladoscope<T = unknown> {
   private relayout(animate: boolean): void {
     const s = this.simplified_, n = this.tree_.size, nav = this.nav;
     this.layout_ = layoutSpine(s, {
-      ...(this.nav.spine >= 0 ? { spine: this.nav.spine } : {}),
+      ...(this.nav.spine >= 0 ? { spine: this.nav.spine, proposed: this.nav.proposal } : {}),
       ...(this.opts.trace !== false ? { remembered: (i: number) => nav.remembered(i) } : {}),
       ...(this.opts.draw?.lines === 'gutter' ? { place: 'edge' as const } : {}),
     });
@@ -740,7 +740,7 @@ export class Cladoscope<T = unknown> {
   }
 
   private navigated(): void {
-    if (this.nav.spine !== this.layout_.spine) this.relayout(true);
+    if (this.nav.spine !== this.layout_.spine || this.nav.proposal !== this.layout_.proposed) this.relayout(true);
     else this.retargetLens(true);
     if (!this.atFit) this.follow();
     this.afterChange();
