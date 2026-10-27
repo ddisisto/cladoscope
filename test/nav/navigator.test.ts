@@ -3,7 +3,8 @@ import { fromHierarchy } from '../../src/model/build.js';
 import { orderTree } from '../../src/model/order.js';
 import { pruneShort, simplify, type SimplifyOptions } from '../../src/model/simplify.js';
 import { Navigator, type SidewaysMode } from '../../src/nav/navigator.js';
-import { Tree } from '../../src/model/tree.js';
+import { Tree, type NodeKey } from '../../src/model/tree.js';
+import { Memory } from '../../src/nav/memory.js';
 import { SHAPES, generate, rng } from '../fixtures/generators.js';
 
 interface N {
@@ -84,6 +85,46 @@ describe('Navigator on a small tree', () => {
     const other = fromHierarchy<N>(data, { key: (d) => d.k, length: (d) => d.len });
     nav.update(simplify(orderTree(other, 'insertion')));
     expect(nav.remembered(other.indexOf('a'))).toBe(-1);
+  });
+
+  it('keeps a given memory by node key, across new trees, seeds and snapshots', () => {
+    const memory = new Memory();
+    const events: NodeKey[][] = [];
+    memory.on('change', (e) => events.push(e.keys));
+    const build = () => fromHierarchy<N>(data, { key: (d) => d.k, length: (d) => d.len });
+    const t = build(), nav = new Navigator(simplify(orderTree(t, 'insertion')), { memory });
+    expect(nav.memory).toBe(memory);
+    // One spine change writes every ancestor, in one event.
+    nav.setSpine(t.indexOf('c2x'));
+    expect(events).toEqual([['c2', 'c', 'r']]);
+    expect(memory.get('r')).toBe('c2x');
+    nav.setSpine(t.indexOf('c3'));
+    expect(events[1]).toEqual(['c', 'r']);
+    // A new tree object with the same keys starts at the root, with the spine where the memory leads.
+    const other = build();
+    nav.update(simplify(orderTree(other, 'insertion')));
+    expect([nav.focus, other.key(nav.spine), other.key(nav.remembered(other.indexOf('c2')))]).toEqual([other.root, 'c3', 'c2x']);
+
+    // Defaults seed only what is unset; a snapshot applies over them. Unknown keys are ignored.
+    const settings = new Memory();
+    expect(settings.seed([['c', 'c1'], ['c2', 'c2y'], ['zz', 'a1']])).toBe(true);
+    expect(settings.seed([['c', 'c3'], ['a', 'a2']])).toBe(true);
+    expect(settings.snapshot()).toEqual([['c', 'c1'], ['c2', 'c2y'], ['zz', 'a1'], ['a', 'a2']]);
+    settings.restore(JSON.parse(JSON.stringify(memory.snapshot())));
+    expect([settings.get('c'), settings.get('a'), settings.get('zz')]).toEqual(['c3', 'a2', 'a1']);
+    expect(settings.restore(memory.snapshot())).toBe(false);
+    // Swapping the memory in keeps the focus and leads the spine down from it.
+    nav.focusOn(other.indexOf('a'));
+    nav.update(nav.simplified, { memory: settings });
+    expect(other.key(nav.spine)).toBe('a2');
+    expect(other.key(nav.remembered(other.root))).toBe('a2');
+    // The old memory is no longer written, and a given memory survives a new tree.
+    nav.setSpine(other.indexOf('a1'));
+    expect(memory.get('a')).toBeUndefined();
+    nav.update(simplify(orderTree(build(), 'insertion')));
+    expect(settings.get('a')).toBe('a1');
+    expect(settings.clear()).toBe(true);
+    expect(settings.size).toBe(0);
   });
 
   it('walks sideways along the depth line from a terminal, through forks on it', () => {

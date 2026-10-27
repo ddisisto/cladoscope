@@ -36,7 +36,9 @@
  * the walk continues, and down lands on the fork itself.
  */
 
+import type { NodeKey } from '../model/tree.js';
 import type { Simplified } from '../model/simplify.js';
+import { Memory } from './memory.js';
 
 export type SidewaysMode = 'cut' | 'depth';
 
@@ -51,6 +53,11 @@ export interface NavigatorOptions {
   midBranch?: boolean;
   /** Let sideways moves past the edge of the tree come round from the other side. Off by default. */
   wrap?: boolean;
+  /**
+   * Memory to read and write, kept when the tree is replaced. Defaults to a
+   * private one, cleared with each new tree.
+   */
+  memory?: Memory;
 }
 
 export interface FocusOptions {
@@ -83,7 +90,8 @@ export class Navigator<T = unknown> {
   private entry = 0;
   private run: Step[] = [];
   /** For each node, the last spine end inside it. */
-  private readonly memory = new Map<number, number>();
+  private mem: Memory;
+  private ownMemory: boolean;
   private f = -1;
   private fy = 0;
   private sp = -1;
@@ -100,11 +108,16 @@ export class Navigator<T = unknown> {
     this.mode = opts.sideways ?? 'cut';
     this.mid = opts.midBranch ?? false;
     this.wraps = opts.wrap ?? false;
+    this.ownMemory = !opts.memory;
+    this.mem = opts.memory ?? new Memory();
     if (simplified.tree.size) this.go(simplified.tree.root, {});
   }
 
   get simplified(): Simplified<T> {
     return this.s;
+  }
+  get memory(): Memory {
+    return this.mem;
   }
   /** The focused node, or -1 for an empty tree. */
   get focus(): number {
@@ -148,17 +161,19 @@ export class Navigator<T = unknown> {
   /**
    * The last spine end inside node `n` (`n` itself for a terminal),
    * following the memory down to where it stops, or -1 if the spine has not
-   * ended inside it. The memory lasts until the tree is replaced.
+   * ended inside it. Entries for keys not in the tree, or not below the
+   * node, are ignored.
    */
   remembered(n: number): number {
-    const s = this.s, ord = s.ordering;
+    const s = this.s, t = s.tree, ord = s.ordering;
     for (let m = n; ; ) {
       if (s.terminal[m]) return m;
-      let next = this.memory.get(m);
+      const k = this.mem.get(t.key(m));
+      let next = k === undefined ? -1 : t.indexOf(k);
       // A remembered spine that is now hidden leads to its nearest navigable node.
-      if (next !== undefined && !s.navigable(next)) next = s.navNode(next);
-      // Memory always points strictly down the tree, so this ends.
-      if (next === undefined || next === m || !ord.contains(m, next)) return m === n ? -1 : m;
+      if (next >= 0 && !s.navigable(next)) next = s.navNode(next);
+      // Followed entries always point strictly down the tree, so this ends.
+      if (next < 0 || next === m || !ord.contains(m, next)) return m === n ? -1 : m;
       m = next;
     }
   }
@@ -284,16 +299,23 @@ export class Navigator<T = unknown> {
   /**
    * Move to a new simplification of the same tree (after the tree grows, or
    * prune, collapse, combs or sibling order change), keeping the focus and
-   * spine on things that still exist. A different tree starts over at the root.
+   * spine on things that still exist. A different tree starts over at the
+   * root, with the spine where the memory leads; `memory` replaces the
+   * memory, else a private one is cleared and a given one kept.
    */
-  update(simplified: Simplified<T>): boolean {
+  update(simplified: Simplified<T>, opts: { memory?: Memory } = {}): boolean {
     return this.changes(() => {
       this.run = [];
+      const swapped = !!opts.memory && opts.memory !== this.mem;
+      if (opts.memory) {
+        this.mem = opts.memory;
+        this.ownMemory = false;
+      }
       const sameTree = simplified.tree === this.s.tree, wasTerminal = this.sp >= 0 && this.s.terminal[this.sp] === 1;
       this.s = simplified;
       const s = simplified, t = s.tree;
       if (!sameTree || this.f < 0) {
-        this.memory.clear();
+        if (this.ownMemory) this.mem.clear();
         this.f = this.sp = this.pr = -1;
         this.walk = false;
         if (t.size) this.go(t.root, {});
@@ -313,7 +335,8 @@ export class Navigator<T = unknown> {
       // is now a fork again follows its memory back down.
       let sp = s.navNode(this.sp);
       if (sp !== this.sp || (wasTerminal && !s.terminal[sp])) sp = this.recall(sp);
-      if (!s.ordering.contains(f, sp)) sp = this.recall(f);
+      // A new memory leads the spine down from the focus.
+      if (swapped || !s.ordering.contains(f, sp)) sp = this.recall(f);
       this.setSpineEnd(sp);
       this.refresh();
     });
@@ -356,7 +379,9 @@ export class Navigator<T = unknown> {
   private setSpineEnd(sp: number): void {
     if (sp === this.sp) return;
     this.sp = sp;
-    for (let a = this.s.tree.parent(sp); a >= 0; a = this.s.tree.parent(a)) this.memory.set(a, sp);
+    const t = this.s.tree, k = t.key(sp), w: [NodeKey, NodeKey][] = [];
+    for (let a = t.parent(sp); a >= 0; a = t.parent(a)) w.push([t.key(a), k]);
+    this.mem.restore(w);
   }
 
   // The remembered spine end inside navigable node n, else n itself.

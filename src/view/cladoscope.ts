@@ -15,6 +15,7 @@ import { orderTree, type Ordering, type SiblingOrder } from '../model/order.js';
 import { simplify, type Simplified, type SimplifyOptions } from '../model/simplify.js';
 import type { Tree } from '../model/tree.js';
 import { Navigator, type FocusOptions, type SidewaysMode } from '../nav/navigator.js';
+import type { Memory } from '../nav/memory.js';
 import { fitAll, fitRegion, leafDirection, lerpCamera, projectionFor, type Anchor, type Camera, type FitOptions, type Frame, type Shape } from './camera.js';
 import { topClades } from './helpers.js';
 import { hitTest } from './hit.js';
@@ -51,6 +52,12 @@ export interface CladoscopeOptions<T> {
   wrap?: boolean;
   /** How sideways moves pick a level, with `midBranch`. */
   sideways?: SidewaysMode;
+  /**
+   * Navigation memory to read and write (see `Memory`), kept across new
+   * trees. Defaults to a private one, cleared with each new tree. Read only
+   * when the view is made; `setTree` can swap it.
+   */
+  memory?: Memory;
   orientation?: Orientation;
   /** 0 is a straight strip, 1 a closed circle. */
   bend?: number;
@@ -251,6 +258,7 @@ export class Cladoscope<T = unknown> {
   private ordering_!: Ordering<T>;
   private simplified_!: Simplified<T>;
   private nav!: Navigator<T>;
+  private nextMemory: Memory | undefined;
   private layout_!: Layout<T>;
   private clades: Int16Array = new Int16Array(0);
 
@@ -389,9 +397,10 @@ export class Cladoscope<T = unknown> {
     this.afterChange();
   }
 
-  /** Show a different tree. */
-  setTree(tree: Tree<T>): void {
+  /** Show a different tree, optionally with its own memory: keep one memory per tree to switch between trees without losing choices. */
+  setTree(tree: Tree<T>, opts: { memory?: Memory } = {}): void {
     this.tree_ = tree;
+    this.nextMemory = opts.memory;
     this.atFit = true;
     this.x = this.xFrom = this.xTo = new Float64Array(0);
     this.rebuild(false);
@@ -633,8 +642,15 @@ export class Cladoscope<T = unknown> {
     this.ordering_ = orderTree(tree, this.opts.order ?? 'deepest-first', this.ordering_?.tree === tree ? this.ordering_ : undefined);
     this.simplified_ = simplify(this.ordering_, this.simplifyOptions());
     this.clades = this.opts.colourClades === false ? new Int16Array(tree.size).fill(-1) : topClades(this.ordering_);
-    if (!this.nav) this.nav = new Navigator(this.simplified_, { ...(this.opts.sideways ? { sideways: this.opts.sideways } : {}), midBranch: !!this.opts.midBranch, wrap: !!this.opts.wrap });
-    else this.nav.update(this.simplified_);
+    if (!this.nav)
+      this.nav = new Navigator(this.simplified_, {
+        ...(this.opts.sideways ? { sideways: this.opts.sideways } : {}),
+        ...(this.opts.memory ? { memory: this.opts.memory } : {}),
+        midBranch: !!this.opts.midBranch,
+        wrap: !!this.opts.wrap,
+      });
+    else this.nav.update(this.simplified_, this.nextMemory ? { memory: this.nextMemory } : {});
+    this.nextMemory = undefined;
     this.relayout(animate);
   }
 

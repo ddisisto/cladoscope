@@ -1,5 +1,5 @@
 // Bare demo for the view, built on the public API.
-import { Cladoscope, fromHierarchy, pruneShort, type Orientation, type SiblingOrder, type SidewaysMode, type SimplifyOptions } from '../src/index.js';
+import { Cladoscope, Memory, fromHierarchy, pruneShort, type Orientation, type SiblingOrder, type SidewaysMode, type SimplifyOptions } from '../src/index.js';
 import { generate, type GenNode, type Shape } from '../test/fixtures/generators.js';
 
 const $ = <E extends HTMLElement>(id: string) => document.getElementById(id) as E;
@@ -7,7 +7,14 @@ const stage = $('stage');
 let seed = 7;
 
 const newTree = () => generate($<HTMLSelectElement>('shape').value as Shape, +$<HTMLSelectElement>('size').value, seed);
-const view = new Cladoscope<GenNode>(stage, newTree(), { label: (i) => 'n' + i, wheel: 'navigate' });
+// One memory per generated tree, so going back to a shape, size and seed finds the spine where it was left.
+const memories = new Map<string, Memory>();
+const memory = () => {
+  const id = [$<HTMLSelectElement>('shape').value, $<HTMLSelectElement>('size').value, seed].join();
+  if (!memories.has(id)) memories.set(id, new Memory());
+  return memories.get(id)!;
+};
+const view = new Cladoscope<GenNode>(stage, newTree(), { label: (i) => 'n' + i, wheel: 'navigate', memory: memory() });
 
 // Sliders are quadratic so the fine end has more travel; the maximum is half the tree's depth.
 const sliderLen = (id: string) => 0.5 * Math.pow(+$<HTMLInputElement>(id).value / 200, 2) * view.tree.maxDistance;
@@ -53,7 +60,7 @@ const regrid = () => {
 $('grid').addEventListener('input', regrid);
 $('snap').addEventListener('change', regrid);
 const reload = () => {
-  view.setTree(newTree());
+  view.setTree(newTree(), { memory: memory() });
   $('gridV').textContent = gridSpacing() > 0 ? fmt(gridSpacing()) : 'auto';
   view.setOptions({ simplify: simplifyOptions(), grid: gridSpacing(), snap: $<HTMLInputElement>('snap').checked });
   readout();
