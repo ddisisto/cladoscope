@@ -1,0 +1,180 @@
+/**
+ * A Cladoscope's options as a tree, so a Cladoscope can configure a
+ * Cladoscope.
+ *
+ * Groups follow the options' own structure, and each setting is a fork of
+ * value leaves: its value is the leaf its fork remembers (see `Memory`).
+ * Keys are paths under a prefix, so several elements' trees can share one
+ * memory. Seed the memory with `optionDefaults`, and turn it back into
+ * options with `readOptions`, to apply every choice with one `setOptions`.
+ */
+
+import { fromHierarchy } from '../model/build.js';
+import type { NodeKey, Tree } from '../model/tree.js';
+import type { Memory } from '../nav/memory.js';
+import type { CladoscopeOptions, DrawOptions } from './cladoscope.js';
+import type { Lens } from './lens.js';
+
+export type OptionValue = string | number | boolean;
+
+/** How a setting is best shown as a control. */
+export type OptionControl = 'toggle' | 'radio' | 'slider';
+
+export interface OptionNode {
+  /** Path key: `prefix/group/setting/value`. */
+  key: string;
+  label: string;
+  /** On a setting: the option's path, such as `draw.lines`. */
+  option?: string;
+  control?: OptionControl;
+  /** On a setting measured in tree distance: its values are fractions of the tree's depth. */
+  relative?: boolean;
+  /** On a value leaf. */
+  value?: OptionValue;
+  /** On the leaf holding the setting's default. */
+  default?: true;
+  children?: OptionNode[];
+}
+
+interface Setting<V extends OptionValue> {
+  label: string;
+  control: OptionControl;
+  values: readonly V[];
+  default: V;
+  format?: (v: V) => string;
+  relative?: boolean;
+}
+
+// Every option, described or explicitly left out (null), so a new option
+// can't go undescribed. Top-level settings name their group.
+type Spec<O> = { [K in keyof O]-?: [Extract<NonNullable<O[K]>, OptionValue>] extends [never] ? null : Setting<Extract<NonNullable<O[K]>, OptionValue>> | null };
+type Top = Omit<CladoscopeOptions<unknown>, 'draw' | 'lens'>;
+
+const toggle = (label: string, d: boolean): Setting<boolean> => ({ label, control: 'toggle', values: [true, false], default: d, format: (v) => (v ? 'on' : 'off') });
+const radio = <V extends string>(label: string, values: readonly V[], d: V): Setting<V> => ({ label, control: 'radio', values, default: d });
+const steps = (from: number, to: number, step: number) => Array.from({ length: Math.round((to - from) / step) + 1 }, (_, k) => +(from + k * step).toFixed(10));
+const fixed2 = (v: number) => v.toFixed(2);
+
+const GROUPS = [
+  ['layout', 'Layout'],
+  ['navigation', 'Navigation'],
+  ['lens', 'Lens'],
+  ['draw', 'Draw'],
+  ['grid', 'Depth grid'],
+  ['appearance', 'Appearance'],
+  ['input', 'Input'],
+] as const;
+type Group = (typeof GROUPS)[number][0];
+
+const TOP: { [K in keyof Top]-?: (Spec<Top>[K] & { group: Group }) | null } = {
+  orientation: { group: 'layout', ...radio('Orientation', ['down', 'up', 'right', 'left'], 'down') },
+  bend: { group: 'layout', label: 'Bend', control: 'slider', values: steps(0, 1, 0.05), default: 0, format: fixed2 },
+  anchor: { group: 'layout', ...radio('Anchor', ['spine', 'free', 'still'], 'spine') },
+  spineAt: { group: 'layout', label: 'Spine position', control: 'slider', values: steps(0, 1, 0.05), default: 0.5, format: fixed2 },
+  spineWidth: { group: 'layout', label: 'Spine width', control: 'slider', values: [0, 20, 40, 80, 120, 160, 240, 320], default: 0, format: (v) => (v ? `${v}px` : 'line') },
+  order: { group: 'layout', ...radio('Sibling order', ['deepest-first', 'deepest-last', 'largest-first', 'insertion'], 'deepest-first') },
+  midBranch: { group: 'navigation', ...toggle('Along branches', false) },
+  wrap: { group: 'navigation', ...toggle('Wrap round', false) },
+  sideways: { group: 'navigation', ...radio('Sideways by', ['cut', 'depth'], 'cut') },
+  trace: { group: 'navigation', ...toggle("Where you've been", true) },
+  wheel: { group: 'navigation', ...radio('Wheel', ['scroll', 'navigate'], 'scroll') },
+  panAcross: { group: 'navigation', ...toggle('Pan across', false) },
+  grid: { group: 'grid', label: 'Spacing', control: 'slider', values: [0, 0.01, 0.02, 0.05, 0.1, 0.2, 0.25, 0.5], default: 0, format: (v) => (v ? `${v * 100}%` : 'auto'), relative: true },
+  snap: { group: 'grid', ...toggle('Snap forks', false) },
+  scheme: { group: 'appearance', ...radio('Scheme', ['auto', 'light', 'dark'], 'auto') },
+  colourClades: { group: 'appearance', ...toggle('Colour clades', true) },
+  keyboard: { group: 'input', ...toggle('Keyboard', true) },
+  pointer: { group: 'input', ...toggle('Pointer', true) },
+  // The page's business: data-dependent, functions, or objects.
+  simplify: null,
+  root: null,
+  memory: null,
+  label: null,
+  branchLabel: null,
+  theme: null,
+  // Left out so the view keeps its reduced-motion default.
+  duration: null,
+};
+
+const strength = (label: string): Setting<number> => ({ label, control: 'slider', values: [1, 1.5, 2, 3, 4, 6, 8], default: 1, format: (v) => (v === 1 ? 'off' : `${v}×`) });
+const LENS: Spec<Lens> = {
+  depth: strength('Depth'),
+  leaf: strength('Leaves'),
+  shape: radio('Shape', ['clade', 'smooth'], 'clade'),
+  centre: radio('Centre', ['focus', 'pointer'], 'focus'),
+};
+
+const DRAW: Spec<DrawOptions> = {
+  lines: radio('Lines', ['branches', 'gutter', 'none'], 'branches'),
+  lanes: radio('Lanes', ['none', 'outline', 'fill'], 'none'),
+  reach: radio('Lane reach', ['tip', 'full'], 'full'),
+  axis: toggle('Axis', true),
+  cut: toggle('Level line', true),
+  markers: toggle('Markers', true),
+  tipLabels: toggle('Tip labels', true),
+  margins: { label: 'Margins', control: 'toggle', values: [true, false], default: true, format: (v) => (v ? 'on' : 'off') },
+};
+
+function setting<V extends OptionValue>(key: string, option: string, s: Setting<V>): OptionNode {
+  return {
+    key,
+    label: s.label,
+    option,
+    control: s.control,
+    ...(s.relative ? { relative: true } : {}),
+    children: s.values.map((v) => ({ key: `${key}/${String(v)}`, label: s.format ? s.format(v) : String(v), value: v, ...(v === s.default ? { default: true as const } : {}) })),
+  };
+}
+
+/** The options as plain data, keyed under `prefix`. */
+export function optionsHierarchy(prefix = 'cladoscope'): OptionNode {
+  const children = GROUPS.map(([g, label]): OptionNode => {
+    const key = `${prefix}/${g}`;
+    const nested = g === 'lens' ? LENS : g === 'draw' ? DRAW : null;
+    const kids: OptionNode[] = [];
+    if (nested) {
+      for (const [name, s] of Object.entries(nested) as [string, Setting<OptionValue> | null][]) if (s) kids.push(setting(`${key}/${name}`, `${g}.${name}`, s));
+    } else {
+      for (const [name, s] of Object.entries(TOP) as [string, (Setting<OptionValue> & { group: Group }) | null][]) if (s && s.group === g) kids.push(setting(`${key}/${name}`, name, s));
+    }
+    return { key, label, children: kids };
+  });
+  return { key: prefix, label: 'Options', children };
+}
+
+/** The options as a tree, keyed under `prefix`; show it in a Cladoscope with `order: 'insertion'`. */
+export function optionsTree(prefix = 'cladoscope'): Tree<OptionNode> {
+  return fromHierarchy(optionsHierarchy(prefix), { key: (d) => d.key });
+}
+
+/** Memory entries choosing every setting's default: seed a memory with them. */
+export function optionDefaults(tree: Tree<OptionNode>): [NodeKey, NodeKey][] {
+  const out: [NodeKey, NodeKey][] = [];
+  for (let i = 0; i < tree.size; i++) if (tree.datum(i)?.default) out.push([tree.key(tree.parent(i)), tree.key(i)]);
+  return out;
+}
+
+/**
+ * The options the memory has chosen, ready for `setOptions`: each setting
+ * takes the value of the leaf its fork remembers, else its default. `depth`
+ * scales settings measured in tree distance, normally the shown tree's
+ * `maxDistance`.
+ */
+export function readOptions<T = unknown>(tree: Tree<OptionNode>, memory: Memory, opts: { depth?: number } = {}): Partial<CladoscopeOptions<T>> {
+  const out: Record<string, unknown> = {};
+  for (let i = 0; i < tree.size; i++) {
+    const d = tree.datum(i);
+    if (!d?.option) continue;
+    const kids = tree.children(i);
+    const end = memory.get(d.key), e = end === undefined ? -1 : tree.indexOf(end);
+    const leaf = kids.includes(e) ? e : kids.find((c) => tree.datum(c)?.default);
+    let v = leaf === undefined ? undefined : tree.datum(leaf)?.value;
+    if (v === undefined) continue;
+    if (d.relative && typeof v === 'number') v *= opts.depth ?? 1;
+    const path = d.option.split('.');
+    let o = out;
+    for (const p of path.slice(0, -1)) o = (o[p] ??= {}) as Record<string, unknown>;
+    o[path[path.length - 1]!] = v;
+  }
+  return out as Partial<CladoscopeOptions<T>>;
+}

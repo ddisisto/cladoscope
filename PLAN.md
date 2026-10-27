@@ -176,7 +176,7 @@ In a bent layout a lane is a wedge, so rectangular content mostly makes sense in
   - **Exhaustive:** a record over every option key, described or explicitly excluded, so the typecheck catches a new option nobody described. Excluded: functions (`label`, `branchLabel`), `memory`, `root`, `simplify` (node indices and predicates), `theme`.
   - **Discrete values:** continuous options get sensible discrete sets (bend and spine position in steps of 0.05, a few spine widths and lens strengths). Options in tree distance (`grid`) are fractions of the tree's depth, scaled when applied.
   - **Use:** seed entries for the defaults, and reading a memory back into an options object, so one generic binding applies every choice with `setOptions`.
-  - [ ] **13a.** The description, the tree builder, defaults and reading options back, with tests.
+  - [x] **13a.** The description, the tree builder, defaults and reading options back, with tests. Done: `optionsHierarchy(prefix)` (plain data) and `optionsTree(prefix)`, seven groups (layout, navigation, lens, draw, depth grid, appearance, input); `optionDefaults(tree)` gives seed entries; `readOptions(tree, memory, { depth })` gives a `setOptions` object, falling back to defaults for entries that lead nowhere. Removing any option's entry fails the typecheck. `duration` is left out so the view keeps its reduced-motion default.
   - [ ] **13b.** The demo's options view of the main view (DEMO-PLAN build step 2).
 
 The showcase demo (data loading, page design, control concept) follows in `DEMO-PLAN.md`.
