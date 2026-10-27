@@ -15,7 +15,14 @@
  * other way drops the proposal. A comb head is one multi-way fork whose
  * children are its teeth.
  *
- * At a terminal, sideways moves go to its neighbouring siblings. With
+ * Proposing past the last child (or the first) moves the focus on to the
+ * next fork that way: the fork's next sibling that is a fork, going up as
+ * far as needed. Arriving moving right, the next proposal is the first
+ * child; arriving moving left, the last. With `wrap`, moves past the edge of
+ * the tree come round from the other side, among the root's children.
+ *
+ * At a terminal, sideways moves go to its neighbouring siblings, and past
+ * the last one on to the next fork, as from a fork. With
  * `midBranch`, sideways moves from a terminal or partway up a branch step
  * instead between the nodes at one level of the tree, in display order. The level is
  * either a depth line (`cut`: the branches crossing one distance from the
@@ -38,6 +45,8 @@ export interface NavigatorOptions {
    * node, for trees where only nodes mean anything.
    */
   midBranch?: boolean;
+  /** Let sideways moves past the edge of the tree come round from the other side. Off by default. */
+  wrap?: boolean;
 }
 
 export interface FocusOptions {
@@ -51,6 +60,9 @@ export class Navigator<T = unknown> {
   private s: Simplified<T>;
   private mode: SidewaysMode;
   private mid: boolean;
+  private wraps: boolean;
+  /** Where proposals start at a fork arrived at sideways: before the first child (-1), after the last (1), or in the middle gap (0). */
+  private entry = 0;
   /** For each node, the last spine end inside it. */
   private readonly memory = new Map<number, number>();
   private f = -1;
@@ -68,6 +80,7 @@ export class Navigator<T = unknown> {
     this.s = simplified;
     this.mode = opts.sideways ?? 'cut';
     this.mid = opts.midBranch ?? false;
+    this.wraps = opts.wrap ?? false;
     if (simplified.tree.size) this.go(simplified.tree.root, {});
   }
 
@@ -193,11 +206,11 @@ export class Navigator<T = unknown> {
   }
 
   toPrev(): boolean {
-    return this.step(this.pv);
+    return this.step(this.pv, -1);
   }
 
   toNext(): boolean {
-    return this.step(this.nx);
+    return this.step(this.nx, 1);
   }
 
   toRoot(): boolean {
@@ -224,6 +237,14 @@ export class Navigator<T = unknown> {
       this.fy = this.s.y[this.f]!;
       this.walk = false;
       this.refresh();
+    });
+  }
+
+  /** Let sideways moves past the edge of the tree come round from the other side, or not. */
+  setWrap(on: boolean): boolean {
+    return this.changes(() => {
+      this.wraps = on;
+      if (this.f >= 0) this.neighbours();
     });
   }
 
@@ -273,13 +294,13 @@ export class Navigator<T = unknown> {
 
   // Run a mutation and report whether the visible state changed.
   private changes(fn: () => void): boolean {
-    const state = () => [this.f, this.fy, this.sp, this.pr, this.walk, this.pv, this.nx, this.cut, this.lvl, this.mode].join();
+    const state = () => [this.f, this.fy, this.sp, this.pr, this.walk, this.entry, this.pv, this.nx, this.cut, this.lvl, this.mode].join();
     const before = state();
     fn();
     return before !== state();
   }
 
-  private go(node: number, o: FocusOptions & { keep?: boolean }): void {
+  private go(node: number, o: FocusOptions & { keep?: boolean; entry?: number }): void {
     const s = this.s, t = s.tree, n = s.navNode(node);
     const y = this.s.y[n]!, p = s.effParent[n]!, py = p >= 0 ? this.s.y[p]! : -Infinity;
     let fy = !this.mid ? y : o.keep ? (this.mode === 'cut' ? Math.min(this.cut, y) : y) : (o.at ?? y);
@@ -295,6 +316,7 @@ export class Navigator<T = unknown> {
     this.fy = fy;
     this.pr = -1;
     this.walk = !!o.keep;
+    this.entry = o.entry ?? 0;
     this.setSpineEnd(sp);
     if (o.keep) this.neighbours();
     else this.refresh();
@@ -320,15 +342,38 @@ export class Navigator<T = unknown> {
     return this.f >= 0 && !this.walk && !this.s.terminal[this.f] && this.fy === this.s.y[this.f];
   }
 
-  // A sideways move: a proposal at a fork, else a step along the level.
-  private step(n: number): boolean {
+  // A sideways move in direction d: a proposal among the fork's children, a
+  // move to a sibling or on to the next fork, or with midBranch from a
+  // terminal or partway up a branch, a step along the level.
+  private step(n: number, d: number): boolean {
     if (n < 0) return false;
     return this.changes(() => {
-      if (this.atFork()) {
+      const fork = this.atFork();
+      if (fork && this.s.effParent[n] === this.f) {
         this.pr = n;
         this.neighbours();
-      } else this.go(n, this.mid ? { keep: true } : {});
+      } else if (fork || !this.mid) this.go(n, { entry: -d });
+      else this.go(n, { keep: true });
     });
+  }
+
+  // The next fork from node a in direction d: a's next sibling that is a fork
+  // (any sibling, with `any`), else the same from its parent, and so on up.
+  // With wrap, the root's children come round from the other side.
+  private beyond(a: number, d: number, any: boolean): number {
+    const s = this.s;
+    for (;;) {
+      const p = s.effParent[a]!;
+      if (p < 0) return -1;
+      const ks = s.effChildren(p), i = ks.indexOf(a), ok = (c: number) => any || !s.terminal[c];
+      for (let j = i + d; j >= 0 && j < ks.length; j += d) if (ok(ks[j]!)) return ks[j]!;
+      if (this.wraps && s.effParent[p]! < 0) {
+        for (let j = d > 0 ? 0 : ks.length - 1; j !== i; j += d) if (ok(ks[j]!)) return ks[j]!;
+        return -1;
+      }
+      a = p;
+      any = false;
+    }
   }
 
   // Set the sideways level from the focus, then find the neighbours.
@@ -352,23 +397,25 @@ export class Navigator<T = unknown> {
   }
 
   // At a fork, the children either side of the proposal, or of the child on
-  // the spine; with neither, either side of the middle gap the fork sits in
-  // (see `layoutSpine`). At a terminal, its siblings; with `midBranch`, the
-  // neighbours of the level node on the spine.
+  // the spine; with neither, either side of where proposals start (the middle
+  // gap the fork sits in, see `layoutSpine`, or the side it was entered
+  // from); past the ends, the next forks. At a terminal, its siblings, then
+  // the next forks; with `midBranch`, the neighbours of the level node on
+  // the spine.
   private neighbours(): void {
     const s = this.s, ord = s.ordering, sp = this.sp;
     if (this.atFork()) {
       const ks = s.effChildren(this.f), cur = this.pr >= 0 ? this.pr : (ks.find((c) => ord.contains(c, sp)) ?? -1);
       const i = ks.indexOf(cur), g = ks.length >> 1;
-      this.pv = (i >= 0 ? ks[i - 1] : ks[g - 1]) ?? -1;
-      this.nx = (i >= 0 ? ks[i + 1] : ks[g]) ?? -1;
+      const lo = i >= 0 ? i - 1 : this.entry < 0 ? -1 : this.entry > 0 ? ks.length - 1 : g - 1, hi = i >= 0 ? i + 1 : lo + 1;
+      this.pv = lo >= 0 ? ks[lo]! : this.beyond(this.f, -1, false);
+      this.nx = hi < ks.length ? ks[hi]! : this.beyond(this.f, 1, false);
       return;
     }
     if (!this.mid) {
-      // Discrete: at a terminal, its siblings either side.
-      const p = s.effParent[this.f]!, ks = p >= 0 ? s.effChildren(p) : [], i = ks.indexOf(this.f);
-      this.pv = (i >= 0 ? ks[i - 1] : undefined) ?? -1;
-      this.nx = (i >= 0 ? ks[i + 1] : undefined) ?? -1;
+      // Discrete: at a terminal, its siblings either side, then on to the next fork.
+      this.pv = this.beyond(this.f, -1, true);
+      this.nx = this.beyond(this.f, 1, true);
       return;
     }
     const list = this.levelNodes(), i = list.findIndex((m) => ord.contains(m, sp));

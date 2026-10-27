@@ -137,20 +137,58 @@ describe('Navigator on a small tree', () => {
     nav.focusOn(ix('a2'), { at: 1.5 });
     expect(nav.midBranch).toBe(false);
     expect(nav.focusDistance).toBe(3);
-    expect(state()).toEqual({ focus: 'a2', spine: 'a2', prev: 'a1', next: null });
+    // Past the last sibling, on to the next fork.
+    expect(state()).toEqual({ focus: 'a2', spine: 'a2', prev: 'a1', next: 'c' });
     nav.toPrev();
     expect(state()).toEqual({ focus: 'a1', spine: 'a1', prev: null, next: 'a2' });
     expect(nav.toPrev()).toBe(false);
-    // A fork among the siblings is a sibling like any other; from it, sideways proposes.
+    // A fork among the siblings is a sibling like any other; arriving moving right, its proposals start from its first child.
     nav.focusOn(ix('c1'));
     nav.toNext();
-    expect(state()).toEqual({ focus: 'c2', spine: 'c2', prev: 'c2x', next: 'c2y' });
+    expect(state()).toEqual({ focus: 'c2', spine: 'c2', prev: 'a', next: 'c2x' });
     // Turning midBranch on and off moves the focus to its node.
     nav.setMidBranch(true);
     nav.focusOn(ix('b'), { at: 1 });
     expect(nav.midBranch).toBe(true);
     nav.setMidBranch(false);
     expect(nav.focusDistance).toBe(2);
+  });
+
+  it('moves on past the ends to the next fork, entering from the side it came', () => {
+    const { nav, state, key, ix } = setup({}, 'cut', false);
+    nav.focusOn(ix('a'));
+    nav.toNext();
+    expect({ ...state(), proposal: key(nav.proposal) }).toEqual({ focus: 'a', spine: 'a', prev: 'a1', next: 'c', proposal: 'a2' });
+    // b is a leaf, so the move skips it, and c's proposals start from its first child.
+    nav.toNext();
+    expect({ ...state(), proposal: key(nav.proposal) }).toEqual({ focus: 'c', spine: 'c', prev: 'a', next: 'c1', proposal: null });
+    expect(key(nav.remembered(ix('r')))).toBe('c');
+    for (const k of ['c1', 'c2', 'c3']) {
+      nav.toNext();
+      expect(key(nav.proposal)).toBe(k);
+    }
+    expect(nav.toNext()).toBe(false);
+    // Moving left, a's proposals start from its last child; from c2y, up and on past c3 there is nothing.
+    nav.toPrev();
+    nav.toPrev();
+    nav.toPrev();
+    expect({ ...state(), proposal: key(nav.proposal) }).toEqual({ focus: 'a', spine: 'a', prev: 'a2', next: 'c', proposal: null });
+    nav.focusOn(ix('c2y'));
+    expect([key(nav.prev), key(nav.next)]).toEqual(['c2x', null]);
+  });
+
+  it('wraps round among the root\'s children', () => {
+    const { nav, key, ix } = setup({}, 'cut', false);
+    nav.setWrap(true);
+    nav.focusOn(ix('c3'));
+    expect(key(nav.next)).toBe('a');
+    nav.focusOn(ix('a'));
+    nav.toPrev();
+    nav.toPrev();
+    expect(key(nav.focus)).toBe('c');
+    // A terminal under the root steps through its siblings round the circle, as a dial does.
+    nav.focusOn(ix('b'));
+    expect([key(nav.prev), key(nav.next)]).toEqual(['a', 'c']);
   });
 
   it('steps by effective depth in depth mode', () => {
@@ -288,6 +326,9 @@ describe('Navigator random walks on fixtures', () => {
     const ord = s.ordering, r = rng(shape.length * 3 + (how === 'cut' ? 0 : how === 'depth' ? 1 : 2));
     const nodes = Array.from({ length: t.size }, (_, i) => i);
 
+    // Past the ends, sideways moves go on to a fork outside the focus, that way in display order.
+    const beyond = (n: number, f: number, d: number) =>
+      n === -1 || (!s.terminal[n] && (d < 0 ? ord.preEnd[n]! <= ord.prePos[f]! : ord.prePos[n]! >= ord.preEnd[f]!));
     const check = () => {
       const f = nav.focus, sp = nav.spine;
       expect(s.navigable(f)).toBe(true);
@@ -303,15 +344,20 @@ describe('Navigator random walks on fixtures', () => {
         const ks = s.effChildren(f), cur = pr >= 0 ? pr : (ks.find((c) => ord.contains(c, sp)) ?? -1), k = ks.indexOf(cur);
         if (pr >= 0) expect(s.effParent[pr]).toBe(f);
         expect(nav.childTarget).toBe(cur);
-        expect(nav.prev).toBe((k >= 0 ? ks[k - 1] : ks[(ks.length >> 1) - 1]) ?? -1);
-        expect(nav.next).toBe((k >= 0 ? ks[k + 1] : ks[ks.length >> 1]) ?? -1);
+        const lo = k >= 0 ? k - 1 : ks.indexOf(nav.prev), hi = k >= 0 ? k + 1 : lo + 1;
+        if (lo >= 0) expect(nav.prev).toBe(ks[lo]);
+        else expect(beyond(nav.prev, f, -1)).toBe(true);
+        if (hi < ks.length) expect(nav.next).toBe(ks[hi]);
+        else expect(beyond(nav.next, f, 1)).toBe(true);
       } else if (!mid) {
         // Discrete: always at a node, stepping between a terminal's siblings.
         expect(pr).toBe(-1);
         expect(nav.focusDistance).toBe(s.y[f]);
         const q = s.effParent[f]!, ks = q >= 0 ? s.effChildren(q) : [], k = ks.indexOf(f);
-        expect(nav.prev).toBe(ks[k - 1] ?? -1);
-        expect(nav.next).toBe(ks[k + 1] ?? -1);
+        if (k > 0) expect(nav.prev).toBe(ks[k - 1]);
+        else expect(beyond(nav.prev, f, -1)).toBe(true);
+        if (k < ks.length - 1) expect(nav.next).toBe(ks[k + 1]);
+        else expect(beyond(nav.next, f, 1)).toBe(true);
       } else {
         expect(pr).toBe(-1);
         const level = nav.levelNodes(), i = level.findIndex((m) => ord.contains(m, sp));

@@ -66,6 +66,7 @@ $('reseed').addEventListener('click', () => {
 });
 $('order').addEventListener('change', (e) => view.setOptions({ order: (e.target as HTMLSelectElement).value as SiblingOrder<GenNode> }));
 $('orient').addEventListener('change', (e) => view.setOptions({ orientation: (e.target as HTMLSelectElement).value as Orientation }));
+$('wrap').addEventListener('change', (e) => view.setOptions({ wrap: (e.target as HTMLInputElement).checked }));
 $('mid').addEventListener('change', (e) => view.setOptions({ midBranch: (e.target as HTMLInputElement).checked }));
 $('side').addEventListener('change', (e) => view.setOptions({ sideways: (e.target as HTMLSelectElement).value as SidewaysMode }));
 $('bend').addEventListener('input', (e) => {
@@ -86,6 +87,7 @@ const dialTree = fromHierarchy<{ v?: string; children?: { v: string }[] }>({ chi
 const dial = new Cladoscope($('dial'), dialTree, {
   orientation: 'right',
   wheel: 'navigate',
+  wrap: true,
   spineWidth: 30,
   colourClades: false,
   draw: { axis: false, cut: false, markers: false, tipLabels: false, margins: false },

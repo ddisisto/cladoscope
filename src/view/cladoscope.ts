@@ -47,6 +47,8 @@ export interface CladoscopeOptions<T> {
   lens?: Lens;
   /** Let the focus sit partway up a branch (see `NavigatorOptions.midBranch`). Off by default: every move lands on a node. */
   midBranch?: boolean;
+  /** Let sideways moves past the edge of the tree come round from the other side (see `NavigatorOptions.wrap`). Off by default. */
+  wrap?: boolean;
   /** How sideways moves pick a level, with `midBranch`. */
   sideways?: SidewaysMode;
   orientation?: Orientation;
@@ -361,6 +363,7 @@ export class Cladoscope<T = unknown> {
     if ('keyboard' in next) this.canvas.tabIndex = next.keyboard === false ? -1 : 0;
     if (next.sideways && next.sideways !== prev.sideways) this.nav.setSideways(next.sideways);
     if ('midBranch' in next && !!next.midBranch !== !!prev.midBranch) this.nav.setMidBranch(!!next.midBranch);
+    if ('wrap' in next && !!next.wrap !== !!prev.wrap) this.nav.setWrap(!!next.wrap);
     // A new orientation turns the whole picture, and a new anchor changes what the camera means,
     // so start again from fitting everything.
     const refit = (['orientation', 'anchor', 'spineAt'] as const).some((k) => k in next && next[k] !== prev[k]) || ('draw' in next && next.draw?.margins !== prev.draw?.margins);
@@ -621,7 +624,7 @@ export class Cladoscope<T = unknown> {
     this.ordering_ = orderTree(tree, this.opts.order ?? 'deepest-first', this.ordering_?.tree === tree ? this.ordering_ : undefined);
     this.simplified_ = simplify(this.ordering_, this.simplifyOptions());
     this.clades = this.opts.colourClades === false ? new Int16Array(tree.size).fill(-1) : topClades(this.ordering_);
-    if (!this.nav) this.nav = new Navigator(this.simplified_, { ...(this.opts.sideways ? { sideways: this.opts.sideways } : {}), midBranch: !!this.opts.midBranch });
+    if (!this.nav) this.nav = new Navigator(this.simplified_, { ...(this.opts.sideways ? { sideways: this.opts.sideways } : {}), midBranch: !!this.opts.midBranch, wrap: !!this.opts.wrap });
     else this.nav.update(this.simplified_);
     this.relayout(animate);
   }
