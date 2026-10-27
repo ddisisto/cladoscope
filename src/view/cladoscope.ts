@@ -15,7 +15,8 @@ import { orderTree, type Ordering, type SiblingOrder } from '../model/order.js';
 import { simplify, type Simplified, type SimplifyOptions } from '../model/simplify.js';
 import type { Tree } from '../model/tree.js';
 import { Navigator, type FocusOptions, type SidewaysMode } from '../nav/navigator.js';
-import type { Memory } from '../nav/memory.js';
+import type { Memory, MemoryChangeEvent } from '../nav/memory.js';
+import type { NodeKey } from '../model/tree.js';
 import { fitAll, fitRegion, leafDirection, lerpCamera, projectionFor, type Anchor, type Camera, type FitOptions, type Frame, type Shape } from './camera.js';
 import { topClades } from './helpers.js';
 import { hitTest } from './hit.js';
@@ -55,7 +56,9 @@ export interface CladoscopeOptions<T> {
   /**
    * Navigation memory to read and write (see `Memory`), kept across new
    * trees. Defaults to a private one, cleared with each new tree. Read only
-   * when the view is made; `setTree` can swap it.
+   * when the view is made; `setTree` can swap it. Views sharing a memory
+   * follow each other's choices: the spine moves where the memory now leads
+   * inside the focus, and the focus stays.
    */
   memory?: Memory;
   orientation?: Orientation;
@@ -259,6 +262,9 @@ export class Cladoscope<T = unknown> {
   private simplified_!: Simplified<T>;
   private nav!: Navigator<T>;
   private nextMemory: Memory | undefined;
+  private watched: Memory | undefined;
+  private unwatch = (): void => {};
+  private pendingKeys: Set<NodeKey> | null = null;
   private layout_!: Layout<T>;
   private clades: Int16Array = new Int16Array(0);
 
@@ -471,6 +477,7 @@ export class Cladoscope<T = unknown> {
     cancelAnimationFrame(this.raf);
     this.resizeObserver.disconnect();
     this.abort.abort();
+    this.unwatch();
     this.canvas.remove();
     for (const set of Object.values(this.listeners)) set.clear();
   }
@@ -651,6 +658,11 @@ export class Cladoscope<T = unknown> {
       });
     else this.nav.update(this.simplified_, this.nextMemory ? { memory: this.nextMemory } : {});
     this.nextMemory = undefined;
+    if (this.nav.memory !== this.watched) {
+      this.unwatch();
+      this.watched = this.nav.memory;
+      this.unwatch = this.watched.on('change', (e) => this.memoryChanged(e));
+    }
     this.relayout(animate);
   }
 
@@ -769,6 +781,26 @@ export class Cladoscope<T = unknown> {
       this.cam = { ...to };
     }
     this.kick();
+  }
+
+  // A memory change made elsewhere. Changes arriving together are applied
+  // once, after whatever made them has finished.
+  private memoryChanged(e: MemoryChangeEvent): void {
+    if (e.source === this.nav) return;
+    const first = !this.pendingKeys;
+    this.pendingKeys ??= new Set();
+    for (const k of e.keys) this.pendingKeys.add(k);
+    if (!first) return;
+    queueMicrotask(() => {
+      const keys = this.pendingKeys!;
+      this.pendingKeys = null;
+      if (this.abort.signal.aborted) return;
+      this.nav.sync(keys);
+      // Remembered runs may have moved even where the spine has not.
+      this.relayout(true);
+      this.afterChange();
+      this.kick();
+    });
   }
 
   private navigated(): void {

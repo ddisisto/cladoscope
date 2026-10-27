@@ -14,6 +14,10 @@
       }
       html, body { height: 100%; margin: 0; }
       body { background: var(--bg); color: var(--ink); font-size: 14px; }
+      #stages { display: flex; gap: 10px; min-height: 260px; }
+      #stages > div { flex: 1; min-width: 0; }
+      #twin { --cladoscope-background: var(--panel); position: relative; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
+      #twin:focus-within { border-color: var(--muted); }
       .app { height: 100%; display: grid; grid-template-rows: auto 1fr auto; gap: 10px; padding: 12px 16px; box-sizing: border-box; }
       header { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; }
       h1 { margin: 0 auto 0 0; font-size: 17px; font-weight: 600; }
@@ -92,6 +96,8 @@
           <label class="check"><input type="checkbox" id="trace" checked /> where you've been</label></div>
         <div class="ctl"><label for="drawMode">Draw</label>
           <select id="drawMode"><option value="lines" selected>Lines</option><option value="both">Lines and lanes</option><option value="boxes">Lanes only</option><option value="outline">Lines and lane outlines</option><option value="gutter">Gutter lines and lanes</option></select></div>
+        <div class="ctl"><label for="twinOn">Twin</label>
+          <label class="check"><input type="checkbox" id="twinOn" /> second view, shared memory</label></div>
         <div class="ctl"><label for="branchLabels">Branches</label>
           <label class="check"><input type="checkbox" id="branchLabels" /> labels in lanes</label></div>
         <div class="ctl"><label for="lensShape">Lens</label>
@@ -103,7 +109,7 @@
         <div class="ctl"><label>&nbsp;</label>
           <div style="display:flex;gap:6px"><button id="reseed" type="button">New tree</button><button id="fitFocus" type="button">Fit focus</button><button id="fitAll" type="button">Fit all</button></div></div>
       </header>
-      <div id="stage"></div>
+      <div id="stages"><div id="stage"></div><div id="twin" hidden></div></div>
       <footer>
         <span>Focus <b id="r-focus">–</b></span>
         <span>Kind <b id="r-kind">–</b></span>

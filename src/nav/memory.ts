@@ -17,6 +17,8 @@ import type { NodeKey } from '../model/tree.js';
 export interface MemoryChangeEvent {
   /** Keys of the nodes whose remembered end changed. */
   keys: NodeKey[];
+  /** Whatever made the change, as passed to `restore`: a navigator passes itself. */
+  source?: unknown;
 }
 
 export class Memory {
@@ -60,15 +62,18 @@ export class Memory {
     return [...this.m];
   }
 
-  /** Apply entries (a snapshot, or any list of pairs) over the memory, with one change event. Returns whether anything changed. */
-  restore(entries: Iterable<readonly [NodeKey, NodeKey]>): boolean {
+  /**
+   * Apply entries (a snapshot, or any list of pairs) over the memory, with
+   * one change event naming `source`. Returns whether anything changed.
+   */
+  restore(entries: Iterable<readonly [NodeKey, NodeKey]>, source?: unknown): boolean {
     const keys: NodeKey[] = [];
     for (const [k, v] of entries) {
       if (this.m.get(k) === v) continue;
       this.m.set(k, v);
       keys.push(k);
     }
-    if (keys.length) this.emit(keys);
+    if (keys.length) this.emit(keys, source);
     return keys.length > 0;
   }
 
@@ -83,7 +88,8 @@ export class Memory {
     return () => this.listeners.delete(fn);
   }
 
-  private emit(keys: NodeKey[]): void {
-    for (const fn of this.listeners) fn({ keys });
+  private emit(keys: NodeKey[], source?: unknown): void {
+    const e: MemoryChangeEvent = source === undefined ? { keys } : { keys, source };
+    for (const fn of this.listeners) fn(e);
   }
 }

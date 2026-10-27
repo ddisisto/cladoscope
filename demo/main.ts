@@ -61,10 +61,20 @@ $('grid').addEventListener('input', regrid);
 $('snap').addEventListener('change', regrid);
 const reload = () => {
   view.setTree(newTree(), { memory: memory() });
+  twin?.setTree(view.tree, { memory: memory() });
   $('gridV').textContent = gridSpacing() > 0 ? fmt(gridSpacing()) : 'auto';
   view.setOptions({ simplify: simplifyOptions(), grid: gridSpacing(), snap: $<HTMLInputElement>('snap').checked });
   readout();
 };
+// A second view of the same tree and memory: each keeps its own focus, and follows the other's choices.
+let twin: Cladoscope<GenNode> | null = null;
+$('twinOn').addEventListener('change', (e) => {
+  const on = (e.target as HTMLInputElement).checked;
+  $('twin').hidden = !on;
+  twin?.destroy();
+  twin = on ? new Cladoscope<GenNode>($('twin'), view.tree, { label: (i) => 'n' + i, wheel: 'navigate', memory: view.navigator.memory }) : null;
+  (window as unknown as { twin: typeof twin }).twin = twin;
+});
 $('shape').addEventListener('change', reload);
 $('size').addEventListener('change', reload);
 $('reseed').addEventListener('click', () => {

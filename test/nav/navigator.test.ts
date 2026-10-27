@@ -127,6 +127,36 @@ describe('Navigator on a small tree', () => {
     expect(settings.size).toBe(0);
   });
 
+  it("follows choices made elsewhere in a shared memory, without moving the focus", () => {
+    const memory = new Memory(), t = fromHierarchy<N>(data, { key: (d) => d.k, length: (d) => d.len });
+    const s = simplify(orderTree(t, 'insertion')), a = new Navigator(s, { memory }), b = new Navigator(s, { memory });
+    const ix = (k: string) => t.indexOf(k), key = (i: number) => (i < 0 ? null : t.key(i));
+    const changes: { keys: NodeKey[]; source?: unknown }[] = [];
+    memory.on('change', (e) => changes.push(e));
+    // Each navigator names itself as the source of its writes.
+    a.setSpine(ix('c2x'));
+    expect(changes[0]!.source).toBe(a);
+    // b sits at the root: the root's entry changed, so its spine follows, and the focus stays.
+    expect(b.sync(changes[0]!.keys)).toBe(true);
+    expect([key(b.focus), key(b.spine)]).toEqual(['r', 'c2x']);
+    // Writing the same ends again changes nothing, so a sync never echoes.
+    expect(changes.length).toBe(1);
+    // A choice outside b's focus leaves its spine alone.
+    b.focusOn(ix('c'));
+    a.setSpine(ix('a1'));
+    expect(b.sync(changes[changes.length - 1]!.keys)).toBe(false);
+    expect(key(b.spine)).toBe('c2x');
+    a.setSpine(ix('c3'));
+    expect(b.sync(changes[changes.length - 1]!.keys)).toBe(true);
+    expect([key(b.focus), key(b.spine), key(b.childTarget)]).toEqual(['c', 'c3', 'c3']);
+    // Without keys, sync just follows the memory; a restored snapshot is a change from no navigator.
+    memory.restore([['c', 'c1']]);
+    expect(changes[changes.length - 1]!.source).toBeUndefined();
+    expect(b.sync()).toBe(true);
+    expect(key(b.spine)).toBe('c1');
+    expect(b.sync()).toBe(false);
+  });
+
   it('walks sideways along the depth line from a terminal, through forks on it', () => {
     const { nav, state, key, ix } = setup();
     nav.focusOn(ix('b'));

@@ -267,6 +267,28 @@ export class Navigator<T = unknown> {
     return this.changes(() => this.go(a, a === this.f ? { spine: t, at: this.fy } : { spine: t }));
   }
 
+  /**
+   * Follow a memory change made elsewhere (another navigator sharing the
+   * memory, or a restored snapshot): the spine's end moves to where the
+   * memory now leads inside the focus, which stays put. With `keys`, the
+   * keys that changed, nothing moves unless the focus is among them. Ends
+   * any sideways run, since retracing it would undo the change.
+   */
+  sync(keys?: Iterable<NodeKey>): boolean {
+    if (this.f < 0) return false;
+    if (keys) {
+      const k = this.s.tree.key(this.f);
+      let hit = false;
+      for (const c of keys) if (c === k) hit = true;
+      if (!hit) return false;
+    }
+    return this.changes(() => {
+      this.run = [];
+      this.setSpineEnd(this.recall(this.f));
+      this.neighbours();
+    });
+  }
+
   /** Let the focus sit partway up a branch, or not; turning it off moves the focus to its node. */
   setMidBranch(on: boolean): boolean {
     return this.changes(() => {
@@ -381,7 +403,7 @@ export class Navigator<T = unknown> {
     this.sp = sp;
     const t = this.s.tree, k = t.key(sp), w: [NodeKey, NodeKey][] = [];
     for (let a = t.parent(sp); a >= 0; a = t.parent(a)) w.push([t.key(a), k]);
-    this.mem.restore(w);
+    this.mem.restore(w, this);
   }
 
   // The remembered spine end inside navigable node n, else n itself.
