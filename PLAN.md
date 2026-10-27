@@ -160,12 +160,16 @@ In a bent layout a lane is a wedge, so rectangular content mostly makes sense in
   - **Events:** `proposalchange` (done), for live previews; `activate` (Enter, Space, or a click on the focus) stays with the control needs in `DEMO-PLAN.md`.
   - **Later:** leaf length as a second axis of meaning, e.g. short leaves for internal settings and longer ones for what's exposed, navigable from the fork, by tip, or at a common length, with a cut hiding the short ones.
 
-- [ ] **11. Shared memory and subtree views** (to spec; the demo's bundle model in `DEMO-PLAN.md` needs it):
-  - **Memory outside the view:** the navigator's per-node memory becomes an object a consumer can own, keyed by node key, so it survives switching a view between trees and rebuilding a tree, and can be snapshotted and applied over seeded defaults.
-  - **Several views, one memory:** each view keeps its own focus and camera, and reads what is set from the shared memory.
-  - **`root` option:** a view shows one subtree, with node ids still global.
-  - **Dwell** (optional): a spine change writes memory only once it has settled for a set time.
-  - **Not planned:** memory length K and mid-branch memory. Settings never forget, and sliders are dense discrete forks.
+- [ ] **11. Shared memory and subtree views**, for the demo's bundle model (`DEMO-PLAN.md`). Spec agreed in chat:
+  - **Model:** a setting's value is its fork's remembered node, so one memory holds every setting, and the latest choice is the thread. The memory is the whole saved state of a tree's choices; defaults are seeded into it, and a saved snapshot is applied over the seed. Settings never forget.
+  - **Decided:** shared memory requires stable, unique node keys (`fromHierarchy` with a key accessor); a view's own memory keeps working without them. A choice made in one view updates the others' spines and remembered runs, but never moves their focus (revisit after trying it).
+  - [ ] **11a. `Memory` object:** the navigator's per-node memory moves out into an exported object, keyed by node key: read and write a node's remembered end, `snapshot()` and `restore()` (plain data, for saving later), seeding defaults, and a change event. Navigators take it as an option and own a private one otherwise. A view given a memory keeps it across new trees and rebuilds, so a page can keep one memory per tree and switch a view between trees without losing choices.
+  - [ ] **11b. Several views, one memory:** each view keeps its own focus, proposal and camera. When another view changes the memory, a view re-lays out (its spine end follows the memory where its focus allows) without moving its focus.
+  - [ ] **11c. `root` option:** a view shows one subtree of the tree, with node ids still global: its focus can't leave the subtree, and choices inside it still write the memory above it.
+  - [ ] **11d. Dwell** (optional): a spine change writes memory only once it has settled for a set time.
+  - **Not planned:** memory length K and mid-branch memory. Sliders are dense discrete forks.
+
+- [ ] **12. README refresh**: the README still describes sideways moves before proposals; rewrite it, with a short API tour, once step 11 settles the API.
 
 The showcase demo (data loading, page design, control concept) follows in `DEMO-PLAN.md`.
 
