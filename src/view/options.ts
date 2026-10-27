@@ -178,3 +178,35 @@ export function readOptions<T = unknown>(tree: Tree<OptionNode>, memory: Memory,
   }
   return out as Partial<CladoscopeOptions<T>>;
 }
+
+/** What `bindOptions` needs from a view: a `Cladoscope` has it all. */
+export interface Configurable<T> {
+  readonly options: Readonly<CladoscopeOptions<T>>;
+  readonly tree: Tree<T>;
+  setOptions(next: Partial<CladoscopeOptions<T>>): void;
+}
+
+export interface OptionsBinding {
+  /** Apply the memory's options again, as after the view's tree changes (settings measured in tree distance follow its depth). */
+  apply(): void;
+  /** Stop following the memory. */
+  stop(): void;
+}
+
+/**
+ * Keep a view's options in step with the settings in a memory: apply them
+ * now, and again on every change, passing only the options that differ
+ * from what the view has, so an unrelated choice never rebuilds it.
+ */
+export function bindOptions<T>(view: Configurable<T>, tree: Tree<OptionNode>, memory: Memory): OptionsBinding {
+  let applied: Readonly<Record<string, unknown>> = view.options;
+  const apply = () => {
+    const next: Record<string, unknown> = readOptions(tree, memory, { depth: view.tree.maxDistance }), diff: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(next)) if (JSON.stringify(v) !== JSON.stringify(applied[k])) diff[k] = v;
+    applied = { ...applied, ...next };
+    if (Object.keys(diff).length) view.setOptions(diff as Partial<CladoscopeOptions<T>>);
+  };
+  const stop = memory.on('change', apply);
+  apply();
+  return { apply, stop };
+}

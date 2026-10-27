@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Memory } from '../../src/nav/memory.js';
-import { optionDefaults, optionsHierarchy, optionsTree, readOptions } from '../../src/view/options.js';
+import { bindOptions, optionDefaults, optionsHierarchy, optionsTree, readOptions } from '../../src/view/options.js';
+import type { CladoscopeOptions } from '../../src/view/cladoscope.js';
+import { Tree } from '../../src/model/tree.js';
 
 describe('options tree', () => {
   it('groups settings of value leaves under path keys', () => {
@@ -41,5 +43,35 @@ describe('options tree', () => {
     expect([o.bend, o.draw?.lines, o.grid, o.wrap]).toEqual([0.35, 'gutter', 2, true]);
     m.restore([['v/layout/orientation', 'v/draw/lines/none'], ['v/layout/anchor', 'nowhere']]);
     expect([readOptions(t, m).orientation, readOptions(t, m).anchor]).toEqual(['down', 'spine']);
+  });
+
+  it('binds a view to the memory, passing only what changed', () => {
+    const t = optionsTree('v'), m = new Memory(optionDefaults(t)), calls: Partial<CladoscopeOptions<unknown>>[] = [];
+    const data = new Tree();
+    data.add('r', null);
+    data.add('x', 'r', { length: 10 });
+    const view = {
+      options: { orientation: 'down', bend: 0 } as CladoscopeOptions<unknown>,
+      tree: data,
+      setOptions(o: Partial<CladoscopeOptions<unknown>>) {
+        calls.push(o);
+        this.options = { ...this.options, ...o };
+      },
+    };
+    const b = bindOptions(view, t, m);
+    // The first call sets everything the view doesn't have yet, but not what it already has.
+    expect(calls.length).toBe(1);
+    expect('orientation' in calls[0]! || 'bend' in calls[0]!).toBe(false);
+    expect(calls[0]!.order).toBe('deepest-first');
+    m.set('v/layout/bend', 'v/layout/bend/0.5');
+    expect(calls[1]).toEqual({ bend: 0.5 });
+    // Choices that change nothing, and navigation memory, apply nothing.
+    m.set('v/layout', 'v/layout/bend/0.5');
+    expect(calls.length).toBe(2);
+    m.set('v/grid/grid', 'v/grid/grid/0.1');
+    expect(calls[2]).toEqual({ grid: 1 });
+    b.stop();
+    m.set('v/layout/bend', 'v/layout/bend/1');
+    expect(calls.length).toBe(3);
   });
 });
