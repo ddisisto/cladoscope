@@ -13,6 +13,8 @@
  * - `still`: the same as `free` here. The view keeps the shape's straight
  *   column in the middle of the tree rather than on the spine, so nothing
  *   moves or turns at any bend when the spine changes.
+ * - `fill`: the same as `spine` here. The view moves the spine along the
+ *   leaf axis with `fillSpine`, so a strip keeps filling the frame.
  */
 
 import { Projection, type Orientation } from '../layout/projection.js';
@@ -28,7 +30,7 @@ export interface Camera {
   y: number;
 }
 
-export type Anchor = 'spine' | 'free' | 'still';
+export type Anchor = 'spine' | 'fill' | 'free' | 'still';
 
 export interface Shape {
   orientation: Orientation;
@@ -111,7 +113,7 @@ function besideBand(frame: Frame, shape: Shape): Frame {
 export function projectionFor(cam: Camera, shape: Shape, anchor: Anchor = 'free'): Projection {
   const [dx, dy] = leafDirection(shape.orientation);
   const centre = shape.warpU ? shape.warpU.map(shape.centre) : shape.centre;
-  const shift = anchor !== 'spine' ? (1 - shape.bend) * centre * cam.slotScale : 0;
+  const shift = anchor !== 'spine' && anchor !== 'fill' ? (1 - shape.bend) * centre * cam.slotScale : 0;
   const ratio = Math.min(cam.depthScale / cam.slotScale, maxRatio(shape));
   return new Projection({
     orientation: shape.orientation,
@@ -254,6 +256,36 @@ export function fitAll(frame: Frame, shape: Shape, opts: FitOptions = {}): Camer
   if (opts.spineAt === undefined) return fitRegion(frame, shape, region, opts);
   const { k, r, box } = fitBox(frame, { ...shape, centre: shape.width / 2 }, region, opts.ratio);
   return pinned(frame, shape, opts.spineAt, k, r, box);
+}
+
+/** The same camera anchored at the spine: a `free` camera's origin moved to the spine's root point. */
+export function spineAnchored(cam: Camera, shape: Shape): Camera {
+  const [dx, dy] = leafDirection(shape.orientation);
+  const centre = shape.warpU ? shape.warpU.map(shape.centre) : shape.centre;
+  const shift = (1 - shape.bend) * centre * cam.slotScale;
+  return { ...cam, x: cam.x + dx * shift, y: cam.y + dy * shift };
+}
+
+/**
+ * A `fill` camera: a spine-anchored camera with the spine moved along the
+ * leaf axis to the middle of the frame, but no further than keeps the strip
+ * covering the frame; a strip narrower than the frame is centred in it. So
+ * the spine stays in the middle except near the tree's ends, where it moves
+ * out towards them, and a tree that fits stays still. Bending blends towards the
+ * plain spine in the middle.
+ */
+export function fillSpine(cam: Camera, frame: Frame, shape: Shape): Camera {
+  const vertical = shape.orientation === 'down' || shape.orientation === 'up';
+  // The projection already opens the spine band.
+  const p = projectionFor(cam, shape, 'spine'), s = vertical ? cam.x : cam.y;
+  const ends = [p.point(0, 0), p.point(shape.width, 0)].map(([x, y]) => (vertical ? x : y) - s);
+  const lo = Math.min(...ends), hi = Math.max(...ends);
+  const start = vertical ? frame.left : frame.top, end = start + (vertical ? frame.width : frame.height), mid = (start + end) / 2;
+  // Covering the frame needs the spine between a and b; a strip narrower than the frame stays centred.
+  const a = end - hi, b = start - lo;
+  const at = a <= b ? Math.min(Math.max(mid, a), b) : mid - (lo + hi) / 2;
+  const to = mid + (1 - Math.min(1, Math.max(0, shape.bend))) * (at - mid);
+  return vertical ? { ...cam, x: to } : { ...cam, y: to };
 }
 
 export function lerpCamera(a: Camera, b: Camera, t: number): Camera {

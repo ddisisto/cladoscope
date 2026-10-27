@@ -8,7 +8,7 @@ describe('options tree', () => {
   it('groups settings of value leaves under path keys', () => {
     const t = optionsTree('main');
     const root = optionsHierarchy('main');
-    expect(root.children!.map((g) => g.key)).toEqual(['main/layout', 'main/navigation', 'main/lens', 'main/draw', 'main/grid', 'main/appearance', 'main/input']);
+    expect(root.children!.map((g) => g.key)).toEqual(['main/layout', 'main/camera', 'main/navigation', 'main/lens', 'main/draw', 'main/grid', 'main/appearance', 'main/input']);
     const lines = t.datum(t.indexOf('main/draw/lines'))!;
     expect([lines.option, lines.control, lines.children!.map((c) => c.key)]).toEqual(['draw.lines', 'radio', ['main/draw/lines/branches', 'main/draw/lines/gutter', 'main/draw/lines/none']]);
     expect(t.datum(t.indexOf('main/layout/bend'))!.children!.length).toBe(21);
@@ -26,8 +26,9 @@ describe('options tree', () => {
   it('reads the defaults back as the documented options', () => {
     const t = optionsTree(), m = new Memory(optionDefaults(t));
     expect(readOptions(t, m)).toEqual({
-      orientation: 'down', bend: 0, anchor: 'spine', spineAt: 0.5, spineWidth: 0, order: 'deepest-first',
-      midBranch: false, wrap: false, sideways: 'cut', trace: true, wheel: 'scroll', panAcross: false,
+      orientation: 'down', bend: 0, spineWidth: 0, order: 'deepest-first',
+      anchor: 'spine', follow: true, pan: true, panAcross: false,
+      midBranch: false, wrap: false, sideways: 'cut', trace: true, wheel: 'scroll',
       lens: { depth: 1, leaf: 1, shape: 'clade', centre: 'focus' },
       draw: { lines: 'branches', lanes: 'none', reach: 'full', axis: true, cut: true, markers: true, tipLabels: true, margins: true },
       grid: 0, snap: false, scheme: 'auto', colourClades: true, keyboard: true, pointer: true,

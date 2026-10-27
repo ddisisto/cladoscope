@@ -57,13 +57,14 @@ Views that share a memory follow each other's choices: when one view chooses ins
 
 ## Options
 
-All can be changed later with `view.setOptions({...})`.
+All can be changed later with `view.setOptions({...})`. `optionsTree(prefix)` describes them as a tree, so a Cladoscope can configure a Cladoscope: seed a `Memory` with `optionDefaults`, show the tree in a view with that memory, and `bindOptions(view, tree, memory)` applies every choice.
 
 | Option | |
 |---|---|
 | `orientation` | `down` (default), `up`, `left`, `right`: which way depth grows. |
 | `bend` | 0 is a straight strip, 1 a closed circle. |
-| `anchor`, `spineAt`, `spineWidth` | Keep the spine fixed on screen (`spine`, the default), let a strip's content stay put (`free`), or keep the picture `still`; where the spine sits; widen it into a band. |
+| `anchor`, `spineAt`, `spineWidth` | Keep the spine fixed on screen (`spine`, the default), in the middle but moving out near the tree's ends so the view stays full (`fill`), let a strip's content stay put (`free`), or keep the picture `still`; where a fixed spine sits; widen it into a band. |
+| `follow`, `pan`, `panAcross` | Pan to keep the focus in view after a move; let drag, scroll and pinch move the camera; let a fixed spine be panned across. |
 | `order` | Sibling order: `deepest-first` (default), `deepest-last`, `largest-first`, `insertion`, or a comparator. |
 | `simplify`, `grid`, `snap` | Pruning, collapsing and combs (see `SimplifyOptions`); the depth grid, and snapping forks to it. |
 | `root` | Show one subtree. |
@@ -71,7 +72,7 @@ All can be changed later with `view.setOptions({...})`.
 | `trace`, `wrap`, `midBranch`, `sideways` | Navigation behaviour, as above. |
 | `label`, `branchLabel`, `draw` | Tip and branch labels; what to draw (lines, lanes, axis, markers, margins). |
 | `scheme`, `theme`, `colourClades` | Light, dark or system colours, overrides (also CSS custom properties `--cladoscope-*`), clade colouring. |
-| `keyboard`, `pointer`, `wheel`, `panAcross`, `duration` | Input and animation. |
+| `keyboard`, `pointer`, `wheel`, `duration` | Input and animation. |
 
 Events (`view.on(type, fn)`, returning an unsubscribe function): `change` (focus or spine), `focuschange`, `spinechange`, `proposalchange`, `hover`.
 

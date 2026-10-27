@@ -17,7 +17,7 @@ import type { Tree } from '../model/tree.js';
 import { Navigator, type FocusOptions, type SidewaysMode } from '../nav/navigator.js';
 import type { Memory, MemoryChangeEvent } from '../nav/memory.js';
 import type { NodeKey } from '../model/tree.js';
-import { fitAll, fitRegion, leafDirection, lerpCamera, projectionFor, type Anchor, type Camera, type FitOptions, type Frame, type Shape } from './camera.js';
+import { fillSpine, fitAll, fitRegion, leafDirection, lerpCamera, projectionFor, spineAnchored, type Anchor, type Camera, type FitOptions, type Frame, type Shape } from './camera.js';
 import { topClades } from './helpers.js';
 import { hitTest } from './hit.js';
 import { laneAt, laneOf, type Lane } from './lane.js';
@@ -76,6 +76,9 @@ export interface CladoscopeOptions<T> {
    * for plain overviews; a bent tree still turns the spine to the same spoke.
    * `still` keeps the picture still at every bend, so only the lens and the
    * highlights move: the natural setting for a lens over a whole tree.
+   * `fill` is `spine`, except that near the tree's ends the spine moves out
+   * towards them, so a strip keeps filling the view, and a tree that fits
+   * stays still.
    */
   anchor?: Anchor;
   /**
@@ -91,6 +94,10 @@ export interface CladoscopeOptions<T> {
    * The spine then stays wherever it is dragged to. A free camera always pans.
    */
   panAcross?: boolean;
+  /** After a move, pan to keep the focus in view. Defaults to true; off, the camera stays put unless fitting. */
+  follow?: boolean;
+  /** Drag, wheel scroll and pinch pan and zoom the camera. Defaults to true. */
+  pan?: boolean;
   /** Arrow keys (following the orientation), Home, F (fit focus) and 0 (fit all) on the focused canvas. Defaults to true. */
   keyboard?: boolean;
   /** Wheel, pinch, drag, click and hover. Defaults to true. */
@@ -468,7 +475,7 @@ export class Cladoscope<T = unknown> {
   /** Fit the whole tree, and keep fitting it as things change. */
   fitAll(): void {
     this.atFit = true;
-    this.animateCamera(fitAll(this.frame(), this.targetShape(), this.fitOptions()));
+    this.animateCamera(this.fitAllCamera());
   }
 
   /** Fit the focus and everything below it. */
@@ -481,7 +488,7 @@ export class Cladoscope<T = unknown> {
     const top = p >= 0 ? s.y[p]! : 0, bottom = Math.max(s.visDeepest[f]!, top + 1e-9);
     const pad = 0.02 * sh.depth;
     const ratio = this.camTo.depthScale / this.camTo.slotScale;
-    this.animateCamera(fitRegion(this.frame(), sh, { u0: lo - 0.6, u1: hi + 0.6, v0: Math.max(0, top - pad), v1: bottom + pad }, { ...this.fitOptions(), ratio }));
+    this.animateCamera(this.fitted(fitRegion(this.frame(), sh, { u0: lo - 0.6, u1: hi + 0.6, v0: Math.max(0, top - pad), v1: bottom + pad }, { ...this.fitOptions(), ratio })));
   }
 
   destroy(): void {
@@ -561,6 +568,7 @@ export class Cladoscope<T = unknown> {
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? this.height : 1;
     const dy = e.deltaY * unit, dx = e.deltaX * unit;
     if (e.ctrlKey) {
+      if (this.opts.pan === false) return;
       // Trackpad pinches arrive as Ctrl+wheel with small deltas; a mouse wheel's are large, so cap them.
       const [x, y] = this.local(e);
       this.zoomBy(Math.exp(-Math.max(-50, Math.min(50, dy)) * 0.006), [x, y]);
@@ -574,6 +582,7 @@ export class Cladoscope<T = unknown> {
       this.wheelSteps(sx * ax + sy * ay, sx * lx + sy * ly, e.timeStamp);
       return;
     }
+    if (this.opts.pan === false) return;
     const depth = e.shiftKey ? 0 : dy, across = e.shiftKey ? dy || dx : dx;
     this.panBy(-ax * depth - lx * across, -ay * depth - ly * across);
   }
@@ -609,7 +618,7 @@ export class Cladoscope<T = unknown> {
     if (p && p.id === e.pointerId) {
       if (!p.dragged && Math.hypot(e.clientX - p.x, e.clientY - p.y) < DRAG_SLOP) return;
       p.dragged = true;
-      this.panBy(e.clientX - p.x, e.clientY - p.y);
+      if (this.opts.pan !== false) this.panBy(e.clientX - p.x, e.clientY - p.y);
       p.x = e.clientX;
       p.y = e.clientY;
       this.setHover(-1);
@@ -704,7 +713,9 @@ export class Cladoscope<T = unknown> {
     if (animate && this.duration > 0) this.layoutStart = performance.now();
     else this.finishLayout();
     this.retargetLens(animate);
-    if (this.atFit) this.animateCamera(fitAll(this.frame(), this.targetShape(), this.fitOptions()), animate);
+    if (this.atFit) this.animateCamera(this.fitAllCamera(), animate);
+    // A filling spine moves with the layout.
+    else if (this.opts.anchor === 'fill') this.animateCamera(this.camTo, animate);
     this.kick();
   }
 
@@ -770,12 +781,24 @@ export class Cladoscope<T = unknown> {
     return this.anchor() === 'still' || this.nav?.spine < 0 ? 0 : Math.max(0, this.opts.spineWidth ?? 0);
   }
 
+  // How the camera is anchored: `fill` is a spine anchor that moves (see `fillSpine`).
   private anchor(): Anchor {
-    return this.opts.anchor ?? 'spine';
+    const a = this.opts.anchor ?? 'spine';
+    return a === 'fill' ? 'spine' : a;
   }
 
+  // A filling spine fits the whole tree, not a tree centred on the spine.
   private fitOptions(): FitOptions {
-    return this.anchor() === 'spine' ? { spineAt: this.opts.spineAt ?? 0.5 } : {};
+    return this.opts.anchor === 'spine' || this.opts.anchor === undefined ? { spineAt: this.opts.spineAt ?? 0.5 } : {};
+  }
+
+  // A fitted camera, anchored as the view is: fitting a filling spine fits it free.
+  private fitted(cam: Camera): Camera {
+    return this.opts.anchor === 'fill' ? spineAnchored(cam, this.targetShape()) : cam;
+  }
+
+  private fitAllCamera(): Camera {
+    return this.fitted(fitAll(this.frame(), this.targetShape(), this.fitOptions()));
   }
 
   private frame(bend = this.scTo.bend): Frame {
@@ -784,6 +807,7 @@ export class Cladoscope<T = unknown> {
   }
 
   private animateCamera(to: Camera, animate = true): void {
+    if (this.opts.anchor === 'fill') to = fillSpine(to, this.frame(), this.targetShape());
     this.camFrom = { ...this.cam };
     this.camTo = to;
     if (animate && this.duration > 0) this.camStart = performance.now();
@@ -831,6 +855,7 @@ export class Cladoscope<T = unknown> {
 
   // Pan so the focus is on screen, if it would leave it. A fixed spine only pans along the depth axis.
   private follow(): void {
+    if (this.opts.follow === false) return;
     const pos = this.focusScreen();
     if (!pos) return;
     const [x, y] = pos, fr = this.frame(), o = this.opts.orientation ?? 'down';
@@ -864,7 +889,7 @@ export class Cladoscope<T = unknown> {
     this.height = Math.max(1, r.height);
     this.canvas.width = Math.round(this.width * this.dpr);
     this.canvas.height = Math.round(this.height * this.dpr);
-    if (this.atFit) this.animateCamera(fitAll(this.frame(), this.targetShape(), this.fitOptions()), false);
+    if (this.atFit) this.animateCamera(this.fitAllCamera(), false);
     this.kick();
   }
 

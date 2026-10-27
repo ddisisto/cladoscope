@@ -57,6 +57,7 @@ const fixed2 = (v: number) => v.toFixed(2);
 
 const GROUPS = [
   ['layout', 'Layout'],
+  ['camera', 'Camera'],
   ['navigation', 'Navigation'],
   ['lens', 'Lens'],
   ['draw', 'Draw'],
@@ -69,8 +70,6 @@ type Group = (typeof GROUPS)[number][0];
 const TOP: { [K in keyof Top]-?: (Spec<Top>[K] & { group: Group }) | null } = {
   orientation: { group: 'layout', ...radio('Orientation', ['down', 'up', 'right', 'left'], 'down') },
   bend: { group: 'layout', label: 'Bend', control: 'slider', values: steps(0, 1, 0.05), default: 0, format: fixed2 },
-  anchor: { group: 'layout', ...radio('Anchor', ['spine', 'free', 'still'], 'spine') },
-  spineAt: { group: 'layout', label: 'Spine position', control: 'slider', values: steps(0, 1, 0.05), default: 0.5, format: fixed2 },
   spineWidth: { group: 'layout', label: 'Spine width', control: 'slider', values: [0, 20, 40, 80, 120, 160, 240, 320], default: 0, format: (v) => (v ? `${v}px` : 'line') },
   order: { group: 'layout', ...radio('Sibling order', ['deepest-first', 'deepest-last', 'largest-first', 'insertion'], 'deepest-first') },
   midBranch: { group: 'navigation', ...toggle('Along branches', false) },
@@ -78,14 +77,18 @@ const TOP: { [K in keyof Top]-?: (Spec<Top>[K] & { group: Group }) | null } = {
   sideways: { group: 'navigation', ...radio('Sideways by', ['cut', 'depth'], 'cut') },
   trace: { group: 'navigation', ...toggle("Where you've been", true) },
   wheel: { group: 'navigation', ...radio('Wheel', ['scroll', 'navigate'], 'scroll') },
-  panAcross: { group: 'navigation', ...toggle('Pan across', false) },
+  anchor: { group: 'camera', ...radio('Anchor', ['spine', 'fill', 'free', 'still'], 'spine') },
+  follow: { group: 'camera', ...toggle('Follow focus', true) },
+  pan: { group: 'camera', ...toggle('Pan and zoom', true) },
+  panAcross: { group: 'camera', ...toggle('Pan across', false) },
   grid: { group: 'grid', label: 'Spacing', control: 'slider', values: [0, 0.01, 0.02, 0.05, 0.1, 0.2, 0.25, 0.5], default: 0, format: (v) => (v ? `${v * 100}%` : 'auto'), relative: true },
   snap: { group: 'grid', ...toggle('Snap forks', false) },
   scheme: { group: 'appearance', ...radio('Scheme', ['auto', 'light', 'dark'], 'auto') },
   colourClades: { group: 'appearance', ...toggle('Colour clades', true) },
   keyboard: { group: 'input', ...toggle('Keyboard', true) },
   pointer: { group: 'input', ...toggle('Pointer', true) },
-  // The page's business: data-dependent, functions, or objects.
+  // The page's business: data-dependent, functions, objects, or page layout.
+  spineAt: null,
   simplify: null,
   root: null,
   memory: null,

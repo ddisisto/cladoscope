@@ -12,6 +12,7 @@ export const DEFAULTS: [string, string][] = [
   ['panel/lens/leaf', 'panel/lens/leaf/6'],
   ['panel/navigation/wheel', 'panel/navigation/wheel/navigate'],
   ['dial/appearance/colourClades', 'dial/appearance/colourClades/false'],
+  ['dial/camera/pan', 'dial/camera/pan/false'],
   ['dial/draw/axis', 'dial/draw/axis/false'],
   ['dial/draw/cut', 'dial/draw/cut/false'],
   ['dial/draw/margins', 'dial/draw/margins/false'],

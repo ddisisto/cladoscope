@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fitAll, fitRegion, lerpCamera, maxRatio, projectionFor, type Frame, type Shape } from '../../src/view/camera.js';
+import { fillSpine, fitAll, fitRegion, lerpCamera, maxRatio, projectionFor, spineAnchored, type Frame, type Shape } from '../../src/view/camera.js';
 import { depthTicks, gridTicks, niceStep, topClades } from '../../src/view/helpers.js';
 import { orderTree } from '../../src/model/order.js';
 import { generate } from '../fixtures/generators.js';
@@ -135,6 +135,42 @@ describe('spine anchor', () => {
         expect(y1).toBeCloseTo(430, 9);
       }
     }
+  });
+});
+
+describe('fill anchor', () => {
+  // Leaf-axis screen extent of a strip under a spine-anchored camera.
+  const extent = (s: Shape, cam: ReturnType<typeof fitAll>) => {
+    const p = projectionFor(cam, s, 'fill'), [a] = p.point(0, 0), [b] = p.point(s.width, 0);
+    return [Math.min(a, b), Math.max(a, b)] as const;
+  };
+  const cam = (k: number) => ({ slotScale: k, depthScale: 100, x: 0, y: 30 });
+
+  it('keeps the spine in the middle, moving out near the ends so the strip covers the frame', () => {
+    // 1200px of strip in a 600px frame from 50 to 650, with its middle at 350.
+    const at = (centre: number) => fillSpine(cam(10), frame, shape({ centre })).x;
+    expect([at(60), at(5), at(118)]).toEqual([350, 100, 630]);
+    expect(extent(shape({ centre: 5 }), fillSpine(cam(10), frame, shape({ centre: 5 })))).toEqual([50, 1250]);
+    expect(extent(shape({ centre: 118 }), fillSpine(cam(10), frame, shape({ centre: 118 })))[1]).toBe(650);
+  });
+
+  it('keeps a strip that fits still, centred in the frame', () => {
+    for (const k of [5, 2])
+      for (const centre of [0.5, 40, 119.5]) {
+        const [lo, hi] = extent(shape({ centre }), fillSpine(cam(k), frame, shape({ centre })));
+        expect(lo + hi).toBeCloseTo(700, 9);
+      }
+    // A free fit of the whole strip, anchored at the spine, already fills the frame exactly.
+    for (const centre of [3, 60, 117]) {
+      const s = shape({ centre }), c = spineAnchored(fitAll(frame, s), s);
+      expect(fillSpine(c, frame, s).x).toBeCloseTo(c.x, 9);
+    }
+  });
+
+  it('works along the y axis, and widens the strip by the spine band', () => {
+    const s = shape({ orientation: 'right', centre: 5 });
+    expect(fillSpine(cam(10), frame, s).y).toBe(80);
+    expect(fillSpine(cam(10), frame, shape({ centre: 5, spineGap: 40 })).x).toBe(120);
   });
 });
 
