@@ -45,9 +45,9 @@ describe('Navigator on a small tree', () => {
     // Down needs a proposal first.
     expect(nav.childTarget).toBe(-1);
     expect(nav.toChild()).toBe(false);
-    // Sideways proposes without moving; the spine stops at the focus.
+    // Sideways proposes without moving; the spine stops at the focus. Back the other way is the fork, unproposed.
     expect(nav.toNext()).toBe(true);
-    expect({ ...state(), proposal: key(nav.proposal) }).toEqual({ focus: 'r', spine: 'r', prev: 'a', next: 'c', proposal: 'b' });
+    expect({ ...state(), proposal: key(nav.proposal) }).toEqual({ focus: 'r', spine: 'r', prev: 'r', next: 'c', proposal: 'b' });
     nav.toNext();
     expect(nav.toNext()).toBe(false);
     expect(key(nav.childTarget)).toBe('c');
@@ -145,7 +145,7 @@ describe('Navigator on a small tree', () => {
     // A fork among the siblings is a sibling like any other; arriving moving right, its proposals start from its first child.
     nav.focusOn(ix('c1'));
     nav.toNext();
-    expect(state()).toEqual({ focus: 'c2', spine: 'c2', prev: 'a', next: 'c2x' });
+    expect(state()).toEqual({ focus: 'c2', spine: 'c2', prev: 'c1', next: 'c2x' });
     // Turning midBranch on and off moves the focus to its node.
     nav.setMidBranch(true);
     nav.focusOn(ix('b'), { at: 1 });
@@ -158,7 +158,7 @@ describe('Navigator on a small tree', () => {
     const { nav, state, key, ix } = setup({}, 'cut', false);
     nav.focusOn(ix('a'));
     nav.toNext();
-    expect({ ...state(), proposal: key(nav.proposal) }).toEqual({ focus: 'a', spine: 'a', prev: 'a1', next: 'c', proposal: 'a2' });
+    expect({ ...state(), proposal: key(nav.proposal) }).toEqual({ focus: 'a', spine: 'a', prev: 'a', next: 'c', proposal: 'a2' });
     // b is a leaf, so the move skips it, and c's proposals start from its first child.
     nav.toNext();
     expect({ ...state(), proposal: key(nav.proposal) }).toEqual({ focus: 'c', spine: 'c', prev: 'a', next: 'c1', proposal: null });
@@ -168,8 +168,13 @@ describe('Navigator on a small tree', () => {
       expect(key(nav.proposal)).toBe(k);
     }
     expect(nav.toNext()).toBe(false);
-    // Moving left, a's proposals start from its last child; from c2y, up and on past c3 there is nothing.
-    nav.toPrev();
+    // Left retraces the run exactly, back to a with nothing proposed.
+    for (let k = 0; k < 5; k++) nav.toPrev();
+    expect({ ...state(), proposal: key(nav.proposal) }).toEqual({ focus: 'a', spine: 'a', prev: 'a1', next: 'a2', proposal: null });
+    expect(nav.toPrev()).toBe(true);
+    expect(key(nav.proposal)).toBe('a1');
+    // A fresh run moving left enters a from its last child; from c2y, up and on past c3 there is nothing.
+    nav.focusOn(ix('c'));
     nav.toPrev();
     nav.toPrev();
     expect({ ...state(), proposal: key(nav.proposal) }).toEqual({ focus: 'a', spine: 'a', prev: 'a2', next: 'c', proposal: null });
@@ -329,8 +334,32 @@ describe('Navigator random walks on fixtures', () => {
     // Past the ends, sideways moves go on to a fork outside the focus, that way in display order.
     const beyond = (n: number, f: number, d: number) =>
       n === -1 || (!s.terminal[n] && (d < 0 ? ord.preEnd[n]! <= ord.prePos[f]! : ord.prePos[n]! >= ord.preEnd[f]!));
+    // The run of sideways moves so far, by direction: the opposite way retraces it instead.
+    let run: number[] = [];
+    const snap = () => [nav.focus, nav.focusDistance, nav.spine, nav.proposal, nav.prev, nav.next, nav.cutDistance].join();
+    const sideways = (d: number) => {
+      const before = snap();
+      if (!(d < 0 ? nav.toPrev() : nav.toNext())) return;
+      if (run[run.length - 1] === -d) run.pop();
+      else {
+        run.push(d);
+        // Retracing at once comes back exactly, and the move can be made again.
+        if (r() < 0.3) {
+          const after = snap();
+          expect(d < 0 ? nav.toNext() : nav.toPrev()).toBe(true);
+          expect(snap()).toBe(before);
+          d < 0 ? nav.toPrev() : nav.toNext();
+          expect(snap()).toBe(after);
+        }
+      }
+    };
     const check = () => {
-      const f = nav.focus, sp = nav.spine;
+      const f = nav.focus, sp = nav.spine, back = run[run.length - 1] ?? 0;
+      // Within a run, the way back is the last move's start, checked when retracing.
+      const prevOk = (want: boolean) => back > 0 || expect(want).toBe(true);
+      const prevIs = (n: number | undefined) => back > 0 || expect(nav.prev).toBe(n);
+      const nextIs = (n: number | undefined) => back < 0 || expect(nav.next).toBe(n);
+      const nextOk = (want: boolean) => back < 0 || expect(want).toBe(true);
       expect(s.navigable(f)).toBe(true);
       expect(s.navigable(sp)).toBe(true);
       expect(ord.contains(f, sp)).toBe(true);
@@ -345,25 +374,25 @@ describe('Navigator random walks on fixtures', () => {
         if (pr >= 0) expect(s.effParent[pr]).toBe(f);
         expect(nav.childTarget).toBe(cur);
         const lo = k >= 0 ? k - 1 : ks.indexOf(nav.prev), hi = k >= 0 ? k + 1 : lo + 1;
-        if (lo >= 0) expect(nav.prev).toBe(ks[lo]);
-        else expect(beyond(nav.prev, f, -1)).toBe(true);
-        if (hi < ks.length) expect(nav.next).toBe(ks[hi]);
-        else expect(beyond(nav.next, f, 1)).toBe(true);
+        if (lo >= 0) prevIs(ks[lo]);
+        else prevOk(beyond(nav.prev, f, -1));
+        if (hi < ks.length) nextIs(ks[hi]);
+        else nextOk(beyond(nav.next, f, 1));
       } else if (!mid) {
         // Discrete: always at a node, stepping between a terminal's siblings.
         expect(pr).toBe(-1);
         expect(nav.focusDistance).toBe(s.y[f]);
         const q = s.effParent[f]!, ks = q >= 0 ? s.effChildren(q) : [], k = ks.indexOf(f);
-        if (k > 0) expect(nav.prev).toBe(ks[k - 1]);
-        else expect(beyond(nav.prev, f, -1)).toBe(true);
-        if (k < ks.length - 1) expect(nav.next).toBe(ks[k + 1]);
-        else expect(beyond(nav.next, f, 1)).toBe(true);
+        if (k > 0) prevIs(ks[k - 1]);
+        else prevOk(beyond(nav.prev, f, -1));
+        if (k < ks.length - 1) nextIs(ks[k + 1]);
+        else nextOk(beyond(nav.next, f, 1));
       } else {
         expect(pr).toBe(-1);
         const level = nav.levelNodes(), i = level.findIndex((m) => ord.contains(m, sp));
         expect(i).toBeGreaterThanOrEqual(0);
-        expect(nav.prev).toBe(i > 0 ? level[i - 1] : -1);
-        expect(nav.next).toBe(i < level.length - 1 ? level[i + 1] : -1);
+        prevIs(i > 0 ? level[i - 1] : -1);
+        nextIs(i < level.length - 1 ? level[i + 1] : -1);
       }
       // the level is an antichain: no member contains another
       const list = nav.levelNodes();
@@ -372,13 +401,16 @@ describe('Navigator random walks on fixtures', () => {
 
     for (let step = 0; step < 150; step++) {
       const m = r();
-      if (m < 0.2) nav.toParent();
-      else if (m < 0.45) nav.toChild();
-      else if (m < 0.65) nav.toPrev();
-      else if (m < 0.85) nav.toNext();
+      if (m < 0.2) {
+        if (nav.toParent()) run = [];
+      } else if (m < 0.45) {
+        if (nav.toChild()) run = [];
+      } else if (m < 0.65) sideways(-1);
+      else if (m < 0.85) sideways(1);
       else {
         const n = nodes[Math.floor(r() * nodes.length)]!;
         nav.focusOn(n, { at: t.distance(n) - r() * t.length(n) });
+        run = [];
       }
       check();
       // child then parent comes back to the same node
@@ -387,6 +419,7 @@ describe('Navigator random walks on fixtures', () => {
         nav.toChild();
         nav.toParent();
         expect(nav.focus).toBe(f);
+        run = [];
       }
     }
 

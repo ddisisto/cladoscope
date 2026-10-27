@@ -164,6 +164,12 @@ export interface SpineChangeEvent {
   previous: number;
 }
 
+export interface ProposalChangeEvent {
+  /** The child of the focus fork proposed by sideways moves, or -1 (see `Navigator.proposal`). */
+  proposal: number;
+  previous: number;
+}
+
 export interface HoverEvent {
   /** The node under the pointer, or -1 when it leaves. */
   node: number;
@@ -177,6 +183,8 @@ export interface CladoscopeEvents {
   /** The focus moved, including along its branch. */
   focuschange: FocusChangeEvent;
   spinechange: SpineChangeEvent;
+  /** A sideways move at a fork proposed a child, or the proposal was dropped: for previews before down accepts it. */
+  proposalchange: ProposalChangeEvent;
   /** The node under the pointer changed. */
   hover: HoverEvent;
 }
@@ -234,7 +242,7 @@ export class Cladoscope<T = unknown> {
   readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
   private readonly resizeObserver: ResizeObserver;
-  private readonly listeners: Listeners = { change: new Set(), focuschange: new Set(), spinechange: new Set(), hover: new Set() };
+  private readonly listeners: Listeners = { change: new Set(), focuschange: new Set(), spinechange: new Set(), proposalchange: new Set(), hover: new Set() };
   private opts: CladoscopeOptions<T>;
   private theme: Theme;
   private duration: number;
@@ -275,6 +283,7 @@ export class Cladoscope<T = unknown> {
   private lastFocus = -1;
   private lastFocusAt = 0;
   private lastSpine = -1;
+  private lastProposal = -1;
   private readonly abort = new AbortController();
   private hover = -1;
   private press: { id: number; x: number; y: number; dragged: boolean } | null = null;
@@ -775,16 +784,18 @@ export class Cladoscope<T = unknown> {
 
   private afterChange(): void {
     this.kick();
-    const { focus, spine, focusDistance: at } = this.nav;
-    const focused = focus !== this.lastFocus || at !== this.lastFocusAt, spined = spine !== this.lastSpine;
-    if (!focused && !spined) return;
-    const previousFocus = this.lastFocus, previousSpine = this.lastSpine;
+    const { focus, spine, proposal, focusDistance: at } = this.nav;
+    const focused = focus !== this.lastFocus || at !== this.lastFocusAt, spined = spine !== this.lastSpine, proposed = proposal !== this.lastProposal;
+    if (!focused && !spined && !proposed) return;
+    const previousFocus = this.lastFocus, previousSpine = this.lastSpine, previousProposal = this.lastProposal;
     this.lastFocus = focus;
     this.lastFocusAt = at;
     this.lastSpine = spine;
+    this.lastProposal = proposal;
     if (focused) this.emit('focuschange', { focus, at, previous: previousFocus });
     if (spined) this.emit('spinechange', { spine, previous: previousSpine });
-    this.emit('change', { focus, spine });
+    if (proposed) this.emit('proposalchange', { proposal, previous: previousProposal });
+    if (focused || spined) this.emit('change', { focus, spine });
   }
 
   private resize(): void {
