@@ -22,12 +22,13 @@ Design work starts after the library's axis transforms and lanes MVP, because th
   4. See from there.
 - **Library needs**, smallest first:
   - Hide parts of the view (done: `draw`).
-  - Shared memory and subtree views (PLAN.md step 10).
+  - Discrete navigation: propose and accept, overflow, reversible runs (PLAN.md step 10).
+  - Shared memory and subtree views (PLAN.md step 11).
   - Per-node label styling, and labels on internal nodes (section headings).
   - An `activate` event (Enter, Space, or a click on the focus), separate from focus moves, for components that apply on activate rather than live (page navigation).
   - Transparent background, and a natural size from the item count and label widths.
   - An accessible DOM mirror (`role="tree"`, or the control's own role, with `aria-activedescendant` following the focus), done once in the library. Inside a component, the role's standard keys win.
-- **Later ideas** (`demo-ideas.md`): run styling by recency and head ticks; undo as a log of memory changes; leaf-first composition and measuring directness by branch length.
+- **Later ideas** (`demo-ideas.md`): leaf length as meaning (short internal leaves, longer public ones, a cut between); run styling by recency and head ticks; undo as a log of memory changes; leaf-first composition and measuring directness by branch length.
 
 ## Current bare demo
 
