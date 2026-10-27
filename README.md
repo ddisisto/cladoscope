@@ -1,17 +1,89 @@
 # Cladoscope
 
-A navigable tree viewer built around one idea: the path from the root to whatever you are looking at, the **spine**, is always drawn as a straight line, and the rest of the tree rearranges around it without crossing. Moving through the tree is moving that line. Up and down travel along it, sideways steps to the branches crossing the same depth, and every transition is animated.
+A navigable tree viewer built around one idea: the path from the root to whatever you are looking at, the **spine**, is always drawn as a straight line, and the rest of the tree rearranges around it without crossing. Moving through the tree is moving that line, and every transition is animated.
 
-The same tree can be drawn in any orientation and bent continuously from a straight strip into a full circle. View transforms follow where you are rather than manual zoom: a fisheye that gives the focus most of the room, depth bands that keep the focus at true scale, and framing that keeps your next moves in view. Simplification (pruning, collapsing, combs) reduces clutter without moving any tip from its true depth.
+The same tree can be drawn in any orientation and bent continuously from a straight strip into a full circle. A lens can magnify around the focus along either axis while keeping the rest in view. Simplification (pruning, collapsing, combs, a snap grid) reduces clutter without moving any tip from its true depth.
 
-Because the spine is undistorted space, it can be widened to hold content: a page, a passage of text, a file, a message. The tree becomes the way you move through the data.
+Because the spine is undistorted space, it can be widened to hold content: a page, a passage of text, a message. The tree becomes the way you move through the data, or a control surface: a fork's remembered choice is a setting's value.
 
-**Status:** early extraction from a proof of concept. The original single-file demo is in [`poc/`](poc/cladoscope_poc.html); open it in a browser to try the interaction. The library API is not usable yet.
+**Status:** working, but pre-release and not yet on npm; the API may still change. TypeScript, canvas 2D, no runtime dependencies. Run the demo with `npm run dev`. The original proof of concept is in [`poc/`](poc/cladoscope_poc.html).
+
+## Quick start
+
+```ts
+import { Cladoscope, fromHierarchy } from 'cladoscope';
+
+const tree = fromHierarchy(
+  { name: 'root', children: [{ name: 'a', children: [{ name: 'a1' }, { name: 'a2' }] }, { name: 'b' }] },
+  { key: (d) => d.name },
+);
+
+const view = new Cladoscope(document.getElementById('stage')!, tree, { orientation: 'down' });
+view.on('change', ({ focus, spine }) => console.log(tree.key(focus), tree.key(spine)));
+```
+
+The view fills its container with a canvas and tracks its size. Trees can also come from flat rows (`fromRows`, with parent keys), from Newick text (`fromNewick`), or be grown node by node (`tree.add`, then `view.refresh()` to show the new nodes growing out of their parents). Nodes are addressed by a dense index; `tree.key(i)` and `tree.indexOf(key)` convert. Branch lengths default to 1.
+
+## Navigating
+
+The **focus** is always a node: the root, a fork, or a leaf. The spine runs from the root down to its end, which is inside the focus: a leaf, or a fork not yet chosen past. Every step is chosen by hand, and nothing below a fork is decided until you go there.
+
+- **Up and down** change depth by one level. Up goes to the parent; down accepts the proposal at a fork, or follows the spine where it already runs below.
+- **Sideways at a fork** proposes one of its children without moving: the spine lines up with it, but nothing is chosen. Down needs a proposal first. Proposing past the last child moves on to the next fork that way.
+- **Sideways at a leaf** goes to its siblings, then on to the next fork.
+- **The opposite direction retraces** a run of sideways moves exactly.
+- **Clicks** land on the node at or below the click.
+
+Keyboard: arrow keys (following the orientation), Home for the root, F to fit the focus, 0 to fit everything. The wheel scrolls, or with `wheel: 'navigate'` steps through the tree. Drag pans, Ctrl+wheel and pinch zoom.
+
+From code: `view.move('parent' | 'child' | 'prev' | 'next' | 'root')`, `view.focusOn(node)`, `view.setSpine(node)`. Options `wrap` (sideways round the edge of the tree) and `midBranch` (the focus can sit partway up a branch, and sideways walks along a depth line) change the moves.
+
+## Memory, settings and shared views
+
+Each node remembers the last spine end inside it, so going back down returns to where you were, and with `trace` (on by default) each node is drawn over the leaf it last led to. That memory is a `Memory` object, stored by node key:
+
+```ts
+import { Memory } from 'cladoscope';
+
+const memory = new Memory();
+memory.seed([['theme', 'dark'], ['size', 'medium']]); // defaults: fork key → chosen node key
+memory.restore(saved); // a saved snapshot, applied over the defaults
+memory.on('change', () => save(memory.snapshot())); // plain [key, end] pairs
+
+const panel = new Cladoscope(el, settingsTree, { memory });
+```
+
+Views that share a memory follow each other's choices: when one view chooses inside another's focus, the other's spine moves there, and its focus stays put. A view can show one subtree with `root`; its focus stays inside, and its choices still reach every view above. Sharing a memory needs stable, unique keys (pass `key` to `fromHierarchy` or `fromRows`); the default keys are insertion indices. Keep one memory per tree and pass it with `setTree(tree, { memory })` to switch trees without losing choices.
+
+## Options
+
+All can be changed later with `view.setOptions({...})`.
+
+| Option | |
+|---|---|
+| `orientation` | `down` (default), `up`, `left`, `right`: which way depth grows. |
+| `bend` | 0 is a straight strip, 1 a closed circle. |
+| `anchor`, `spineAt`, `spineWidth` | Keep the spine fixed on screen (`spine`, the default), let a strip's content stay put (`free`), or keep the picture `still`; where the spine sits; widen it into a band. |
+| `order` | Sibling order: `deepest-first` (default), `deepest-last`, `largest-first`, `insertion`, or a comparator. |
+| `simplify`, `grid`, `snap` | Pruning, collapsing and combs (see `SimplifyOptions`); the depth grid, and snapping forks to it. |
+| `root` | Show one subtree. |
+| `lens` | Magnify around the focus: `{ depth, leaf }`. |
+| `trace`, `wrap`, `midBranch`, `sideways` | Navigation behaviour, as above. |
+| `label`, `branchLabel`, `draw` | Tip and branch labels; what to draw (lines, lanes, axis, markers, margins). |
+| `scheme`, `theme`, `colourClades` | Light, dark or system colours, overrides (also CSS custom properties `--cladoscope-*`), clade colouring. |
+| `keyboard`, `pointer`, `wheel`, `panAcross`, `duration` | Input and animation. |
+
+Events (`view.on(type, fn)`, returning an unsubscribe function): `change` (focus or spine), `focuschange`, `spinechange`, `proposalchange`, `hover`.
+
+## Lower layers
+
+Each stage of the pipeline is exported and usable without the view, with no DOM: `Tree` and the builders; `orderTree`; `simplify` (prune, collapse, combs, snap, subtree root); `Navigator` (focus, spine, moves, memory); `layoutSpine` (no-crossing slot layout with a straight spine); `Projection` (orientation and bend), warps and lenses; `fitAll` and `fitRegion` for camera framing.
 
 ## Development
 
 ```sh
 npm install
+npm run dev        # demo at localhost:5173
 npm test
 npm run typecheck
 npm run build
