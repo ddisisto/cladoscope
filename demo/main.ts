@@ -1,5 +1,6 @@
 // Bare demo for the view, built on the public API.
-import { Cladoscope, Memory, optionDefaults, optionsTree, readOptions, type CladoscopeOptions, type OptionNode } from '../src/index.js';
+import { Cladoscope, Memory, bindOptions, optionDefaults, optionsTree, type NodeKey, type OptionNode, type Tree } from '../src/index.js';
+import { DEFAULTS } from './defaults.js';
 import { generate, type GenNode, type Shape } from '../test/fixtures/generators.js';
 
 const $ = <E extends HTMLElement>(id: string) => document.getElementById(id) as E;
@@ -14,43 +15,96 @@ const memory = () => {
   return memories.get(id)!;
 };
 
-// The main view's options, as a tree with its own memory: the demo's defaults first, then the library's.
-const optTree = optionsTree('main');
-const settings = new Memory();
-settings.seed([
-  ['main/navigation/wheel', 'main/navigation/wheel/navigate'],
-  ['main/lens/shape', 'main/lens/shape/smooth'],
-]);
-settings.seed(optionDefaults(optTree));
-
-const first = newTree();
-const chosen = () => readOptions<GenNode>(optTree, settings, { depth: view.tree.maxDistance });
-let applied: Partial<CladoscopeOptions<GenNode>> = readOptions(optTree, settings, { depth: first.maxDistance });
-const view = new Cladoscope<GenNode>($('stage'), first, { label: (i) => 'n' + i, memory: memory(), ...applied });
-// Apply only what changed, so a new bend doesn't also rebuild for the sibling order.
-const apply = () => {
-  const next = chosen(), diff: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(next)) if (JSON.stringify(v) !== JSON.stringify(applied[k as keyof typeof applied])) diff[k] = v;
-  applied = next;
-  if (Object.keys(diff).length) view.setOptions(diff as Partial<CladoscopeOptions<GenNode>>);
-  readout();
+// Every element's settings live in one memory, under its own prefix: the main view, the options
+// panel and the bend dial. The demo's defaults are seeded first, then the library's, then what was
+// saved last time is applied over them.
+const elements = ['main', 'panel', 'dial'] as const;
+type Element = (typeof elements)[number];
+const trees = Object.fromEntries(elements.map((id) => [id, optionsTree(id)])) as Record<Element, Tree<OptionNode>>;
+const libraryDefaults = new Map(elements.flatMap((id) => optionDefaults(trees[id])));
+const defaultsFor = (id: Element): [NodeKey, NodeKey][] => {
+  const m = new Map(optionDefaults(trees[id]));
+  for (const [k, v] of DEFAULTS) if (k.startsWith(id + '/')) m.set(k, v);
+  return [...m];
 };
-settings.on('change', apply);
+const settings = new Memory();
+for (const id of elements) settings.seed(defaultsFor(id));
+const STORE = 'cladoscope-demo-settings';
+try {
+  const saved = localStorage.getItem(STORE);
+  if (saved) settings.restore(JSON.parse(saved) as [NodeKey, NodeKey][]);
+} catch {
+  // No storage, or something unreadable in it: start from the defaults.
+}
+settings.on('change', () => {
+  try {
+    localStorage.setItem(STORE, JSON.stringify(settings.snapshot()));
+  } catch {
+    // Settings just won't survive a reload.
+  }
+});
 
-// The options view: the same tree as a menu, in insertion order. Fork names run along their branches,
-// and a lens along the leaves opens up the focused group.
-const optLabel = (i: number, t: { datum(i: number): OptionNode | undefined }) => t.datum(i)?.label ?? '';
-const opts = new Cladoscope<OptionNode>($('opts'), optTree, {
+const view = new Cladoscope<GenNode>($('stage'), newTree(), { label: (i) => 'n' + i, memory: memory() });
+const mainBinding = bindOptions(view, trees.main, settings);
+settings.on('change', () => readout());
+
+// The options panel shows any element's options tree, itself included, as a menu. Fork names run
+// along their branches. Its own look comes from its own settings, under `panel/`.
+const optLabel = (i: number, t: Tree<OptionNode>) => t.datum(i)?.label ?? '';
+const opts = new Cladoscope<OptionNode>($('opts'), trees.main, {
   memory: settings,
-  order: 'insertion',
-  orientation: 'right',
-  wheel: 'navigate',
-  colourClades: false,
   label: optLabel,
   branchLabel: (i, t) => (t.isLeaf(i) ? null : optLabel(i, t)),
-  draw: { axis: false, cut: false },
-  lens: { leaf: 6, shape: 'clade' },
 });
+const panelBinding = bindOptions(opts, trees.panel, settings);
+$('panelFor').addEventListener('change', (e) => {
+  opts.setTree(trees[(e.target as HTMLSelectElement).value as Element], { memory: settings });
+  panelBinding.apply();
+});
+
+// Escapes that don't depend on the panel, in case its settings make it unusable.
+const reset = (ids: readonly Element[]) => {
+  settings.restore(ids.flatMap(defaultsFor));
+  status(ids.length > 1 ? 'all reset' : `${ids[0]} reset`);
+};
+$('resetPanel').addEventListener('click', () => reset(['panel']));
+$('resetAll').addEventListener('click', () => reset(elements));
+document.addEventListener('keydown', (e) => {
+  if (e.ctrlKey && e.shiftKey && e.key === 'Backspace') {
+    e.preventDefault();
+    reset(['panel']);
+  }
+});
+// Every setting that differs from the library's default, as the contents of demo/defaults.ts.
+const DEFAULTS_HEAD = [
+  "// The demo's own defaults, seeded over the library's: [setting key, chosen value key] pairs, one",
+  '// prefix per element. "Copy defaults" in the demo puts this file, for the current settings, on',
+  '// the clipboard.',
+  '',
+].join('\n');
+$('copyDefaults').addEventListener('click', () => {
+  const rows: string[] = [];
+  for (const id of elements) {
+    const t = trees[id];
+    for (let i = 0; i < t.size; i++) {
+      const key = t.key(i), end = settings.get(key);
+      if (!t.datum(i)?.option || end === undefined || t.indexOf(end) < 0 || end === libraryDefaults.get(key)) continue;
+      rows.push(`  ['${String(key)}', '${String(end)}'],`);
+    }
+  }
+  const text = `${DEFAULTS_HEAD}export const DEFAULTS: [string, string][] = [\n${rows.join('\n')}\n];\n`;
+  console.log(text);
+  navigator.clipboard.writeText(text).then(
+    () => status(`copied ${rows.length}`),
+    () => status('see console'),
+  );
+});
+let statusTimer = 0;
+function status(text: string) {
+  $('settingsV').textContent = text;
+  clearTimeout(statusTimer);
+  statusTimer = window.setTimeout(() => ($('settingsV').textContent = ''), 2500);
+}
 
 function readout() {
   const s = view.simplified, t = view.tree, nav = view.navigator, f = nav.focus;
@@ -72,7 +126,8 @@ const reload = () => {
   view.setTree(newTree(), { memory: memory() });
   twin?.setTree(view.tree, { memory: memory() });
   // Settings measured in tree distance follow the new tree's depth.
-  apply();
+  mainBinding.apply();
+  readout();
 };
 // A second view of the same tree and memory: each keeps its own focus, and follows the other's choices.
 let twin: Cladoscope<GenNode> | null = null;
@@ -97,22 +152,17 @@ $('reseed').addEventListener('click', () => {
   reload();
 });
 
-// The bend dial: the bend setting alone, as a subtree view of the options tree sharing its memory.
+// The bend dial: the main view's bend setting alone, as a subtree view of its options tree. Its own
+// look comes from its settings, under `dial/`.
 // It parks at the setting while idle, so it follows choices made elsewhere, and steps between
 // values directly while the pointer or keyboard is on it.
-const dial = new Cladoscope<OptionNode>($('dial'), optTree, {
+const dial = new Cladoscope<OptionNode>($('dial'), trees.main, {
   memory: settings,
-  root: optTree.indexOf('main/layout/bend'),
-  order: 'insertion',
-  orientation: 'right',
-  wheel: 'navigate',
-  wrap: true,
-  spineWidth: 30,
-  colourClades: false,
-  draw: { axis: false, cut: false, markers: false, tipLabels: false, margins: false },
+  root: trees.main.indexOf('main/layout/bend'),
   branchLabel: optLabel,
   duration: 260,
 });
+bindOptions(dial, trees.dial, settings);
 Object.assign(window, { dialView: dial });
 const engage = () => dial.focus === dial.simplified.root && dial.focusOn(dial.spine);
 dial.canvas.addEventListener('pointerenter', engage);

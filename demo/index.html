@@ -62,6 +62,10 @@
         <div class="ctl"><label for="size">Leaves</label>
           <select id="size"><option>30</option><option selected>120</option><option>500</option><option>2000</option><option>10000</option></select></div>
         <div class="ctl"><label>Bend dial</label><div id="dial"></div></div>
+        <div class="ctl"><label for="panelFor">Panel shows</label>
+          <select id="panelFor"><option value="main" selected>Main view</option><option value="panel">The panel itself</option><option value="dial">Bend dial</option></select></div>
+        <div class="ctl"><label>Settings <span class="val" id="settingsV"></span></label>
+          <div style="display:flex;gap:6px"><button id="resetPanel" type="button" title="Ctrl+Shift+Backspace">Reset panel</button><button id="resetAll" type="button">Reset all</button><button id="copyDefaults" type="button">Copy defaults</button></div></div>
         <div class="ctl"><label for="twinOn">Twin</label>
           <label class="check"><input type="checkbox" id="twinOn" /> second view, shared memory</label>
           <button id="twinRoot" type="button" disabled>Twin shows focus subtree</button></div>
