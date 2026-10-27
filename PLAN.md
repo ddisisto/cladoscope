@@ -171,6 +171,14 @@ In a bent layout a lane is a wedge, so rectangular content mostly makes sense in
 
 - [x] **12. README refresh**: the README still describes sideways moves before proposals; rewrite it, with a short API tour, once step 11 settles the API.
 
+- [ ] **13. Options tree**: one Cladoscope element's options described as a tree, so a Cladoscope can configure a Cladoscope (`DEMO-PLAN.md`). Spec agreed in chat:
+  - **From the API:** groups follow its structure (nested objects such as `draw` and `lens` are groups; flat options get groups chosen here). Each setting is a fork of value leaves with its option path, a control hint and a default; keys are paths under a prefix (`main/draw/lines`), stable and unique.
+  - **Exhaustive:** a record over every option key, described or explicitly excluded, so the typecheck catches a new option nobody described. Excluded: functions (`label`, `branchLabel`), `memory`, `root`, `simplify` (node indices and predicates), `theme`.
+  - **Discrete values:** continuous options get sensible discrete sets (bend and spine position in steps of 0.05, a few spine widths and lens strengths). Options in tree distance (`grid`) are fractions of the tree's depth, scaled when applied.
+  - **Use:** seed entries for the defaults, and reading a memory back into an options object, so one generic binding applies every choice with `setOptions`.
+  - [ ] **13a.** The description, the tree builder, defaults and reading options back, with tests.
+  - [ ] **13b.** The demo's options view of the main view (DEMO-PLAN build step 2).
+
 The showcase demo (data loading, page design, control concept) follows in `DEMO-PLAN.md`.
 
 Steps 2–5 are pure logic with no DOM.
