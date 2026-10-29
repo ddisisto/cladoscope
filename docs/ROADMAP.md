@@ -11,7 +11,6 @@ Nothing yet: take the next item from Next, with the user.
 - **Context menu** on any view: edit (point the options panel at it), copy config, paste config ([ui](design/ui.md#spec-in-progress)).
 - **Control panel** with two modes: individual dials and controls, or the full options panel.
 - **Data tree** across the top: loading and choosing data (Newick, JSON, CSV; paste, upload, drop; errors with line and column).
-- **Nearest-pick range:** past some distance from any branch, pick nothing, so the pointer can rest on empty canvas and see the spine as it is without leaving the view.
 - **Controls rework:**
   - a WASD key option;
   - a wheel mode that zooms, to the pointer or to the focus, beside `scroll` and `navigate`;
