@@ -1,7 +1,9 @@
 /**
  * Lens stretches: monotone maps of one axis onto itself that keep both ends
  * of a range fixed, so the axis keeps its total extent while some parts grow
- * and others shrink. Outside the range a stretch is the identity.
+ * and others shrink. Outside the range a stretch is the identity. A ring
+ * stretch (see `ringFisheyeWarp`) may also turn the range, moving both ends
+ * by the same amount; outside it, everything moves with the nearer end.
  *
  * Every stretch here is piecewise linear, which makes the inverse and the
  * local magnification (slope) exact and cheap, and lets two stretches blend
@@ -30,7 +32,7 @@ export const IDENTITY: Warp = {
 /** Smallest weight of a step, relative to the largest, so every step keeps some length and `unmap` stays defined. */
 const MIN_WEIGHT = 1e-12;
 
-/** A stretch through knots (xs[i], ys[i]), both increasing, linear between them and the identity outside. */
+/** A stretch through knots (xs[i], ys[i]), both increasing, linear between them and moved with the nearer end knot outside. */
 export class PiecewiseWarp implements Warp {
   readonly maxSlope: number;
 
@@ -40,9 +42,6 @@ export class PiecewiseWarp implements Warp {
   ) {
     const n = xs.length;
     if (n < 2 || ys.length !== n) throw new Error('A stretch needs at least two knots, with one output per input');
-    if (Math.abs(xs[0]! - ys[0]!) > 1e-9 * (1 + Math.abs(xs[0]!)) || Math.abs(xs[n - 1]! - ys[n - 1]!) > 1e-9 * (1 + Math.abs(xs[n - 1]!))) {
-      throw new Error('A stretch must keep its ends fixed');
-    }
     let most = 1;
     for (let i = 1; i < n; i++) {
       const dx = xs[i]! - xs[i - 1]!, dy = ys[i]! - ys[i - 1]!;
@@ -165,6 +164,32 @@ export function fisheyeWarp(lo: number, hi: number, centre: number, magnificatio
   // Pin the ends exactly, against rounding.
   xs[0] = ys[0] = lo;
   xs[xs.length - 1] = ys[ys.length - 1] = hi;
+  return new PiecewiseWarp(Float64Array.from(xs), Float64Array.from(ys));
+}
+
+/**
+ * The `smooth` lens on a bent shape, where `lo..hi` is part of a ring of
+ * `period` units: the fisheye measures distance from `centre` round the ring
+ * either way, so it reaches across where the ends meet, turning the range
+ * as needed. `round` blends from the plain fisheye at 0 to the ring's at 1
+ * (normally the shape's bend); the ring's is exact over a turn either side.
+ */
+export function ringFisheyeWarp(lo: number, hi: number, centre: number, magnification: number, period: number, round: number, samples = 32): Warp {
+  const open = fisheyeWarp(lo, hi, centre, magnification, samples);
+  if (open === IDENTITY || !(round > 0) || !(period >= hi - lo)) return open;
+  const c = Math.min(hi, Math.max(lo, centre)), start = c - period / 2;
+  const ring = fisheyeWarp(start, start + period, c, magnification, samples) as PiecewiseWarp;
+  // The ring's fisheye repeats every period, whole turns away.
+  const turned = (u: number) => {
+    const k = Math.floor((u - start) / period);
+    return ring.map(u - k * period) + k * period;
+  };
+  const t = Math.min(1, round), knots = [lo, hi, ...(open as PiecewiseWarp).xs];
+  for (let k = -1; k <= 1; k++) for (const x of ring.xs) knots.push(x + k * period);
+  knots.sort((a, b) => a - b);
+  const xs: number[] = [];
+  for (const x of knots) if (!xs.length || x - xs[xs.length - 1]! > 1e-9 * (1 + Math.abs(x))) xs.push(x);
+  const ys = xs.map((x) => (1 - t) * open.map(x) + t * turned(x));
   return new PiecewiseWarp(Float64Array.from(xs), Float64Array.from(ys));
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blendWarps, cladeWarp, fisheyeWarp, IDENTITY, PiecewiseWarp, stepWarp, type Warp } from '../../src/layout/warp.js';
+import { blendWarps, cladeWarp, fisheyeWarp, IDENTITY, PiecewiseWarp, ringFisheyeWarp, stepWarp, type Warp } from '../../src/layout/warp.js';
 
 // Check a stretch over lo..hi: ends fixed, increasing, inverse exact, slope matching differences.
 function checkWarp(w: Warp, lo: number, hi: number) {
@@ -34,8 +34,9 @@ describe('PiecewiseWarp', () => {
     checkWarp(w, 0, 4);
   });
 
-  it('rejects knots that move the ends or go backwards', () => {
-    expect(() => new PiecewiseWarp(Float64Array.from([0, 4]), Float64Array.from([0, 5]))).toThrow(/ends/);
+  it('rejects knots that go backwards, and moves with its ends outside them', () => {
+    const shifted = new PiecewiseWarp(Float64Array.from([0, 4]), Float64Array.from([1, 5]));
+    expect([shifted.map(-1), shifted.map(6), shifted.unmap(7)]).toEqual([0, 7, 6]);
     expect(() => new PiecewiseWarp(Float64Array.from([0, 2, 1, 4]), Float64Array.from([0, 1, 2, 4]))).toThrow(/increase/);
   });
 });
@@ -94,6 +95,47 @@ describe('fisheyeWarp', () => {
     checkWarp(fisheyeWarp(0, 10, 0, 3), 0, 10);
     checkWarp(fisheyeWarp(0, 10, 10, 3), 0, 10);
     expect(fisheyeWarp(0, 10, 4, 1)).toBe(IDENTITY);
+  });
+});
+
+describe('ringFisheyeWarp', () => {
+  // A range of 10 on a ring of 11: one empty unit where the ends meet.
+  const L = 11;
+
+  it('is the plain fisheye unbent', () => {
+    expect(ringFisheyeWarp(0, 10, 3, 4, L, 0)).toEqual(fisheyeWarp(0, 10, 3, 4));
+    expect(ringFisheyeWarp(0, 10, 3, 1, L, 1)).toBe(IDENTITY);
+  });
+
+  it('measures round the ring when closed, either way from the centre', () => {
+    for (const c of [0.5, 5, 9.7]) {
+      const w = ringFisheyeWarp(0, 10, c, 4, L, 1);
+      expect(w.map(c)).toBeCloseTo(c, 9);
+      // Whole turns apart stay whole turns apart, and both sides of the centre match, across the seam too.
+      for (const d of [0.3, 1, 2.5, 5]) {
+        expect(w.map(c + d) - c).toBeCloseTo(c - w.map(c - d), 9);
+        expect(w.map(c + d + L) - w.map(c + d)).toBeCloseTo(L, 9);
+        expect(w.map(c - d - L)).toBeCloseTo(w.map(c - d) - L, 9);
+      }
+      expect(w.slope(c + 0.01)).toBeGreaterThan(3.5);
+      expect(w.slope(c - 0.01)).toBeGreaterThan(3.5);
+      expect(w.map(c + L / 2) - w.map(c - L / 2)).toBeCloseTo(L, 9);
+    }
+  });
+
+  it('blends between the two, increasing and invertible', () => {
+    for (const round of [0.3, 0.7, 1]) {
+      const w = ringFisheyeWarp(0, 10, 0.5, 6, L, round);
+      let prev = -Infinity;
+      for (let k = 0; k <= 400; k++) {
+        const v = -L + (3 * L * k) / 400, m = w.map(v);
+        expect(m).toBeGreaterThan(prev);
+        expect(w.unmap(m)).toBeCloseTo(v, 6);
+        prev = m;
+      }
+    }
+    const a = fisheyeWarp(0, 10, 0.5, 6), b = ringFisheyeWarp(0, 10, 0.5, 6, L, 1), h = ringFisheyeWarp(0, 10, 0.5, 6, L, 0.25);
+    for (const v of [0.2, 3, 9.5]) expect(h.map(v)).toBeCloseTo(0.75 * a.map(v) + 0.25 * b.map(v), 9);
   });
 });
 

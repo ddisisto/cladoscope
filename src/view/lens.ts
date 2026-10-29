@@ -1,7 +1,7 @@
 /** Lenses: the stretches the view applies to each axis around the focus. */
 
 import type { Layout } from '../layout/spine.js';
-import { cladeWarp, fisheyeWarp, IDENTITY, type Warp } from '../layout/warp.js';
+import { cladeWarp, fisheyeWarp, IDENTITY, ringFisheyeWarp, type Warp } from '../layout/warp.js';
 import type { Simplified } from '../model/simplify.js';
 
 export interface Lens {
@@ -16,7 +16,8 @@ export interface Lens {
    * `clade` (the default) magnifies the focus's clade, and each clade
    * further out on its path to the root by `depth` (or `leaf`) times less,
    * so the steps fall on real forks and slot edges. `smooth` is a fisheye
-   * with the magnification at its centre and no steps.
+   * with the magnification at its centre and no steps; on a bent shape it
+   * reaches round across the seam, so a closed circle's ends are neighbours.
    */
   shape?: 'clade' | 'smooth';
   /**
@@ -53,13 +54,15 @@ export function cladeSpans<T>(s: Simplified<T>, layout: Layout<T>, focus: number
 /**
  * The stretches for a lens: over slot positions 0 to the layout's width,
  * and distances 0 to `depthExtent`. A `smooth` lens is centred on `at`
- * (slot position and distance), normally the focus point.
+ * (slot position and distance), normally the focus point. On a shape bent
+ * by `bend`, with `seamGap` slots where its ends meet, a `smooth` lens
+ * reaches round across the seam, as far as the shape is bent.
  */
-export function lensWarps<T>(s: Simplified<T>, layout: Layout<T>, focus: number, at: readonly [number, number], lens: Lens | undefined, depthExtent: number): LensWarps {
+export function lensWarps<T>(s: Simplified<T>, layout: Layout<T>, focus: number, at: readonly [number, number], lens: Lens | undefined, depthExtent: number, bend = 0, seamGap = 1): LensWarps {
   const leaf = lens?.leaf ?? 1, depth = lens?.depth ?? 1;
   if (!lens || focus < 0 || (!(leaf > 1) && !(depth > 1))) return NO_LENS;
   if (lens.shape === 'smooth') {
-    return { u: fisheyeWarp(0, layout.width, at[0], leaf), v: fisheyeWarp(0, depthExtent, at[1], depth) };
+    return { u: ringFisheyeWarp(0, layout.width, at[0], leaf, layout.width + seamGap, bend), v: fisheyeWarp(0, depthExtent, at[1], depth) };
   }
   const spans = cladeSpans(s, layout, focus);
   return { u: cladeWarp(0, layout.width, spans.leaf, leaf), v: cladeWarp(0, depthExtent, spans.depth, depth) };

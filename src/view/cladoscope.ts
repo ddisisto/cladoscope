@@ -737,11 +737,17 @@ export class Cladoscope<T = unknown> {
     if (this.pointer && this.followsPointer()) {
       // The layout point under the pointer without a lens: a fisheye keeps its centre still, so it stays there.
       const { warpU: _u, warpV: _v, ...plain } = this.targetShape();
-      at = projectionFor(this.camTo, plain, this.anchor()).invert(this.pointer[0], this.pointer[1]);
+      const P = projectionFor(this.camTo, plain, this.anchor());
+      at = P.invert(this.pointer[0], this.pointer[1]);
+      // Round the back of a bent shape, the pointer is a whole turn away.
+      if (P.anglePerSlot > 0 && (at[0] < 0 || at[0] > this.scTo.width)) {
+        const turn = (2 * Math.PI) / P.anglePerSlot, w = at[0] < 0 ? at[0] + turn : at[0] - turn;
+        if (w >= 0 && w <= this.scTo.width) at[0] = w;
+      }
       at[0] = Math.min(Math.max(at[0], 0), this.scTo.width);
       at[1] = Math.min(Math.max(at[1], 0), this.scTo.depth);
     }
-    const to = lensWarps(this.simplified_, this.layout_, f, at, this.opts.lens, this.scTo.depth);
+    const to = lensWarps(this.simplified_, this.layout_, f, at, this.opts.lens, this.scTo.depth, clamp01(this.scTo.bend));
     if (to === NO_LENS && this.lensTo === NO_LENS && this.lens === NO_LENS) return;
     this.lensFrom = this.lens;
     this.lensTo = to;

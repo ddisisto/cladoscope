@@ -5,7 +5,7 @@ import { simplify } from '../../src/model/simplify.js';
 import { layoutSpine } from '../../src/layout/spine.js';
 import { Projection, circleDepthScale } from '../../src/layout/projection.js';
 import { laneAt, laneOf } from '../../src/view/lane.js';
-import { fisheyeWarp } from '../../src/layout/warp.js';
+import { fisheyeWarp, ringFisheyeWarp } from '../../src/layout/warp.js';
 import { generate } from '../fixtures/generators.js';
 
 interface N {
@@ -98,8 +98,9 @@ describe('laneAt', () => {
     // A closed circle with the spine at the first tip, so half the lanes are reached round the back.
     const t = generate('bd', 60, 3), ss = simplify(orderTree(t)), l = layoutSpine(ss, { spine: ss.terminals[0]! });
     const depth = t.maxDistance, centre = l.x[ss.terminals[0]!]!;
-    for (const lensAt of [centre, l.width / 2, l.width - 0.5]) {
-      const P = new Projection({ slotScale: 12, depthScale: circleDepthScale(12, l.width, depth), width: l.width, depth, centre, originX: 0, originY: 0, bend: 1, warpU: fisheyeWarp(0, l.width, lensAt, 6) });
+    const warps = [centre, l.width / 2, l.width - 0.5].flatMap((at) => [fisheyeWarp(0, l.width, at, 6), ringFisheyeWarp(0, l.width, at, 6, l.width + 1, 1)]);
+    for (const warpU of warps) {
+      const P = new Projection({ slotScale: 12, depthScale: circleDepthScale(12, l.width, depth), width: l.width, depth, centre, originX: 0, originY: 0, bend: 1, warpU });
       ss.terminals.forEach((tip, k) => {
         const u = (l.slotStart[k]! + (k + 1 < ss.terminals.length ? l.slotStart[k + 1]! : l.width)) / 2;
         const [px, py] = P.point(u, ss.y[tip]! * 0.999);
