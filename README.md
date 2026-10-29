@@ -63,6 +63,7 @@ All can be changed later with `view.setOptions({...})`. `optionsTree(prefix)` de
 |---|---|
 | `orientation` | `down` (default), `up`, `left`, `right`: which way depth grows. |
 | `bend` | 0 is a straight strip, 1 a closed circle. |
+| `depthAxis` | `linear` (default) or `log`, which gives short branches room beside long ones without changing their lengths. |
 | `anchor`, `spineAt`, `spineWidth` | Keep the spine fixed on screen (`spine`, the default), in the middle but moving out near the tree's ends so the view stays full (`fill`), let a strip's content stay put (`free`), or keep the picture `still`; where a fixed spine sits; widen it into a band. |
 | `follow`, `pan`, `panAcross` | Pan to keep the focus in view after a move; let drag, scroll and pinch move the camera; let a fixed spine be panned across. |
 | `order` | Sibling order: `deepest-first` (default), `deepest-last`, `largest-first`, `insertion`, or a comparator. |
@@ -82,6 +83,12 @@ Events (`view.on(type, fn)`, returning an unsubscribe function): `change` (focus
 ## Lower layers
 
 Each stage of the pipeline is exported and usable without the view, with no DOM: `Tree` and the builders; `orderTree`; `simplify` (prune, collapse, combs, snap, subtree root); `Navigator` (focus, spine, moves, memory); `layoutSpine` (no-crossing slot layout with a straight spine); `Projection` (orientation and bend), warps and lenses; `fitAll` and `fitRegion` for camera framing.
+
+## Docs
+
+- [`docs/ROADMAP.md`](docs/ROADMAP.md): what's next.
+- [`docs/design/`](docs/design/): how it works and why: the tree model and hiding, navigation and memory, geometry and drawing, the degree-of-interest cut, and the self-hosting interface.
+- [`docs/vision.md`](docs/vision.md): the idea of whole interfaces built from cladoscopes.
 
 ## Development
 

@@ -1,0 +1,24 @@
+# Degree of interest
+
+The cut that folds away detail far from the focus, with one control: a volume in decibels. Code: `src/model/interest.ts`, `lensGain` in `src/view/lens.ts`, the view's `recut`.
+
+## Levels
+
+`interestLevels(ordering, focus, { spine, falloff, gain })` gives every node a level in dB:
+
+- **Length:** 6 dB down per halving of its branch length from the longest branch (`6·log2(len/unit)`), so lengths in powers of two land on whole 6 dB steps.
+- **Distance:** `falloff` dB (6) down per fork between the node and the path.
+- **Room:** plus `gain`, normally `lensGain`: the view's lens laid over the whole uncut tree, 6 dB per doubling of the room it gives a node, rounded to whole 6 dB steps, so the cut follows the lens in steps. A smooth lens centres across on the spine's end and along on the focus's depth (partway up its branch if it's there).
+- **Always kept** (level Infinity): the path from the root through the focus to the spine's remembered end, so the current choice shows at a glance, and the nearest siblings of the focus and of the end, so there's always a step to take. The end is read from memory, so a choice made elsewhere, or hidden by an earlier cut, still shows.
+
+## The cut
+
+`interest: { volume }` on the view. Nodes below the volume are pruned (`interestPrune`); `-Infinity` or unset turns it off. The view recuts when the focus (or its depth along a branch), the spine's remembered end, or the memory changes; `focusOn` a folded node cuts around it first, so the focus can land on it.
+
+## Haze
+
+`hiddenLevels` sums what a cut hides below each shown node as power (10^(level/10)), so many faint nodes add up to a loud one. Folded forks draw it as a soft haze in the clade colour, faint 30 dB below the volume and solid at it.
+
+## Salience in the options tree
+
+The options tree uses lengths as salience: dense settings keep their values in one fork, each finer tier of steps 2^-1.5 the length of the one before (9 dB). With the cut, a control shows the coarse steps at a glance and the fine ones near its value; a log depth axis gives the short ones room to read and aim at. See `ui.md`.

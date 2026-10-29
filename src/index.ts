@@ -1,4 +1,4 @@
-// Public entry point. The API lands here as the core is extracted from poc/; see PLAN.md.
+// Public entry point: everything a consumer imports. What's next for it is in docs/ROADMAP.md.
 export const VERSION = '0.0.0';
 
 export { Tree } from './model/tree.js';

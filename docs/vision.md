@@ -1,4 +1,11 @@
+# Vision: interfaces built from cladoscopes
+
 ## Purpose and status
+
+> **Status (2026-10-30).** The original design draft, kept for the idea and its open questions. Much has since been built or decided differently; the current design is in [`design/`](design/), what's next in [`ROADMAP.md`](ROADMAP.md). In brief:
+> - **Built:** remembered runs (`trace`), one memory shared by many views, subtree views (`root`), the options tree as a bundle of settings, the dial and nav list as views of it (`design/ui.md`).
+> - **Decided differently:** settings never forget, so there's no memory length K; the cut point became the degree-of-interest cut (`design/interest.md`); depth bands became the clade lens; "spin to thread" is the `spine` anchor; dwell before a visit counts was dropped; one memory with an entry per fork answers "several active choices"; memory isn't kept mid-branch.
+> - **Still open:** the rendering, accessibility and persistence ideas below, and the open questions not marked answered.
 
 Every UI interaction is a decision, and Cladoscope navigates decision trees, so a whole interface can be built from cladoscopes. This spec covers the design work since the library was named: remembered runs, leaf-first composition, and the bundle of decisions that becomes an app's UI. It is a draft for the pilot session, not a final design.
 
@@ -156,11 +163,11 @@ Because history is the whole state, saving, sharing and undoing a view are all o
 
 ## Open questions for the pilot
 
-- [ ] **Resting shape:** should unvisited subtrees be centred, as now, or straight to a default leaf? The second makes the whole tree a ladder before any visit.
-- [ ] **Memory scope:** a global K, per level (for example only top-level clades hold shape), or decay over time?
-- [ ] **What counts as a visit:** does every sideways flick write history, or only a dwell or a ↓? Without a threshold, browsing twenty clades straightens all twenty.
-- [ ] **Mid-branch memory:** does history remember a cursor depth per run, or only leaves? Sliders need the depth.
-- [ ] **Several active choices at once:** settings hold many selections, but the bundle has one thread. Is one shared history enough, with each setting's run read from it, or does each component need its own?
+- [x] **Resting shape:** *(answered: centred; the view starts at the root with nothing chosen)* should unvisited subtrees be centred, as now, or straight to a default leaf? The second makes the whole tree a ladder before any visit.
+- [x] **Memory scope:** *(answered: no K, settings never forget)* a global K, per level (for example only top-level clades hold shape), or decay over time?
+- [x] **What counts as a visit:** *(answered: every move writes at once; proposals at a fork don't)* does every sideways flick write history, or only a dwell or a ↓? Without a threshold, browsing twenty clades straightens all twenty.
+- [x] **Mid-branch memory:** *(answered: leaves only; dense values are discrete leaves)* does history remember a cursor depth per run, or only leaves? Sliders need the depth.
+- [x] **Several active choices at once:** *(answered: one memory, an entry per fork)* settings hold many selections, but the bundle has one thread. Is one shared history enough, with each setting's run read from it, or does each component need its own?
 - [ ] **Measuring directness:** decision count, cost or frequency, and who sets branch lengths: the designer, usage data or clustering?
 - [ ] **Decisions with two homes:** when a choice belongs in two places, attach it once and add an alias leaf elsewhere, or let the tree become a graph?
 - [ ] **Keyboard conflicts:** where the Cladoscope arrow model differs from an ARIA role's standard keys, which wins in each component?

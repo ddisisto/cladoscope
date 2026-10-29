@@ -1,0 +1,62 @@
+# Layout, geometry and drawing
+
+How the simplified tree becomes pixels: slot layout, projection, camera, warps (lenses and axes), lanes and drawing. Code: `src/layout/`, `src/view/camera.ts`, `lens.ts`, `lane.ts`, `hit.ts`, `render.ts`, `theme.ts`.
+
+## Pipeline
+
+order → simplify (with the interest cut) → navigator → `layoutSpine` → warps → `Projection` → camera.
+
+## Slot layout
+
+`layoutSpine(simplified, { spine, proposed, remembered, place })` places every node along the leaf axis in slot units, slots end to end (width 1 by default); fitting is the view's job.
+
+- Spine nodes sit at the spine's slot; with `remembered` (trace) every node sits on its remembered terminal's slot; others midway across their children. Hidden nodes sit at their visible ancestor; absorbed nodes over their children.
+- `place: 'edge'` (gutter) puts each node at the lower edge of its slots (a fork on its first child), so lines run along lane edges and lanes are clear for content.
+- Depth is `Simplified.y`. **No edge or bar ever crosses another**: each node stays within its own leaf range. Tested geometrically across fixtures, random spines, slot widths, prune, combs and subtrees.
+
+## Projection
+
+`new Projection({ orientation, bend, slotScale, depthScale, width, depth, centre, origin, seamGap, warpU, warpV, spineGap })` maps (slot, depth) to pixels; `invert` maps back.
+
+- **Orientation:** `down`, `up`, `right`, `left`. **Bend** from 0 (strip) to 1 (closed circle, the tip arc once round plus the seam gap). Zoom and bend are independent; zoom-linked bend was dropped.
+- **Guarantees:** the `centre` column stays straight and unmoved at every bend; every column is straight with exact depth scale; arc length is exact at the reference depth. `valid` is false when the depth scale folds the shape over its centre; `circleDepthScale` gives a round circle with a hole.
+- **Spine band** (`spineWidth`, pixels): the projection splits along the spine, shifting each side by half the width, so the spine is a true rectangle of constant width at every bend and zoom. Only its fork bars cross it; the whole band hit-tests as the spine. From a depth tip the band runs on to the full depth. Off with the `still` anchor, whose straight column isn't the spine.
+
+## Camera
+
+- **Anchors:** `spine` (default): the spine's root point is fixed on screen (`spineAt`, a fraction across, default 0.5) and the tree slides or turns under it. `fill`: like `spine`, but near the tree's ends the spine moves out so a strip keeps filling the view, and a tree that fits stays still. `free`: a strip's content stays still; a bent tree turns the spine to a fixed spoke. `still`: the straight column stays in the middle of the stretched axis, so camera, fit and picture stay put at every bend; only the lens and highlights move.
+- **Fit all** fits the spine's depth range exactly and the tree's width to the frame, cropping the far side; the scale never changes on sideways moves, so nothing jumps. **Fit focus** holds the spine and scales until the region's far side fits. `fitRegion` fits any bend exactly, including arc extremes.
+- `follow` pans to keep the focus in view after a move; `pan` lets drag, scroll and pinch move the camera; `panAcross` lets a fixed spine be dragged across (it then stays where dragged until fit all). Zoom pivots on the pointer, except across the leaf axis with a fixed spine, where it pivots on the spine.
+- **Zoom-pan for long moves:** before a move, `zoomOutFor` decides how far to zoom out to bring the target into the frame; the view zooms out and back about the frame's centre, deepest mid-move, and the move's animations stretch to match (up to 3×). Not done: geometric blending of the camera's own fit-scale changes.
+- Changing orientation refits; changing bend while zoomed keeps the focus where it is on screen.
+
+## Warps: lenses and axes
+
+A **warp** is a monotone, invertible stretch of one axis (`map`, `unmap`, `slope`), sitting between layout space and the projection, so hit-testing keeps working. Depth and leaf axes are stretched separately, which keeps branches straight and fork bars perpendicular. Outside its range a warp moves nothing.
+
+- **Lens** (`lens: { depth, leaf, shape, centre }`): strength is a magnification per axis (1 is off; 2–6 normal; very large means the focus fills the axis and the rest shrinks to hairlines). Ends stay fixed, so fit and scale never change.
+  - `clade` (default): magnification steps down by the strength at each clade level out from the focus, so cuts fall on real forks and slot edges.
+  - `smooth`: a Sarkar–Brown fisheye centred on the focus, or with `centre: 'pointer'` on the pointer (the point under it stays put; on leaving it blends back). Across the leaf axis it's measured round the ring (`ringFisheyeWarp`, period `width + seamGap`, blended in by the bend), so at bend 1 it's periodic and the seam moves round.
+  - The lens retargets on every move and blends over the animation.
+- **Depth axis** (`depthAxis: 'log'`): `logWarp` composed over the lens (`composeWarps`); the shortest branch shown gets as much room as each doubling after it. Lengths don't change, only the axis.
+- **Ticks** thin by local magnification: a magnified band gets finer labels; leaf labels show wherever their slot is wide enough.
+- **Parked:** tilt and cone projections (the "tunnel"), hyperbolic layouts, a length map that changes branch lengths.
+
+## Lanes
+
+A **lane** is a node's own rectangle: its slots across, its branch along depth (parent's depth to its own). Lanes tile the plane: an icicle in a strip, sunburst sectors when bent. `laneOf` and `view.lane(i)` give a lane's slots, depth span, line position, screen start and end, and room in pixels along and either side, for drawing content of your own. `draw.reach` decides whether tip lanes stop at the tip or run on to the deepest tip. In a bent layout a lane is a wedge, so rectangular content mostly makes sense in a strip.
+
+`laneAt` finds the lane under a point (slot by binary search, then up the ancestors), wrapping round a circle in stretched space, only where that lands on the tree.
+
+## Drawing
+
+`draw` holds what's drawn: `lines` (`branches`, `gutter`, `none`), `lanes` (`none`, `outline`, `fill`), `reach`, `axis`, `cut` (the dashed level line), `markers`, `tipLabels`, `margins`, `weight` (line widths ×).
+
+- **Band interior is for content:** with an open band, every line and mark stops at its near edge; the focus is marked on both edges.
+- **What's in play stands out:** lanes and edges are strongest below the focus, or, from a depth tip, across its fork out to the focus's depth (where sideways steps go); the rest is dimmer.
+- **Branch labels** (`branchLabel`): beside the line where the lane has room, clipped with an ellipsis at the fork. Spine segments draw theirs centred in the visible part of the band, bold, sized to it.
+- **Markers:** parent and child as rings in the spine colour, sideways neighbours in the cut colour.
+- **Haze:** folded forks show what the interest cut hides (see `interest.md`).
+- **Theme** (`resolveTheme`, `cssTheme`): the light or dark default for `scheme` (`auto` follows the page), then `--cladoscope-*` custom properties on the container, then the `theme` object; `refreshTheme()` re-reads.
+- **Input is scoped to the instance:** no window listeners, no font loading.
+- **Performance:** 10k leaves animate at 60 fps; boxes cost about 10 ms a frame in a strip, 20 ms bent. In Chrome `Path2D.closePath` slows as a path grows (10k boxes: 367 ms against 2 ms), so boxes close with a line.

@@ -1,0 +1,51 @@
+# Navigation and memory
+
+What the focus and spine are, how moves work, and how choices are remembered and shared. Code: `src/nav/`, input handling in `src/view/cladoscope.ts`.
+
+## Focus and spine
+
+- The **focus** is the root, a fork or a leaf; with `midBranch`, also a point partway up a branch (`focusDistance`).
+- The **spine** runs from the root to its end, which lies inside the focus: a leaf, or a fork not yet chosen past. Moving to a node chooses nothing below it unless the node remembers a deeper end. The view starts at the root with nothing chosen.
+- A fork where the spine or a remembered run stops sits in the gap between its middle children (between ⌊k/2⌋−1 and ⌊k/2⌋), so no child lies straight below it, and sideways moves from it go to the children either side.
+
+## Moves
+
+All step-wise navigation is by hand, in cardinal directions; arrow keys follow the orientation.
+
+- **Up and down** change depth by one level. Up goes to the parent. Down accepts the proposal at a fork, or follows the spine where it already runs below; with neither, it does nothing.
+- **Propose, then accept.** At a fork, sideways moves propose a child without moving: the spine lines up with it, unremembered. Leaving any other way drops the proposal. `proposalchange` fires for previews.
+- **Sideways at a leaf** (or partway up a branch) walks the level. A fork met on the walk counts as a point on its branch; down lands on it.
+- **Overflow:** proposing past the last child moves the focus to the next fork that way (the fork's next sibling, going up as needed, skipping leaves). Arriving moving right, the proposal starts before the first child; moving left, after the last. **Wrap** (`wrap`) goes round the root's children; natural for a circle, off for strips.
+- **Reversal:** each sideways move records the state it replaced, and the opposite direction restores it exactly; any other move clears the record. The markers show the way back, so they always mark where a press goes.
+- **Sideways levels** (with `midBranch`): `cut` (a depth line, just below a fork; the default) or `depth` (effective depth). The level is kept across sideways moves.
+- **Zero-length branches** never cross a depth line, so sideways moves treat them as part of the parent's polytomy. A fork whose spine path is all zero-length falls back to its own depth.
+- **Clicks** jump anywhere: a branch focuses the node at its lower end (mid-branch with `midBranch`, where clicked); a fork bar, the fork; with lanes drawn, the lane's node.
+- **`nearest`**: hover and clicks pick the nearest branch crossing the pointer's depth, wherever the pointer is (clamped to the tree; past an open arc's end, that end). With `midBranch` a click near a branch also sets the depth sideways moves step at, so a control remembers the granularity of the last click.
+- **Wheel:** `scroll` pans along depth (Shift across); `navigate` moves one step per notch in the wheel's screen direction, travel gathered into steps so a trackpad swipe moves a few. Ctrl+wheel and pinch zoom either way.
+- From code: `move`, `focusOn(node, { at, spine })`, `setSpine` (e.g. to follow a growing tree's newest leaf). Each returns whether anything changed.
+- Neighbour lists and hit-tests are O(N) scans, comfortable at 10k nodes; index them only if profiling asks.
+
+## Memory
+
+- Each node remembers the last spine end inside it, in a `Memory` keyed by node key. A spine is recorded in its ancestors, not itself, so collapsing and expanding, or pruning and unpruning, returns to the earlier path.
+- **A setting's value is its fork's remembered node.** One memory holds every choice; the latest choice is the spine. Defaults are seeded (`seed` sets only what's unset); a saved `snapshot()` is applied over them with `restore`. Settings never forget: there's no memory length, and memory isn't kept mid-branch.
+- **Trace** (`trace`, default on): every node sits on the slot of its remembered terminal, so each visited terminal keeps a straight run up to where a later visit takes over, and the drawing agrees with where navigation returns.
+- `update(simplified)` keeps focus and spine on visible nodes after any pipeline change. If the remembered path below the spine's end was hidden and comes back, the spine follows memory back down.
+
+## Shared memory and subtree views
+
+- Views sharing a memory each keep their own focus, proposal and camera. A choice made in one updates the others' spines and runs **without moving their focus**: changes carry a `source`, a view ignores its own writes and applies others once, in a microtask, via `Navigator.sync`, which moves the spine's end only where the focus's own entry changed.
+- A choice made outside a view's focus shows on its next move; then the memory wins, so a stale view can't write its old choice back.
+- Controls park their focus at the fork when idle, so they follow choices made elsewhere live.
+- **`root`** shows one subtree: the focus can't leave it, and its choices still write the memory above it.
+- Shared memory needs stable, unique keys; a view's private memory works without them.
+- **Dropped:** dwell before writing memory (writing at once feels right); grid navigation over the snap grid.
+
+## Ghost spine
+
+`ghost`: hovering lays the tree out for `Navigator.spineFor(node)`, the spine a click would make, read from memory without writing it.
+
+- The straight column and the lens stay where the live layout put them, even with the spine at the root, so slots and depths hold still and only forks slide within their spans: the hover can't chase itself.
+- The live spine keeps its run, dimmed, except where the ghost pulled it away; the ghost is drawn in ink. A click makes it real (colours change, then the camera follows); after any spine change the old spine fades.
+- It vanishes as soon as the pointer leaves what it shows, and on any other change (options, camera, outside memory changes, a move). While a transition lands no ghost is drawn; once it lands, the pointer is looked under again.
+- The interest cut and the lens are not previewed. The ghost as a full diff is on the roadmap.
