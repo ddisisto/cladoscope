@@ -775,7 +775,8 @@ export class Cladoscope<T = unknown> {
       ...(this.opts.draw?.lines === 'gutter' ? { place: 'edge' as const } : {}),
     });
     const to: Scalars = {
-      centre: this.nav.spine >= 0 && this.anchor() !== 'still' ? this.layout_.x[this.nav.spine]! : this.layout_.width / 2,
+      // A ghost leaves the straight column where the live spine put it, so nothing under the pointer moves.
+      centre: this.ghostEnd >= 0 ? this.scTo.centre : this.nav.spine >= 0 && this.anchor() !== 'still' ? this.layout_.x[this.nav.spine]! : this.layout_.width / 2,
       width: Math.max(this.layout_.width, 1e-9),
       depth: n && s.visDeepest[s.root]! > 0 ? s.visDeepest[s.root]! : 1,
       bend: this.opts.bend ?? 0,
@@ -795,7 +796,8 @@ export class Cladoscope<T = unknown> {
       this.layoutStart = performance.now();
       this.layoutSpan = this.span || this.duration;
     } else this.finishLayout();
-    this.retargetLens(animate);
+    // The lens stays out of the ghost.
+    if (this.ghostEnd < 0) this.retargetLens(animate);
     if (this.atFit) this.animateCamera(this.fitAllCamera(), animate);
     // A filling spine moves with the layout.
     else if (this.opts.anchor === 'fill') this.animateCamera(this.camTo, animate);
