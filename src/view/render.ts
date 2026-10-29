@@ -434,6 +434,21 @@ const BRANCH_FONT_PX = 11;
  * end with an ellipsis. With an open spine band, the spine's segments draw
  * their text centred in the band instead, sized to it.
  */
+// The part of the segment from a to b inside the rectangle [0, w] × [0, h], as fractions along it.
+function clipSegment(a: readonly number[], b: readonly number[], w: number, h: number): [number, number] {
+  let t0 = 0, t1 = 1;
+  for (const [p, d, hi] of [[a[0]!, b[0]! - a[0]!, w], [a[1]!, b[1]! - a[1]!, h]] as const) {
+    if (Math.abs(d) < 1e-12) {
+      if (p < 0 || p > hi) return [1, 0];
+      continue;
+    }
+    const s0 = (0 - p) / d, s1 = (hi - p) / d;
+    t0 = Math.max(t0, Math.min(s0, s1));
+    t1 = Math.min(t1, Math.max(s0, s1));
+  }
+  return [t0, t1];
+}
+
 function drawBranchLabels<T>(c: CanvasRenderingContext2D, sc: Scene<T>, text: (i: number) => string | null | undefined): void {
   const { simplified: s, x, projection: P, theme: th, nav } = sc;
   const t = s.tree, ord = s.ordering;
@@ -449,7 +464,16 @@ function drawBranchLabels<T>(c: CanvasRenderingContext2D, sc: Scene<T>, text: (i
     const inBand = band > 0 && spine >= 0 && ord.contains(i, spine) && !(ghost >= 0 && ord.contains(i, ghost));
     // In the band, a depth tip's text centres along the whole band, which runs on to the full depth.
     const v1 = inBand && s.terminal[i] ? Math.max(s.y[i]!, sc.depth) : null;
-    const along = v1 === null ? lane.along : (P.warpV.map(v1) - P.warpV.map(lane.v0)) * P.depthScale, pt = lane.start, q = v1 === null ? lane.end : P.point(x[i]!, v1);
+    let along = v1 === null ? lane.along : (P.warpV.map(v1) - P.warpV.map(lane.v0)) * P.depthScale, pt = lane.start, q = v1 === null ? lane.end : P.point(x[i]!, v1);
+    if (inBand) {
+      // Only the part of the band on the canvas, so the text centres in what shows.
+      const [t0, t1] = clipSegment(pt, q, W, H);
+      if (t1 <= t0) continue;
+      const a: [number, number] = [pt[0] + (q[0] - pt[0]) * t0, pt[1] + (q[1] - pt[1]) * t0];
+      q = [pt[0] + (q[0] - pt[0]) * t1, pt[1] + (q[1] - pt[1]) * t1];
+      pt = a;
+      along *= t1 - t0;
+    }
     if (along < 12) continue;
     if (Math.max(pt[0], q[0]) < -50 || Math.min(pt[0], q[0]) > W + 50 || Math.max(pt[1], q[1]) < -50 || Math.min(pt[1], q[1]) > H + 50) continue;
     // Reading direction: along the branch, flipped if that would read right to left.

@@ -192,6 +192,30 @@ dial.canvas.addEventListener('focus', engage);
 dial.canvas.addEventListener('pointerleave', () => document.activeElement !== dial.canvas && park());
 dial.canvas.addEventListener('blur', park);
 
+// While the value moves, the whole dial shows round its window for a moment: a copy of the view's
+// pixels, laid exactly over it, so nothing moves relative to the pointer, and never hit itself.
+const reflection = $<HTMLCanvasElement>('dialReflection');
+let reflectUntil = 0, reflecting = false;
+const reflect = () => {
+  const src = dial.canvas, ctx = reflection.getContext('2d');
+  if (reflection.width !== src.width || reflection.height !== src.height) [reflection.width, reflection.height] = [src.width, src.height];
+  ctx?.clearRect(0, 0, reflection.width, reflection.height);
+  ctx?.drawImage(src, 0, 0);
+  const now = performance.now();
+  if (now > reflectUntil) reflection.classList.remove('on');
+  // Keep copying through the fade.
+  if (now < reflectUntil + 400) requestAnimationFrame(reflect);
+  else reflecting = false;
+};
+dial.on('spinechange', () => {
+  reflectUntil = performance.now() + 700;
+  reflection.classList.add('on');
+  if (!reflecting) {
+    reflecting = true;
+    requestAnimationFrame(reflect);
+  }
+});
+
 $('branchLabels').addEventListener('change', (e) => {
   const on = (e.target as HTMLInputElement).checked;
   view.setOptions(on ? { branchLabel: (i) => 'n' + i } : { branchLabel: () => null });

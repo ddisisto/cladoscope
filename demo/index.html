@@ -34,8 +34,15 @@
         position: relative; min-height: 260px; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
       #stage:focus-within { border-color: var(--muted); }
       /* A Cladoscope as a control: the bend setting of the options tree, the chosen value in the spine band. */
-      #dial { --cladoscope-background: var(--panel); width: 150px; height: 120px; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
-      #dial:focus-within { border-color: var(--muted); }
+      /* It turns under a window, like a rotary dial: the view is five times the window's height, centred on it. */
+      .dial-wrap { position: relative; width: 152px; height: 62px; }
+      #dialWindow { --cladoscope-background: var(--panel); position: relative; width: 150px; height: 60px; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
+      #dialWindow:focus-within { border-color: var(--muted); }
+      #dial { position: absolute; left: 0; top: -120px; width: 150px; height: 300px; }
+      /* While the value moves, a picture of the whole dial shows round the window: drawn over it, never hit. */
+      #dialReflection { position: absolute; left: 1px; top: -119px; width: 150px; height: 300px; pointer-events: none; z-index: 10;
+        opacity: 0; transition: opacity .35s; border-radius: 6px; box-shadow: 0 6px 24px rgba(0,0,0,.45); }
+      #dialReflection.on { opacity: 1; transition: opacity .08s; }
       /* Two rows that never wrap, so changing readouts can't change the stage's height. */
       footer { display: grid; gap: 6px; color: var(--muted); font-size: 12.5px; }
       footer > div { display: flex; gap: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -65,7 +72,7 @@
           </select></div>
         <div class="ctl"><label for="size">Leaves</label>
           <select id="size"><option>30</option><option selected>120</option><option>500</option><option>2000</option><option>10000</option></select></div>
-        <div class="ctl"><label>Bend dial</label><div id="dial"></div></div>
+        <div class="ctl"><label>Bend dial</label><div class="dial-wrap"><div id="dialWindow"><div id="dial"></div></div><canvas id="dialReflection"></canvas></div></div>
         <div class="ctl"><label for="panelFor">Panel shows</label>
           <select id="panelFor"><option value="main" selected>Main view</option><option value="panel">The panel itself</option><option value="dial">Bend dial</option></select></div>
         <div class="ctl"><label>Settings <span class="val" id="settingsV"></span></label>
