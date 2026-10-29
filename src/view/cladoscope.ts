@@ -185,6 +185,8 @@ export interface DrawOptions {
   markers?: boolean;
   /** Labels at the tips. */
   tipLabels?: boolean;
+  /** Line widths for branches and the spine, as a multiple of their usual widths. Defaults to 1. */
+  weight?: number;
   /**
    * Room around the plot: true for room to fit the axis and tip labels,
    * false for a small inset, or pixels on every side.

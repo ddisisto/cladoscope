@@ -137,6 +137,7 @@ export function drawScene<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
 
   // Lanes as boxes, grouped by fill so a big tree is a few fills; edged in the background colour so they read as tiles.
   const f = nav.focus, fy = nav.focusDistance, ord = s.ordering, lanesMode = draw.lanes ?? 'none';
+  const weight = draw.weight ?? 1;
   // What's in play from the focus stands out: what lies below it, or from a depth tip, its fork's
   // branches that cross the focus's depth (where sideways steps go).
   const from = s.terminal[f] && s.effParent[f]! >= 0 ? s.effParent[f]! : f;
@@ -248,7 +249,7 @@ export function drawScene<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
     const clade = (k >> 1) - 1, em = k & 1;
     c.strokeStyle = clade >= 0 ? th.clades[clade % th.clades.length]! : th.edge;
     c.globalAlpha = em ? 1 : 0.42;
-    c.lineWidth = em ? 1.6 : 1;
+    c.lineWidth = (em ? 1.6 : 1) * weight;
     c.stroke(p);
   }
   c.globalAlpha = 1;
@@ -266,7 +267,7 @@ export function drawScene<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
     c.lineCap = 'round';
     c.strokeStyle = th.ink;
     c.globalAlpha = 0.55;
-    c.lineWidth = 2;
+    c.lineWidth = 2 * weight;
     c.stroke(p);
     c.globalAlpha = 1;
   }
@@ -330,12 +331,12 @@ export function drawScene<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
     if (halo) {
       c.strokeStyle = colour === th.spine ? (th.halo ?? th.spine) : colour;
       c.globalAlpha = (colour !== th.spine || !th.halo ? 0.17 : 1) * alpha;
-      c.lineWidth = 10;
+      c.lineWidth = 10 * weight;
       c.stroke(p);
     }
     c.globalAlpha = alpha;
     c.strokeStyle = colour;
-    c.lineWidth = 2.4;
+    c.lineWidth = 2.4 * weight;
     c.stroke(p);
     c.globalAlpha = 1;
   };
@@ -367,7 +368,7 @@ export function drawScene<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
       c.fill(band);
       c.globalAlpha = 1;
       c.strokeStyle = th.spine;
-      c.lineWidth = 1.4;
+      c.lineWidth = 1.4 * weight;
       c.stroke(edges);
     } else strokeSpine(p, th.spine, held ? 0.45 : 1, !held);
   }

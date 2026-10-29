@@ -49,7 +49,7 @@ interface Setting<V extends OptionValue> {
   default: V;
   format?: (v: V) => string;
   relative?: boolean;
-  /** How fine a value is: 0 for the coarsest, each tier's branches a quarter the length of the one before. All 0 if left out. */
+  /** How fine a value is: 0 for the coarsest, each tier's branches about a third (2^-1.5) the length of the one before. All 0 if left out. */
   tier?: (v: V) => number;
 }
 
@@ -64,8 +64,8 @@ const byList = (...tiers: number[][]) => (v: number) => {
   return k < 0 ? tiers.length : k;
 };
 
-/** Each finer step's branches are this much shorter than the coarser step's: 12 dB. */
-const LEVEL_LENGTH = 0.25;
+/** Each finer step's branches are this much shorter than the coarser step's: 9 dB. */
+const LEVEL_LENGTH = Math.pow(2, -1.5);
 
 // Every option, described or explicitly left out (null), so a new option
 // can't go undescribed. Top-level settings name their group.
@@ -140,7 +140,7 @@ const LENS: Spec<Lens> = {
 };
 
 const INTEREST: Spec<InterestOptions> = {
-  volume: { label: 'Volume', control: 'slider', values: [-Infinity, -48, -42, -36, -30, -24, -18, -12, -6, 0], default: -Infinity, format: (v) => (v === -Infinity ? 'all' : `${v} dB`) },
+  volume: { label: 'Volume', control: 'slider', values: [-Infinity, ...steps(-96, 0, 3)], tier: (v) => (v === -Infinity ? 0 : byStep(12, 6, 3)(v)), default: -Infinity, format: (v) => (v === -Infinity ? 'all' : `${v} dB`) },
   // A fixed part of the decay, so one volume is the only thing to set.
   falloff: null,
 };
@@ -153,6 +153,7 @@ const DRAW: Spec<DrawOptions> = {
   cut: toggle('Level line', true),
   markers: toggle('Markers', true),
   tipLabels: toggle('Tip labels', true),
+  weight: { label: 'Line weight', control: 'slider', values: [0.5, 0.75, 1, 1.5, 2, 3], tier: byList([1, 2], [0.5, 1.5, 3]), default: 1, format: (v) => `${v}×` },
   margins: { label: 'Margins', control: 'toggle', values: [true, false], default: true, format: (v) => (v ? 'on' : 'off') },
 };
 

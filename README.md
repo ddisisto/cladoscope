@@ -57,7 +57,7 @@ Views that share a memory follow each other's choices: when one view chooses ins
 
 ## Options
 
-All can be changed later with `view.setOptions({...})`. `optionsTree(prefix)` describes them as a tree, so a Cladoscope can configure a Cladoscope: seed a `Memory` with `optionDefaults`, show the tree in a view with that memory, and `bindOptions(view, tree, memory)` applies every choice. Dense settings keep their values in one fork, set apart by length (bend: flat and circle full length, quarters a quarter, 0.05 steps a sixteenth, hundredths a sixty-fourth), so with `interest` a control shows the coarse steps at a glance and the fine ones near its value.
+All can be changed later with `view.setOptions({...})`. `optionsTree(prefix)` describes them as a tree, so a Cladoscope can configure a Cladoscope: seed a `Memory` with `optionDefaults`, show the tree in a view with that memory, and `bindOptions(view, tree, memory)` applies every choice. Dense settings keep their values in one fork, set apart by length (bend: flat and circle full length, then quarters, 0.05 steps and hundredths, each tier about a third (2^-1.5) the length of the one before), so with `interest` a control shows the coarse steps at a glance and the fine ones near its value.
 
 | Option | |
 |---|---|
@@ -72,7 +72,8 @@ All can be changed later with `view.setOptions({...})`. `optionsTree(prefix)` de
 | `trace`, `wrap`, `midBranch`, `sideways` | Navigation behaviour, as above. |
 | `interest` | `{ volume }` in dB: fold away detail far from the focus. Each node's level is 6 dB down per halving of its branch length from the longest, 6 dB more per fork from the path, and up or down by the room the lens gives it (`lensGain`, in 6 dB steps). Below the volume it is cut, again as the focus moves. The path through the focus to the spine's end (the current choice) and the nearest siblings of the focus and the end always stay; folded forks show what they hide as a haze. Off by default. |
 | `ghost` | While hovering, show the spine a click would make: the layout follows the pointer, the live spine dims, and the camera stays put until a click. Off by default. |
-| `label`, `branchLabel`, `draw` | Tip and branch labels; what to draw (lines, lanes, axis, markers, margins). |
+| `nearest` | Hover and clicks pick the nearest branch crossing the pointer's depth, wherever the pointer is; with `midBranch`, a click near a branch also sets the depth sideways moves step at. Off by default. |
+| `label`, `branchLabel`, `draw` | Tip and branch labels; what to draw (lines, lanes, axis, markers, margins) and how heavily (`weight`). |
 | `scheme`, `theme`, `colourClades` | Light, dark or system colours, overrides (also CSS custom properties `--cladoscope-*`), clade colouring. |
 | `keyboard`, `pointer`, `wheel`, `duration` | Input and animation. |
 
