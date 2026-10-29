@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blendWarps, cladeWarp, fisheyeWarp, IDENTITY, PiecewiseWarp, ringFisheyeWarp, stepWarp, type Warp } from '../../src/layout/warp.js';
+import { blendWarps, cladeWarp, composeWarps, fisheyeWarp, IDENTITY, logWarp, PiecewiseWarp, ringFisheyeWarp, stepWarp, type Warp } from '../../src/layout/warp.js';
 
 // Check a stretch over lo..hi: ends fixed, increasing, inverse exact, slope matching differences.
 function checkWarp(w: Warp, lo: number, hi: number) {
@@ -153,5 +153,22 @@ describe('blendWarps', () => {
     const b = fisheyeWarp(0, 10, 5, 3), h = blendWarps(IDENTITY, b, 0.5);
     expect(h.map(4)).toBeCloseTo((4 + b.map(4)) / 2, 9);
     checkWarp(blendWarps(fisheyeWarp(0, 8, 2, 3), b, 0.5), 0, 10);
+  });
+});
+
+describe('logWarp', () => {
+  it('gives the shortest branch as much room as each doubling after it', () => {
+    const w = logWarp(1, 1 / 32);
+    checkWarp(w, 0, 1);
+    // 0 → s, s → 3s, 3s → 7s: equal room.
+    const s = 1 / 32, a = w.map(s), b = w.map(3 * s) - a, c = w.map(7 * s) - w.map(3 * s);
+    expect(b).toBeCloseTo(a, 9);
+    expect(c).toBeCloseTo(a, 9);
+  });
+
+  it('composes over a lens', () => {
+    const lens = fisheyeWarp(0, 1, 0.5, 3), w = composeWarps(logWarp(1, 0.05), lens);
+    checkWarp(w, 0, 1);
+    expect(composeWarps(IDENTITY, lens)).toBe(lens);
   });
 });

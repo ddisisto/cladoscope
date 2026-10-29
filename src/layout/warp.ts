@@ -193,6 +193,33 @@ export function ringFisheyeWarp(lo: number, hi: number, centre: number, magnific
   return new PiecewiseWarp(Float64Array.from(xs), Float64Array.from(ys));
 }
 
+/**
+ * A logarithmic stretch of [0, hi] onto itself: lengths near 0 grow and long
+ * ones shrink, so a branch `scale` long gets as much room as the doubling
+ * after it. Outside the range it moves nothing, like the other stretches.
+ */
+export function logWarp(hi: number, scale: number): Warp {
+  const k = hi / Math.log1p(hi / scale), inside = (v: number) => v >= 0 && v <= hi;
+  return {
+    map: (v) => (inside(v) ? k * Math.log1p(v / scale) : v),
+    unmap: (w) => (inside(w) ? scale * Math.expm1(w / k) : w),
+    slope: (v) => (inside(v) ? k / (scale + v) : 1),
+    maxSlope: Math.max(k / scale, 1),
+  };
+}
+
+/** `outer` applied after `inner`. */
+export function composeWarps(outer: Warp, inner: Warp): Warp {
+  if (outer === IDENTITY) return inner;
+  if (inner === IDENTITY) return outer;
+  return {
+    map: (v) => outer.map(inner.map(v)),
+    unmap: (w) => inner.unmap(outer.unmap(w)),
+    slope: (v) => outer.slope(inner.map(v)) * inner.slope(v),
+    maxSlope: outer.maxSlope * inner.maxSlope,
+  };
+}
+
 /** The stretch partway (`t` from 0 to 1) from `a` to `b`: each point moves straight from where `a` puts it to where `b` does. */
 export function blendWarps(a: Warp, b: Warp, t: number): Warp {
   if (t <= 0 || a === b) return a;

@@ -70,8 +70,9 @@ export function laneAt<T>(s: Simplified<T>, slotStart: ArrayLike<number>, width:
   // A closed circle reaches slot positions a whole turn away too. The turn is in stretched units, so wrap before unstretching.
   const first = P.warpU.map(0), last = P.warpU.map(width);
   if (P.anglePerSlot > 0 && (u < first || u > last)) {
-    const turn = (2 * Math.PI) / P.anglePerSlot;
-    u = u < first ? u + turn : u - turn;
+    // Only where that lands on the tree: past the end of an open arc, the point stays nearest its own end.
+    const turn = (2 * Math.PI) / P.anglePerSlot, w = u < first ? u + turn : u - turn;
+    if (w >= first && w <= last) u = w;
   }
   u = P.warpU.unmap(u);
   v = P.warpV.unmap(v);

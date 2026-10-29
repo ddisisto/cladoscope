@@ -23,7 +23,7 @@ import { topClades } from './helpers.js';
 import { hitTest } from './hit.js';
 import { laneAt, laneOf, type Lane } from './lane.js';
 import { lensGain, lensWarps, NO_LENS, type Lens, type LensWarps } from './lens.js';
-import { blendWarps } from '../layout/warp.js';
+import { blendWarps, composeWarps, logWarp, type Warp } from '../layout/warp.js';
 import { drawScene } from './render.js';
 import { resolveTheme, type Scheme, type Theme } from './theme.js';
 
@@ -92,6 +92,12 @@ export interface CladoscopeOptions<T> {
    */
   memory?: Memory;
   orientation?: Orientation;
+  /**
+   * The depth axis: `linear` (the default), or `log`, which gives short
+   * branches room next to long ones: the shortest branch shown gets as much
+   * as each doubling after it. Distances stay as they are; only the axis changes.
+   */
+  depthAxis?: 'linear' | 'log';
   /** 0 is a straight strip, 1 a closed circle. */
   bend?: number;
   /**
@@ -327,6 +333,7 @@ export class Cladoscope<T = unknown> {
   private cutFocus = -1;
   private cutSpine = -1;
   private cutDepth: number | undefined;
+  private shortest: { of: unknown; length: number } = { of: null, length: Infinity };
   // The simplified tree the layout was made for.
   private laidOut: Simplified<T> | null = null;
   private levels: Float64Array | null = null;
@@ -454,7 +461,7 @@ export class Cladoscope<T = unknown> {
     if ('wrap' in next && !!next.wrap !== !!prev.wrap) this.nav.setWrap(!!next.wrap);
     // A new orientation turns the whole picture, and a new anchor changes what the camera means,
     // so start again from fitting everything.
-    const refit = (['orientation', 'anchor', 'spineAt', 'root'] as const).some((k) => k in next && next[k] !== prev[k]) || ('draw' in next && next.draw?.margins !== prev.draw?.margins);
+    const refit = (['orientation', 'depthAxis', 'anchor', 'spineAt', 'root'] as const).some((k) => k in next && next[k] !== prev[k]) || ('draw' in next && next.draw?.margins !== prev.draw?.margins);
     if (refit) this.atFit = true;
     // The grid spacing only changes the drawing, unless forks snap to it.
     const resnap = this.snapSpacing(prev) !== this.snapSpacing(this.opts);
@@ -866,14 +873,30 @@ export class Cladoscope<T = unknown> {
   private targetShape(): Shape {
     const o = this.opts.orientation ?? 'down';
     const u = this.lensTo.u, centre = this.anchor() === 'still' ? u.unmap(this.scTo.centre) : this.scTo.centre;
-    return { orientation: o, bend: clamp01(this.scTo.bend), width: this.scTo.width, depth: this.scTo.depth, centre, warpU: u, warpV: this.lensTo.v, spineGap: this.spineGap() };
+    return { orientation: o, bend: clamp01(this.scTo.bend), width: this.scTo.width, depth: this.scTo.depth, centre, warpU: u, warpV: this.depthWarp(this.scTo.depth, this.lensTo.v), spineGap: this.spineGap() };
   }
 
   private currentShape(): Shape {
     const o = this.opts.orientation ?? 'down';
     // A still picture keeps its straight column in the middle of the stretched axis, wherever the lens is.
     const u = this.lens.u, centre = this.anchor() === 'still' ? u.unmap(this.sc.centre) : this.sc.centre;
-    return { orientation: o, bend: clamp01(this.sc.bend), width: this.sc.width, depth: this.sc.depth, centre, warpU: u, warpV: this.lens.v, spineGap: this.spineGap() };
+    return { orientation: o, bend: clamp01(this.sc.bend), width: this.sc.width, depth: this.sc.depth, centre, warpU: u, warpV: this.depthWarp(this.sc.depth, this.lens.v), spineGap: this.spineGap() };
+  }
+
+  // The depth axis over the lens: a log axis, scaled by the shortest branch shown, or as it is.
+  private depthWarp(depth: number, lens: Warp): Warp {
+    if (this.opts.depthAxis !== 'log') return lens;
+    const s = this.simplified_;
+    if (this.shortest.of !== s) {
+      let m = Infinity;
+      for (let i = 0; i < s.tree.size; i++) {
+        const p = s.effParent[i]!;
+        if (p >= 0 && s.navigable(i) && s.y[i]! > s.y[p]!) m = Math.min(m, s.y[i]! - s.y[p]!);
+      }
+      this.shortest = { of: s, length: m };
+    }
+    const m = this.shortest.length;
+    return Number.isFinite(m) && m > 0 && m < depth ? composeWarps(logWarp(depth, m), lens) : lens;
   }
 
   private snapSpacing(o: CladoscopeOptions<T>): number {

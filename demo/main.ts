@@ -192,28 +192,19 @@ dial.canvas.addEventListener('focus', engage);
 dial.canvas.addEventListener('pointerleave', () => document.activeElement !== dial.canvas && park());
 dial.canvas.addEventListener('blur', park);
 
-// While the value moves, the whole dial shows round its window for a moment: a copy of the view's
-// pixels, laid exactly over it, so nothing moves relative to the pointer, and never hit itself.
-const reflection = $<HTMLCanvasElement>('dialReflection');
-let reflectUntil = 0, reflecting = false;
-const reflect = () => {
-  const src = dial.canvas, ctx = reflection.getContext('2d');
-  if (reflection.width !== src.width || reflection.height !== src.height) [reflection.width, reflection.height] = [src.width, src.height];
-  ctx?.clearRect(0, 0, reflection.width, reflection.height);
-  ctx?.drawImage(src, 0, 0);
-  const now = performance.now();
-  if (now > reflectUntil) reflection.classList.remove('on');
-  // Keep copying through the fade.
-  if (now < reflectUntil + 400) requestAnimationFrame(reflect);
-  else reflecting = false;
-};
+// When the value moves, the whole dial opens out round its window, and stays open, to use, while the
+// pointer is on it; it closes once the pointer has gone.
+let overDial = false, closeTimer = 0;
+const dialHost = $('dial');
+dial.canvas.addEventListener('pointerenter', () => (overDial = true));
+dial.canvas.addEventListener('pointerleave', () => {
+  overDial = false;
+  dialHost.classList.remove('open');
+});
 dial.on('spinechange', () => {
-  reflectUntil = performance.now() + 700;
-  reflection.classList.add('on');
-  if (!reflecting) {
-    reflecting = true;
-    requestAnimationFrame(reflect);
-  }
+  dialHost.classList.add('open');
+  clearTimeout(closeTimer);
+  closeTimer = window.setTimeout(() => overDial || dialHost.classList.remove('open'), 700);
 });
 
 $('branchLabels').addEventListener('change', (e) => {
