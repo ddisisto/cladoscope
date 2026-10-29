@@ -64,12 +64,15 @@ export function laneOf<T>(s: Simplified<T>, x: ArrayLike<number>, slotStart: Arr
 export function laneAt<T>(s: Simplified<T>, slotStart: ArrayLike<number>, width: number, P: Projection, px: number, py: number, reach?: number): { node: number; at: number } | null {
   const n = s.terminals.length;
   if (!n) return null;
-  let [u, v] = P.invert(px, py);
-  // A closed circle reaches slot positions a whole turn away too.
-  if (P.anglePerSlot > 0 && (u < 0 || u > width)) {
+  let [u, v] = P.invertWarped(px, py);
+  // A closed circle reaches slot positions a whole turn away too. The turn is in stretched units, so wrap before unstretching.
+  const first = P.warpU.map(0), last = P.warpU.map(width);
+  if (P.anglePerSlot > 0 && (u < first || u > last)) {
     const turn = (2 * Math.PI) / P.anglePerSlot;
-    u = u < 0 ? u + turn : u - turn;
+    u = u < first ? u + turn : u - turn;
   }
+  u = P.warpU.unmap(u);
+  v = P.warpV.unmap(v);
   if (!(u >= 0 && u <= width) || !(v >= 0)) return null;
   // The last slot starting at or before u.
   let lo = 0, hi = n - 1;
