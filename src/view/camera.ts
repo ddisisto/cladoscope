@@ -296,3 +296,19 @@ export function lerpCamera(a: Camera, b: Camera, t: number): Camera {
     y: a.y + (b.y - a.y) * t,
   };
 }
+
+/** The camera zoomed by `factor` about a screen point, which stays where it is. */
+export function zoomAbout(cam: Camera, px: number, py: number, factor: number): Camera {
+  return { slotScale: cam.slotScale * factor, depthScale: cam.depthScale * factor, x: px + (cam.x - px) * factor, y: py + (cam.y - py) * factor };
+}
+
+/**
+ * How far to zoom out (a factor up to 1) about the frame's centre to bring a
+ * screen point inside it, keeping `margin` of each half of the frame clear:
+ * 1 when the point is already inside.
+ */
+export function zoomOutFor(frame: Frame, px: number, py: number, margin = 0.1): number {
+  const hw = (frame.width / 2) * (1 - margin), hh = (frame.height / 2) * (1 - margin);
+  const dx = Math.abs(px - (frame.left + frame.width / 2)), dy = Math.abs(py - (frame.top + frame.height / 2));
+  return Math.min(1, dx > hw ? hw / dx : 1, dy > hh ? hh / dy : 1);
+}

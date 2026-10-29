@@ -17,7 +17,7 @@ import type { Tree } from '../model/tree.js';
 import { Navigator, type FocusOptions, type SidewaysMode } from '../nav/navigator.js';
 import type { Memory, MemoryChangeEvent } from '../nav/memory.js';
 import type { NodeKey } from '../model/tree.js';
-import { fillSpine, fitAll, fitRegion, leafDirection, lerpCamera, projectionFor, spineAnchored, type Anchor, type Camera, type FitOptions, type Frame, type Shape } from './camera.js';
+import { fillSpine, fitAll, fitRegion, leafDirection, lerpCamera, projectionFor, spineAnchored, zoomAbout, zoomOutFor, type Anchor, type Camera, type FitOptions, type Frame, type Shape } from './camera.js';
 import { topClades } from './helpers.js';
 import { hitTest } from './hit.js';
 import { laneAt, laneOf, type Lane } from './lane.js';
@@ -293,6 +293,17 @@ export class Cladoscope<T = unknown> {
   private camFrom: Camera = { ...this.cam };
   private camTo: Camera = { ...this.cam };
   private camStart = -1;
+  // A long move zooms out on the way, so where it starts and ends are both in view: the
+  // deepest zoom (a factor up to 1), and when it started. Animations started by the move
+  // last its `span`.
+  private dip = 1;
+  private dipFrom = 1;
+  private dipStart = -1;
+  private dipSpan = 0;
+  private span = 0;
+  private layoutSpan = 0;
+  private lensSpan = 0;
+  private camSpan = 0;
   // The lens stretches, animated like the layout.
   private lens: LensWarps = NO_LENS;
   private lensFrom: LensWarps = NO_LENS;
@@ -521,7 +532,7 @@ export class Cladoscope<T = unknown> {
       if (lx) px = c.x;
       if (ly) py = c.y;
     }
-    this.setCamera({ slotScale: c.slotScale * factor, depthScale: c.depthScale * factor, x: px + (c.x - px) * factor, y: py + (c.y - py) * factor });
+    this.setCamera(zoomAbout(c, px, py, factor));
   }
 
   // Move the camera straight away, leaving "fit all".
@@ -644,9 +655,9 @@ export class Cladoscope<T = unknown> {
     if (!this.tree_.size) return null;
     // With lanes drawn, the whole lane is the target.
     if ((this.opts.draw?.lanes ?? 'none') !== 'none') {
-      return laneAt(this.simplified_, this.layout_.slotStart, this.sc.width, projectionFor(this.cam, this.currentShape(), this.anchor()), x, y, this.reach());
+      return laneAt(this.simplified_, this.layout_.slotStart, this.sc.width, projectionFor(this.shown(), this.currentShape(), this.anchor()), x, y, this.reach());
     }
-    return hitTest(this.simplified_, this.x, projectionFor(this.cam, this.currentShape(), this.anchor()), x, y, 7);
+    return hitTest(this.simplified_, this.x, projectionFor(this.shown(), this.currentShape(), this.anchor()), x, y, 7);
   }
 
   private setHover(node: number, at = 0): void {
@@ -710,8 +721,10 @@ export class Cladoscope<T = unknown> {
     this.xTo = this.layout_.x;
     this.scFrom = { ...this.sc };
     this.scTo = to;
-    if (animate && this.duration > 0) this.layoutStart = performance.now();
-    else this.finishLayout();
+    if (animate && this.duration > 0) {
+      this.layoutStart = performance.now();
+      this.layoutSpan = this.span || this.duration;
+    } else this.finishLayout();
     this.retargetLens(animate);
     if (this.atFit) this.animateCamera(this.fitAllCamera(), animate);
     // A filling spine moves with the layout.
@@ -751,7 +764,10 @@ export class Cladoscope<T = unknown> {
     if (to === NO_LENS && this.lensTo === NO_LENS && this.lens === NO_LENS) return;
     this.lensFrom = this.lens;
     this.lensTo = to;
-    if (animate && this.duration > 0) this.lensStart = performance.now();
+    if (animate && this.duration > 0) {
+      this.lensStart = performance.now();
+      this.lensSpan = this.span || this.duration;
+    }
     else {
       this.lensStart = -1;
       this.lens = to;
@@ -816,7 +832,10 @@ export class Cladoscope<T = unknown> {
     if (this.opts.anchor === 'fill') to = fillSpine(to, this.frame(), this.targetShape());
     this.camFrom = { ...this.cam };
     this.camTo = to;
-    if (animate && this.duration > 0) this.camStart = performance.now();
+    if (animate && this.duration > 0) {
+      this.camStart = performance.now();
+      this.camSpan = this.span || this.duration;
+    }
     else {
       this.camStart = -1;
       this.cam = { ...to };
@@ -845,11 +864,44 @@ export class Cladoscope<T = unknown> {
   }
 
   private navigated(): void {
+    this.span = 0;
+    this.zoomOutOnTheWay();
     if (this.nav.spine !== this.layout_.spine || this.nav.proposal !== this.layout_.proposed) this.relayout(true);
     else this.retargetLens(true);
     if (!this.atFit) this.follow();
+    this.span = 0;
     this.afterChange();
     this.kick();
+  }
+
+  // Before a move: if the new focus is drawn off screen, zoom out on the way until it's in view,
+  // and back in at the end, taking longer the further out it goes.
+  private zoomOutOnTheWay(): void {
+    const f = this.nav.focus, now = performance.now();
+    if (f < 0 || this.duration <= 0 || f >= this.x.length) return;
+    const [px, py] = projectionFor(this.shown(), this.currentShape(), this.anchor()).point(this.x[f]!, this.nav.focusDistance);
+    const from = this.dipNow(now), dip = Math.min(from, zoomOutFor(this.frame(this.sc.bend), px, py));
+    if (!(dip < 0.98)) return;
+    this.dip = dip;
+    this.dipFrom = from;
+    this.dipStart = now;
+    this.dipSpan = this.span = this.duration * Math.min(3, 1 + 0.5 * Math.log2(1 / dip));
+  }
+
+  // The zoom of a move in progress: out as the move speeds up, in as it slows, starting from
+  // wherever an earlier move had got to.
+  private dipNow(now: number): number {
+    if (this.dipStart < 0) return 1;
+    const t = Math.min(1, (now - this.dipStart) / this.dipSpan), up = Math.sin(Math.PI * t);
+    return Math.exp(Math.log(this.dip) * up + Math.log(this.dipFrom) * (1 - t) * (1 - up));
+  }
+
+  // The camera as drawn: zoomed out about the frame's centre during a long move.
+  private shown(): Camera {
+    const m = this.dipNow(performance.now());
+    if (m >= 1) return this.cam;
+    const fr = this.frame(this.sc.bend);
+    return zoomAbout(this.cam, fr.left + fr.width / 2, fr.top + fr.height / 2, m);
   }
 
   // Screen position of the focus once running transitions finish.
@@ -907,23 +959,27 @@ export class Cladoscope<T = unknown> {
     this.raf = 0;
     let more = false;
     if (this.layoutStart >= 0) {
-      const t = Math.min(1, (now - this.layoutStart) / this.duration), e = ease(t);
+      const t = Math.min(1, (now - this.layoutStart) / this.layoutSpan), e = ease(t);
       for (let i = 0; i < this.x.length; i++) this.x[i] = this.xFrom[i]! + (this.xTo[i]! - this.xFrom[i]!) * e;
       for (const k of ['centre', 'width', 'depth', 'bend'] as const) this.sc[k] = this.scFrom[k] + (this.scTo[k] - this.scFrom[k]) * e;
       if (t < 1) more = true;
       else this.finishLayout();
     }
     if (this.lensStart >= 0) {
-      const t = Math.min(1, (now - this.lensStart) / this.duration), e = ease(t), a = this.lensFrom, b = this.lensTo;
+      const t = Math.min(1, (now - this.lensStart) / this.lensSpan), e = ease(t), a = this.lensFrom, b = this.lensTo;
       this.lens = t < 1 ? { u: blendWarps(a.u, b.u, e), v: blendWarps(a.v, b.v, e) } : b;
       if (t < 1) more = true;
       else this.lensStart = -1;
     }
     if (this.camStart >= 0) {
-      const t = Math.min(1, (now - this.camStart) / this.duration);
+      const t = Math.min(1, (now - this.camStart) / this.camSpan);
       this.cam = lerpCamera(this.camFrom, this.camTo, ease(t));
       if (t < 1) more = true;
       else this.camStart = -1;
+    }
+    if (this.dipStart >= 0) {
+      if (now - this.dipStart < this.dipSpan) more = true;
+      else this.dipStart = -1;
     }
     this.draw();
     if (more) this.kick();
@@ -937,7 +993,7 @@ export class Cladoscope<T = unknown> {
       simplified: this.simplified_,
       nav: this.nav,
       x: this.x,
-      projection: projectionFor(this.cam, this.currentShape(), this.anchor()),
+      projection: projectionFor(this.shown(), this.currentShape(), this.anchor()),
       width: this.sc.width,
       depth: this.sc.depth,
       theme: this.theme,

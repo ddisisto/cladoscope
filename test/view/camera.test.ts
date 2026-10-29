@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fillSpine, fitAll, fitRegion, lerpCamera, maxRatio, projectionFor, spineAnchored, type Frame, type Shape } from '../../src/view/camera.js';
+import { fillSpine, fitAll, fitRegion, lerpCamera, maxRatio, projectionFor, spineAnchored, zoomAbout, zoomOutFor, type Frame, type Shape } from '../../src/view/camera.js';
 import { depthTicks, gridTicks, niceStep, topClades } from '../../src/view/helpers.js';
 import { orderTree } from '../../src/model/order.js';
 import { generate } from '../fixtures/generators.js';
@@ -283,5 +283,25 @@ describe('helpers', () => {
   it('does not split a node with too many children', () => {
     const t = generate('flat', 400, 1), c = topClades(orderTree(t));
     expect(new Set(c)).toEqual(new Set([-1]));
+  });
+});
+
+describe('zooming out on the way', () => {
+  const frame = { left: 10, top: 20, width: 200, height: 100 };
+
+  it('zooms about a point that stays put', () => {
+    const cam = { slotScale: 4, depthScale: 2, x: 50, y: 70 }, z = zoomAbout(cam, 110, 70, 0.5);
+    expect(z).toEqual({ slotScale: 2, depthScale: 1, x: 80, y: 70 });
+  });
+
+  it('needs no zoom for a point in the frame, and just enough to bring one in', () => {
+    expect(zoomOutFor(frame, 110, 70)).toBe(1);
+    expect(zoomOutFor(frame, 200, 110)).toBe(1);
+    // 900 px right of the centre, with 90 px of half-frame usable: a tenth.
+    expect(zoomOutFor(frame, 1010, 70)).toBeCloseTo(0.1, 12);
+    // Off on both axes: the tighter one wins.
+    expect(zoomOutFor(frame, 290, 520)).toBeCloseTo(45 / 450, 12);
+    const m = zoomOutFor(frame, -400, 70);
+    expect(Math.abs(110 + (-400 - 110) * m - 110)).toBeCloseTo(90, 9);
   });
 });
