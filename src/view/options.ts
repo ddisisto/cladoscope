@@ -3,10 +3,10 @@
  * Cladoscope.
  *
  * Groups follow the options' own structure, and each setting is a fork of
- * values: its value is the node its fork remembers (see `Memory`). A dense
- * setting nests finer values under coarser ones on ever shorter branches,
- * so a cut by interest (`interest`) can fold the fine ones away until
- * entered; a value node's own value repeats among its children.
+ * value leaves: its value is the leaf its fork remembers (see `Memory`). A
+ * dense setting's values sit on branches of different lengths: the coarse
+ * steps long, finer ones ever shorter, so a cut by interest (`interest`)
+ * shows the coarse steps at a glance and the fine ones only close to.
  * Keys are paths under a prefix, so several elements' trees can share one
  * memory. Seed the memory with `optionDefaults`, and turn it back into
  * options with `readOptions`, to apply every choice with one `setOptions`.
@@ -33,11 +33,11 @@ export interface OptionNode {
   control?: OptionControl;
   /** On a setting measured in tree distance: its values are fractions of the tree's depth. */
   relative?: boolean;
-  /** On a value node. */
+  /** On a value leaf. */
   value?: OptionValue;
-  /** On the deepest node holding the setting's default. */
+  /** On the leaf holding the setting's default. */
   default?: true;
-  /** Branch length: shorter for finer values. Defaults to 1. */
+  /** Branch length: shorter for finer steps. Defaults to 1. */
   length?: number;
   children?: OptionNode[];
 }
@@ -49,11 +49,11 @@ interface Setting<V extends OptionValue> {
   default: V;
   format?: (v: V) => string;
   relative?: boolean;
-  /** Steps of nested levels, coarse to fine, each dividing the one before; `values` then only give the range. */
+  /** Steps, coarse to fine, each dividing the one before; `values` then only give the range, filled at the finest step. */
   levels?: readonly number[];
 }
 
-/** Each nested level's branches are this much shorter than the level above's: 12 dB. */
+/** Each finer step's branches are this much shorter than the coarser step's: 12 dB. */
 const LEVEL_LENGTH = 0.25;
 
 // Every option, described or explicitly left out (null), so a new option
@@ -139,33 +139,20 @@ const DRAW: Spec<DrawOptions> = {
 
 function setting<V extends OptionValue>(key: string, option: string, s: Setting<V>): OptionNode {
   const label = (v: V) => (s.format ? s.format(v) : String(v));
-  const children = s.levels
-    ? nested(key, s.levels, Math.min(...(s.values as readonly number[])), Math.max(...(s.values as readonly number[])), s.default as number, label as (v: number) => string)
-    : s.values.map((v) => ({ key: `${key}/${String(v)}`, label: label(v), value: v, ...(v === s.default ? { default: true as const } : {}) }));
+  const values = s.levels ? (stepped(s.values as readonly number[], s.levels) as unknown as V[]) : s.values;
+  const children = values.map((v) => {
+    const k = s.levels ? s.levels.findIndex((step) => onStep(v as number, step)) : 0;
+    return { key: `${key}/${String(v)}`, label: label(v), value: v, ...(k > 0 ? { length: Math.pow(LEVEL_LENGTH, k) } : {}), ...(v === s.default ? { default: true as const } : {}) };
+  });
   return { key, label: s.label, option, control: s.control, ...(s.relative ? { relative: true } : {}), children };
 }
 
-// Values lo..hi in nested levels: each value of a level sits under the nearest value of the level above (ties go down).
-function nested(key: string, levels: readonly number[], lo: number, hi: number, d: number, label: (v: number) => string): OptionNode[] {
-  const near = (k: number, v: number) => +(Math.ceil(v / levels[k]! - 0.5 - 1e-9) * levels[k]!).toFixed(10);
-  const level = (k: number, parentKey: string, parent: number | null): OptionNode[] => {
-    const step = levels[k]!, out: OptionNode[] = [];
-    for (let m = Math.ceil(lo / step - 1e-9); m * step <= hi + 1e-9; m++) {
-      const v = +(m * step).toFixed(10);
-      if (parent !== null && near(k - 1, v) !== parent) continue;
-      const nodeKey = `${parentKey}/${String(v)}`, last = k === levels.length - 1;
-      out.push({
-        key: nodeKey,
-        label: label(v),
-        value: v,
-        ...(k ? { length: Math.pow(LEVEL_LENGTH, k) } : {}),
-        ...(last && v === d ? { default: true as const } : {}),
-        ...(last ? {} : { children: level(k + 1, nodeKey, v) }),
-      });
-    }
-    return out;
-  };
-  return level(0, key, null);
+const onStep = (v: number, step: number) => Math.abs(v / step - Math.round(v / step)) < 1e-9;
+
+// Every value from the range's low end to its high end at the finest step.
+function stepped(range: readonly number[], levels: readonly number[]): number[] {
+  const lo = Math.min(...range), hi = Math.max(...range), fine = levels[levels.length - 1]!;
+  return steps(lo, hi, fine);
 }
 
 /** The options as plain data, keyed under `prefix`. */
@@ -184,7 +171,7 @@ export function optionsHierarchy(prefix = 'cladoscope'): OptionNode {
   return { key: prefix, label: 'Options', children };
 }
 
-/** The options as a tree, keyed under `prefix`, with finer values on shorter branches; show it in a Cladoscope with `order: 'insertion'`. */
+/** The options as a tree, keyed under `prefix`, with finer steps on shorter branches; show it in a Cladoscope with `order: 'insertion'`. */
 export function optionsTree(prefix = 'cladoscope'): Tree<OptionNode> {
   return fromHierarchy(optionsHierarchy(prefix), { key: (d) => d.key, length: (d) => d.length ?? 1 });
 }
@@ -192,15 +179,8 @@ export function optionsTree(prefix = 'cladoscope'): Tree<OptionNode> {
 /** Memory entries choosing every setting's default: seed a memory with them. */
 export function optionDefaults(tree: Tree<OptionNode>): [NodeKey, NodeKey][] {
   const out: [NodeKey, NodeKey][] = [];
-  for (let i = 0; i < tree.size; i++) if (tree.datum(i)?.default) out.push([tree.key(settingOf(tree, i)), tree.key(i)]);
+  for (let i = 0; i < tree.size; i++) if (tree.datum(i)?.default) out.push([tree.key(tree.parent(i)), tree.key(i)]);
   return out;
-}
-
-// The setting a value node belongs to.
-function settingOf(tree: Tree<OptionNode>, i: number): number {
-  let a = tree.parent(i);
-  while (a >= 0 && !tree.datum(a)?.option) a = tree.parent(a);
-  return a;
 }
 
 /**
@@ -214,9 +194,10 @@ export function readOptions<T = unknown>(tree: Tree<OptionNode>, memory: Memory,
   for (let i = 0; i < tree.size; i++) {
     const d = tree.datum(i);
     if (!d?.option) continue;
+    const kids = tree.children(i);
     const end = memory.get(d.key), e = end === undefined ? -1 : tree.indexOf(end);
-    let v = e >= 0 && e !== i && settingOf(tree, e) === i ? tree.datum(e)?.value : undefined;
-    if (v === undefined) for (let c = i + 1; c < tree.size && v === undefined; c++) if (tree.datum(c)?.default && settingOf(tree, c) === i) v = tree.datum(c)!.value;
+    const leaf = kids.includes(e) ? e : kids.find((c) => tree.datum(c)?.default);
+    let v = leaf === undefined ? undefined : tree.datum(leaf)?.value;
     if (v === undefined) continue;
     if (d.relative && typeof v === 'number') v *= opts.depth ?? 1;
     const path = d.option.split('.');
