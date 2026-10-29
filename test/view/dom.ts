@@ -1,0 +1,145 @@
+// Just enough of a browser for the view to run under Node: elements that hold listeners, a canvas
+// whose 2D context draws nothing, and Path2D. Time is Vitest's fake timers, which also drive
+// requestAnimationFrame and performance.now, so a test can let animations land.
+import { vi } from 'vitest';
+import { Cladoscope, type CladoscopeOptions } from '../../src/view/cladoscope.js';
+import type { Lane } from '../../src/view/lane.js';
+import type { Tree } from '../../src/model/tree.js';
+
+type Listener = (e: never) => void;
+const noop = () => {};
+
+// Anything not set reads as a do-nothing method, so every drawing call is accepted.
+function inert<T extends object>(base: T): T {
+  return new Proxy(base, {
+    get: (t, p) => (p in t ? (t as Record<string | symbol, unknown>)[p] : noop),
+  });
+}
+
+export class FakeElement {
+  readonly style: Record<string, string> = {};
+  tabIndex = 0;
+  width = 0;
+  height = 0;
+  private readonly attrs = new Map<string, string>();
+  private readonly listeners = new Map<string, Set<Listener>>();
+  private readonly children: FakeElement[] = [];
+  private parent: FakeElement | null = null;
+
+  constructor(private readonly rect = { width: 400, height: 300 }) {}
+
+  addEventListener(type: string, fn: Listener, opts?: { signal?: AbortSignal }): void {
+    if (!this.listeners.has(type)) this.listeners.set(type, new Set());
+    this.listeners.get(type)!.add(fn);
+    opts?.signal?.addEventListener('abort', () => this.listeners.get(type)?.delete(fn));
+  }
+  removeEventListener(type: string, fn: Listener): void {
+    this.listeners.get(type)?.delete(fn);
+  }
+  /** Calls the listeners with a plain event object; returns whether one prevented the default. */
+  dispatch(type: string, init: Record<string, unknown> = {}): boolean {
+    let prevented = false;
+    const e = { type, timeStamp: performance.now(), preventDefault: () => (prevented = true), ...init };
+    for (const fn of [...(this.listeners.get(type) ?? [])]) fn(e as never);
+    return prevented;
+  }
+  listenerCount(): number {
+    let n = 0;
+    for (const s of this.listeners.values()) n += s.size;
+    return n;
+  }
+
+  getBoundingClientRect() {
+    const r = this.parent?.rect ?? this.rect;
+    return { left: 0, top: 0, x: 0, y: 0, right: r.width, bottom: r.height, width: r.width, height: r.height };
+  }
+  appendChild(c: FakeElement): void {
+    c.parent = this;
+    this.children.push(c);
+  }
+  remove(): void {
+    const p = this.parent;
+    if (p) p.children.splice(p.children.indexOf(this), 1);
+    this.parent = null;
+  }
+  get childCount(): number {
+    return this.children.length;
+  }
+  setAttribute(k: string, v: string): void {
+    this.attrs.set(k, v);
+  }
+  hasAttribute(k: string): boolean {
+    return this.attrs.has(k);
+  }
+  focus(): void {}
+  setPointerCapture(): void {}
+  getContext() {
+    const store: Record<string, unknown> = {
+      measureText: (s: string) => ({ width: s.length * 6 }),
+      createRadialGradient: () => ({ addColorStop: noop }),
+      createLinearGradient: () => ({ addColorStop: noop }),
+    };
+    return inert(store);
+  }
+}
+
+class FakePath2D {
+  constructor() {
+    return inert(this);
+  }
+}
+
+let installed = false;
+
+/** Install the fake browser (once per file) and fake timers (call in `beforeEach`). */
+export function useFakeDom(): void {
+  if (!installed) {
+    installed = true;
+    const g = globalThis as Record<string, unknown>;
+    g.window = { devicePixelRatio: 1 };
+    g.document = { createElement: () => new FakeElement() };
+    g.ResizeObserver = class {
+      observe = noop;
+      disconnect = noop;
+    };
+    g.Path2D = FakePath2D;
+    g.getComputedStyle = () => ({ getPropertyValue: () => '' });
+    // Placeholders for the fake timers to replace: they only fake what exists.
+    g.requestAnimationFrame = (fn: (t: number) => void) => setTimeout(() => fn(performance.now()), 16);
+    g.cancelAnimationFrame = (id: number) => clearTimeout(id);
+  }
+  vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance', 'setTimeout', 'clearTimeout', 'Date'] });
+}
+
+/** A view in a fake 400×300 container. */
+export function makeView<T>(tree: Tree<T>, options: CladoscopeOptions<T> = {}, size = { width: 400, height: 300 }) {
+  const host = new FakeElement(size);
+  const view = new Cladoscope<T>(host as unknown as HTMLElement, tree, options);
+  return { view, host, canvas: view.canvas as unknown as FakeElement };
+}
+
+/** Let every running animation finish, and memory changes from other views arrive. */
+export async function settle(ms = 3000): Promise<void> {
+  await Promise.resolve();
+  vi.advanceTimersByTime(ms);
+  await Promise.resolve();
+  vi.advanceTimersByTime(ms);
+}
+
+/** Pointer events at a canvas point. */
+export const pointer = {
+  move: (c: FakeElement, [x, y]: readonly [number, number]) => c.dispatch('pointermove', { clientX: x, clientY: y, pointerId: 1, button: 0 }),
+  click: (c: FakeElement, [x, y]: readonly [number, number]) => {
+    c.dispatch('pointermove', { clientX: x, clientY: y, pointerId: 1, button: 0 });
+    c.dispatch('pointerdown', { clientX: x, clientY: y, pointerId: 1, button: 0 });
+    c.dispatch('pointerup', { clientX: x, clientY: y, pointerId: 1, button: 0 });
+  },
+  leave: (c: FakeElement) => c.dispatch('pointerleave'),
+};
+
+/** Midpoint of node i's branch as drawn now: a point a click lands on. */
+export function onBranch(view: { lane(i: number): Lane | null }, i: number): [number, number] {
+  const l = view.lane(i);
+  if (!l) throw new Error(`no lane for ${i}`);
+  return [(l.start[0] + l.end[0]) / 2, (l.start[1] + l.end[1]) / 2];
+}

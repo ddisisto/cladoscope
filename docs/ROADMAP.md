@@ -4,7 +4,7 @@ What's next, in order. One line per item, linking to the design docs for detail.
 
 ## Now
 
-1. **View tests.** Pin down `Cladoscope`'s current behaviour before refactoring it: hover and ghost, clicks and nearest-pick, focus and spine events, recut, options round-trip, shared memory between views, the dial's engage and park.
+1. **View tests.** Done for hover, clicks, nearest-pick, ghost, events, the cut, shared memory, bound options and the dial engaging (`test/view/view.test.ts`, on a fake DOM in `test/view/dom.ts`); add to them as the refactor finds gaps.
 2. **Refactor `src/view/cladoscope.ts`** (1,200 lines) along its seams: input, transitions, cut and interest, ghost.
 3. **A `cladoscope/ui` entry point** for the self-hosting interface: `options.ts`, `bindOptions`, and the template behaviour now in `demo/main.ts` (dial engage and park, window and open-out; nav list). Same package; split later only if it grows ([ui](design/ui.md#templates)).
 

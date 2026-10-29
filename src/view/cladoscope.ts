@@ -397,6 +397,11 @@ export class Cladoscope<T = unknown> {
     this.ctx = ctx;
 
     this.rebuild(false);
+    // Where it starts isn't a change: events report moves from here.
+    this.lastFocus = this.nav.focus;
+    this.lastFocusAt = this.nav.focusDistance;
+    this.lastSpine = this.nav.spine;
+    this.lastProposal = this.nav.proposal;
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(container);
     this.resize();

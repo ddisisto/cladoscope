@@ -1,0 +1,322 @@
+// The view as a whole, through its public API and the canvas's events: what it emits, what
+// clicks and hover pick, the ghost, the interest cut, shared memory and bound options. These pin
+// its behaviour for refactoring; the pipeline stages it composes are tested on their own.
+import { beforeEach, describe, expect, it } from 'vitest';
+import { fromHierarchy } from '../../src/model/build.js';
+import { Memory } from '../../src/nav/memory.js';
+import { bindOptions, optionDefaults, optionsTree } from '../../src/view/options.js';
+import type { CladoscopeEvents } from '../../src/view/cladoscope.js';
+import { generate } from '../fixtures/generators.js';
+import { makeView, onBranch, pointer, settle, useFakeDom } from './dom.js';
+
+beforeEach(useFakeDom);
+
+interface N {
+  name: string;
+  length?: number;
+  children?: N[];
+}
+//        r
+//      /   \
+//     a     d (3)
+//    / \
+// b (2) c
+const tree = fromHierarchy<N>(
+  { name: 'r', children: [{ name: 'a', children: [{ name: 'b', length: 2 }, { name: 'c' }] }, { name: 'd', length: 3 }] },
+  { key: (n) => n.name, length: (n) => n.length ?? 1 },
+);
+const ix = (k: string) => tree.indexOf(k);
+const key = (i: number) => (i < 0 ? null : tree.key(i));
+
+// Every event the view emits, in order, with node indices as keys.
+function record(view: { on<K extends keyof CladoscopeEvents>(type: K, fn: (e: CladoscopeEvents[K]) => void): () => void }) {
+  const log: string[] = [];
+  view.on('focuschange', (e) => log.push(`focus ${key(e.focus)} from ${key(e.previous)}`));
+  view.on('spinechange', (e) => log.push(`spine ${key(e.spine)} from ${key(e.previous)}`));
+  view.on('proposalchange', (e) => log.push(`proposal ${key(e.proposal)}`));
+  view.on('change', (e) => log.push(`change ${key(e.focus)} ${key(e.spine)}`));
+  return log;
+}
+
+describe('events', () => {
+  it('reports each move once, focus and spine before change, and nothing for a move that goes nowhere', async () => {
+    const { view } = makeView(tree, { order: 'insertion' });
+    const log = record(view);
+    expect(view.move('next')).toBe(true);
+    expect(log).toEqual(['proposal d']);
+    log.length = 0;
+    view.move('child');
+    expect(log).toEqual(['focus d from r', 'spine d from r', 'proposal null', 'change d d']);
+    log.length = 0;
+    view.focusOn(ix('b'));
+    expect(log).toEqual(['focus b from d', 'spine b from d', 'change b b']);
+    log.length = 0;
+    expect(view.move('child')).toBe(false);
+    expect(view.focusOn(ix('b'))).toBe(false);
+    view.setOptions({ bend: 0.5 });
+    await settle();
+    expect(log).toEqual([]);
+  });
+
+  it('reports a move along a branch as a focus change, with its depth', () => {
+    const { view } = makeView(tree, { order: 'insertion', midBranch: true });
+    const at: number[] = [];
+    view.on('focuschange', (e) => at.push(e.at));
+    view.focusOn(ix('d'), { at: 1.5 });
+    view.focusOn(ix('d'), { at: 2 });
+    expect(at).toEqual([1.5, 2]);
+  });
+
+  it('stops listening when asked, and on destroy, which also leaves the container and the memory', () => {
+    const memory = new Memory();
+    const { view, host, canvas } = makeView(tree, { memory });
+    const seen: number[] = [];
+    const off = view.on('focuschange', (e) => seen.push(e.focus));
+    view.focusOn(ix('a'));
+    off();
+    view.focusOn(ix('d'));
+    expect(seen).toEqual([ix('a')]);
+    expect(host.childCount).toBe(1);
+    view.destroy();
+    expect(host.childCount).toBe(0);
+    expect(canvas.listenerCount()).toBe(0);
+    // A change to the memory no longer reaches it.
+    expect(() => memory.set('r', 'b')).not.toThrow();
+  });
+});
+
+describe('pointer', () => {
+  it('focuses the branch clicked, and reports what the pointer is over', async () => {
+    const { view, canvas } = makeView(tree, { order: 'insertion' });
+    await settle();
+    const hovered: unknown[] = [];
+    view.on('hover', (e) => hovered.push(key(e.node)));
+    pointer.move(canvas, onBranch(view, ix('d')));
+    pointer.move(canvas, onBranch(view, ix('d')));
+    pointer.leave(canvas);
+    expect(hovered).toEqual(['d', null]);
+    pointer.click(canvas, onBranch(view, ix('b')));
+    expect([key(view.focus), key(view.spine)]).toEqual(['b', 'b']);
+  });
+
+  it("doesn't click at the end of a drag, and pans instead", async () => {
+    const { view, canvas } = makeView(tree, { order: 'insertion' });
+    await settle();
+    const [x, y] = onBranch(view, ix('d'));
+    canvas.dispatch('pointerdown', { clientX: x, clientY: y, pointerId: 1, button: 0 });
+    canvas.dispatch('pointermove', { clientX: x + 30, clientY: y + 30, pointerId: 1, button: 0 });
+    canvas.dispatch('pointerup', { clientX: x + 30, clientY: y + 30, pointerId: 1, button: 0 });
+    expect(key(view.focus)).toBe('r');
+  });
+
+  it('with midBranch, a click partway up a branch puts the focus there', async () => {
+    const { view, canvas } = makeView(tree, { order: 'insertion', midBranch: true });
+    await settle();
+    pointer.click(canvas, onBranch(view, ix('d')));
+    expect(key(view.focus)).toBe('d');
+    expect(view.navigator.focusDistance).toBeCloseTo(1.5, 1);
+  });
+
+  it('picks nothing off the tree, unless picking the nearest branch', async () => {
+    const off = makeView(tree, { order: 'insertion' }), near = makeView(tree, { order: 'insertion', nearest: true });
+    await settle();
+    // Beside d's branch, far from any line, at its depth.
+    const [x, y] = onBranch(off.view, ix('d'));
+    const beside: [number, number] = [x + 25, y];
+    pointer.click(off.canvas, beside);
+    pointer.click(near.canvas, beside);
+    expect(key(off.view.focus)).toBe('r');
+    expect(key(near.view.focus)).toBe('d');
+  });
+});
+
+describe('ghost', () => {
+  it('lays out the spine a click would make, without choosing it, and drops it when the pointer leaves', async () => {
+    const memory = new Memory();
+    const { view, canvas } = makeView(tree, { order: 'insertion', ghost: true, memory });
+    await settle();
+    const log = record(view), before = memory.snapshot();
+    pointer.move(canvas, onBranch(view, ix('d')));
+    expect(view.layout.spine).toBe(ix('d'));
+    expect(view.spine).toBe(ix('r'));
+    expect(memory.snapshot()).toEqual(before);
+    expect(log).toEqual([]);
+    pointer.leave(canvas);
+    expect(view.layout.spine).toBe(ix('r'));
+  });
+
+  it('becomes the spine on a click, keeping the layout it showed; only the camera follows', async () => {
+    const { view, canvas } = makeView(tree, { order: 'insertion', ghost: true });
+    await settle();
+    pointer.move(canvas, onBranch(view, ix('b')));
+    await settle();
+    const ghosted = Array.from(view.layout.x);
+    pointer.click(canvas, onBranch(view, ix('b')));
+    await settle();
+    expect(view.spine).toBe(ix('b'));
+    expect(Array.from(view.layout.x)).toEqual(ghosted);
+  });
+
+  it('waits for a move to land before showing, then looks under the pointer again by itself', async () => {
+    // A still picture, so d's branch stays where it is as the spine moves.
+    const { view, canvas } = makeView(tree, { order: 'insertion', ghost: true, anchor: 'still' });
+    await settle();
+    const at = onBranch(view, ix('d'));
+    view.focusOn(ix('a'));
+    pointer.move(canvas, at);
+    expect(view.layout.spine).toBe(view.spine);
+    await settle();
+    expect(view.layout.spine).toBe(ix('d'));
+    expect(view.spine).toBe(ix('a'));
+  });
+});
+
+describe('interest cut', () => {
+  const big = generate('bd', 300, 3);
+
+  // The cut keeps the path from the root through the focus to the spine's end, and the
+  // nearest siblings of the focus and the end.
+  function expectKept(view: { focus: number; spine: number; simplified: { hidden: ArrayLike<boolean | number>; effParent: ArrayLike<number> } }) {
+    const s = view.simplified, shown = (i: number) => !s.hidden[i];
+    for (let i = view.spine; i >= 0; i = big.parent(i)) expect(shown(i)).toBe(true);
+    for (let i = view.focus; i >= 0; i = big.parent(i)) expect(shown(i)).toBe(true);
+  }
+
+  it('folds detail away, and cuts again around each new focus', async () => {
+    const { view } = makeView(big, { interest: { volume: -18 } });
+    await settle();
+    const hiddenCount = () => Array.from(view.simplified.hidden).filter(Boolean).length;
+    expect(hiddenCount()).toBeGreaterThan(0);
+    const first = Array.from(view.simplified.hidden);
+    for (let k = 0; k < 6; k++) {
+      view.move('next');
+      view.move('child');
+      expectKept(view);
+    }
+    expect(Array.from(view.simplified.hidden)).not.toEqual(first);
+    view.setOptions({ interest: { volume: -Infinity } });
+    expect(hiddenCount()).toBe(0);
+  });
+
+  it('cuts around a folded node to focus it', async () => {
+    const { view } = makeView(big, { interest: { volume: -12 } });
+    await settle();
+    const folded = Array.from(view.simplified.hidden).findIndex((h, i) => h && big.isLeaf(i));
+    expect(folded).toBeGreaterThan(0);
+    expect(view.focusOn(folded)).toBe(true);
+    expect(view.focus).toBe(folded);
+    expectKept(view);
+  });
+
+  it('follows a choice made elsewhere in the memory', async () => {
+    const memory = new Memory();
+    const { view } = makeView(big, { interest: { volume: -12 }, memory });
+    await settle();
+    const folded = Array.from(view.simplified.hidden).findIndex((h, i) => h && big.isLeaf(i));
+    // Another view chooses the folded leaf, all the way down from the root.
+    const keys = [];
+    for (let i = folded, p = big.parent(i); p >= 0; i = p, p = big.parent(p)) keys.push([big.key(p), big.key(folded)] as const);
+    memory.restore(keys);
+    await settle();
+    expect(view.spine).toBe(folded);
+    expectKept(view);
+  });
+});
+
+describe('shared memory', () => {
+  it("follows another view's choices inside its focus, once, keeping its focus", async () => {
+    const memory = new Memory();
+    const one = makeView(tree, { order: 'insertion', memory }), two = makeView(tree, { order: 'insertion', memory });
+    await settle();
+    const log = record(two.view);
+    one.view.focusOn(ix('c'));
+    // Applied together after the change, not one entry at a time.
+    expect(two.view.spine).toBe(ix('r'));
+    await settle();
+    expect([key(two.view.focus), key(two.view.spine)]).toEqual(['r', 'c']);
+    expect(log).toEqual(['spine c from r', 'change r c']);
+  });
+
+  it('reaches a view of the whole from a subtree view', async () => {
+    const memory = new Memory();
+    const whole = makeView(tree, { order: 'insertion', memory }), sub = makeView(tree, { order: 'insertion', memory, root: ix('a') });
+    await settle();
+    expect(key(sub.view.focus)).toBe('a');
+    sub.view.focusOn(ix('b'));
+    sub.view.move('root');
+    expect(key(sub.view.focus)).toBe('a');
+    await settle();
+    expect(key(whole.view.spine)).toBe('b');
+  });
+});
+
+describe('bound options', () => {
+  it('follow the settings memory, which a panel of the options tree writes', async () => {
+    const options = optionsTree('v'), settings = new Memory(optionDefaults(options));
+    const { view } = makeView(generate('bd', 40, 1));
+    bindOptions(view, options, settings);
+    const panel = makeView(options, { memory: settings, order: 'insertion' });
+    await settle();
+    expect(view.options.bend).toBe(0);
+    panel.view.focusOn(options.indexOf('v/layout/bend/0.5'));
+    expect(view.options.bend).toBe(0.5);
+    panel.view.focusOn(options.indexOf('v/layout/orientation/left'));
+    expect(view.options.orientation).toBe('left');
+    expect(view.options.bend).toBe(0.5);
+  });
+
+  it('can all be applied to a view without breaking it', async () => {
+    const options = optionsTree('v'), settings = new Memory(optionDefaults(options));
+    const { view } = makeView(generate('bd', 60, 2), { duration: 0 });
+    bindOptions(view, options, settings);
+    for (let i = 0; i < options.size; i++) {
+      const p = options.parent(i);
+      if (options.datum(i)?.value === undefined || p < 0) continue;
+      const was = settings.get(options.key(p))!;
+      settings.set(options.key(p), options.key(i));
+      view.move('next');
+      view.move('child');
+      await settle(50);
+      settings.set(options.key(p), was);
+    }
+    await settle(50);
+    expect(view.focus).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe('a dial', () => {
+  // The bend setting alone, as the demo shows it: a subtree view of the options tree, with a log
+  // depth axis, ghost, nearest-pick and midBranch; and smooth lenses on both axes and an interest
+  // cut, which re-centre on the focus and so would move the picture if engaging moved it far.
+  const options = optionsTree('v');
+  const dialOptions = {
+    root: options.indexOf('v/layout/bend'),
+    order: 'insertion' as const,
+    orientation: 'right' as const,
+    depthAxis: 'log' as const,
+    spineWidth: 20,
+    midBranch: true,
+    ghost: true,
+    nearest: true,
+    trace: false,
+    follow: false,
+    lens: { leaf: 1.5, depth: 4, shape: 'smooth' as const },
+    interest: { volume: -12 },
+  };
+
+  it("doesn't move when it engages just past the fork, where every value crosses", async () => {
+    const settings = new Memory(optionDefaults(options));
+    const { view } = makeView(options, { ...dialOptions, memory: settings }, { width: 150, height: 300 });
+    await settle();
+    const s = view.simplified, sp = view.spine, kids = s.tree.children(s.root);
+    expect(view.focus).toBe(s.root);
+    // Where each value's branch is drawn, or null if it's cut: the same before and after.
+    const drawn = () => kids.map((i) => view.lane(i)).map((l) => l && [...l.start, ...l.end].map((v) => Math.round(v * 1000) / 1000));
+    const before = drawn();
+    expect(before.filter(Boolean).length).toBeGreaterThan(3);
+    const lo = s.y[s.root]!, hi = s.y[sp]!;
+    view.focusOn(sp, { at: lo + (hi - lo) * 1e-6 });
+    await settle();
+    expect(drawn()).toEqual(before);
+  });
+});
