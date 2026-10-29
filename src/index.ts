@@ -9,6 +9,8 @@ export { Ordering, orderTree } from './model/order.js';
 export type { SiblingComparator, SiblingOrder } from './model/order.js';
 export { Simplified, pruneShort, reduceSubtrees, simplify } from './model/simplify.js';
 export type { Comb, CombSpec, DroppedComb, SimplifyOptions } from './model/simplify.js';
+export { hiddenLevels, interestLevels, interestPrune } from './model/interest.js';
+export type { InterestOptions } from './model/interest.js';
 export { NewickError, fromNewick, parseNewick, parseNewickTrees } from './formats/newick.js';
 export type { FromNewickOptions, NewickNode, NewickParseOptions } from './formats/newick.js';
 export { Layout, layoutSpine } from './layout/spine.js';
