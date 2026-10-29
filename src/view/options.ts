@@ -49,9 +49,20 @@ interface Setting<V extends OptionValue> {
   default: V;
   format?: (v: V) => string;
   relative?: boolean;
-  /** Steps, coarse to fine, each dividing the one before; `values` then only give the range, filled at the finest step. */
-  levels?: readonly number[];
+  /** How fine a value is: 0 for the coarsest, each tier's branches a quarter the length of the one before. All 0 if left out. */
+  tier?: (v: V) => number;
 }
+
+// Tiers by step, coarse to fine: a value's tier is the first step it falls on.
+const byStep = (...stepList: number[]) => (v: number) => {
+  const k = stepList.findIndex((step) => Math.abs(v / step - Math.round(v / step)) < 1e-9);
+  return k < 0 ? stepList.length : k;
+};
+// Tiers as lists, coarse to fine; anything unlisted is finest.
+const byList = (...tiers: number[][]) => (v: number) => {
+  const k = tiers.findIndex((t) => t.includes(v));
+  return k < 0 ? tiers.length : k;
+};
 
 /** Each finer step's branches are this much shorter than the coarser step's: 12 dB. */
 const LEVEL_LENGTH = 0.25;
@@ -81,8 +92,8 @@ type Group = (typeof GROUPS)[number][0];
 
 const TOP: { [K in keyof Top]-?: (Spec<Top>[K] & { group: Group }) | null } = {
   orientation: { group: 'layout', ...radio('Orientation', ['down', 'up', 'right', 'left'], 'down') },
-  bend: { group: 'layout', label: 'Bend', control: 'slider', values: [0, 1], levels: [1, 0.25, 0.05, 0.01], default: 0, format: (v) => (v === 0 ? 'flat' : v === 1 ? 'circle' : fixed2(v)) },
-  spineWidth: { group: 'layout', label: 'Spine width', control: 'slider', values: [0, 20, 40, 80, 120, 160, 240, 320], default: 0, format: (v) => (v ? `${v}px` : 'line') },
+  bend: { group: 'layout', label: 'Bend', control: 'slider', values: steps(0, 1, 0.01), tier: byStep(1, 0.25, 0.05), default: 0, format: (v) => (v === 0 ? 'flat' : v === 1 ? 'circle' : fixed2(v)) },
+  spineWidth: { group: 'layout', label: 'Spine width', control: 'slider', values: steps(0, 320, 10), tier: byStep(80, 40, 20), default: 0, format: (v) => (v ? `${v}px` : 'line') },
   order: { group: 'layout', ...radio('Sibling order', ['deepest-first', 'deepest-last', 'largest-first', 'insertion'], 'deepest-first') },
   midBranch: { group: 'navigation', ...toggle('Along branches', false) },
   wrap: { group: 'navigation', ...toggle('Wrap round', false) },
@@ -94,7 +105,7 @@ const TOP: { [K in keyof Top]-?: (Spec<Top>[K] & { group: Group }) | null } = {
   follow: { group: 'camera', ...toggle('Follow focus', true) },
   pan: { group: 'camera', ...toggle('Pan and zoom', true) },
   panAcross: { group: 'camera', ...toggle('Pan across', false) },
-  grid: { group: 'grid', label: 'Spacing', control: 'slider', values: [0, 0.01, 0.02, 0.05, 0.1, 0.2, 0.25, 0.5], default: 0, format: (v) => (v ? `${v * 100}%` : 'auto'), relative: true },
+  grid: { group: 'grid', label: 'Spacing', control: 'slider', values: [0, 0.01, 0.02, 0.025, 0.05, 0.1, 0.125, 0.2, 0.25, 0.5], tier: byList([0, 0.25, 0.5], [0.1, 0.125, 0.2], [0.02, 0.025, 0.05]), default: 0, format: (v) => (v ? `${v * 100}%` : 'auto'), relative: true },
   snap: { group: 'grid', ...toggle('Snap forks', false) },
   scheme: { group: 'appearance', ...radio('Scheme', ['auto', 'light', 'dark'], 'auto') },
   colourClades: { group: 'appearance', ...toggle('Colour clades', true) },
@@ -112,7 +123,14 @@ const TOP: { [K in keyof Top]-?: (Spec<Top>[K] & { group: Group }) | null } = {
   duration: null,
 };
 
-const strength = (label: string): Setting<number> => ({ label, control: 'slider', values: [1, 1.5, 2, 3, 4, 6, 8], default: 1, format: (v) => (v === 1 ? 'off' : `${v}×`) });
+const strength = (label: string): Setting<number> => ({
+  label,
+  control: 'slider',
+  values: [1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 12, 16],
+  tier: byList([1, 2, 4, 8, 16], [1.5, 3, 6, 12]),
+  default: 1,
+  format: (v) => (v === 1 ? 'off' : `${v}×`),
+});
 const LENS: Spec<Lens> = {
   depth: strength('Depth'),
   leaf: strength('Leaves'),
@@ -139,20 +157,11 @@ const DRAW: Spec<DrawOptions> = {
 
 function setting<V extends OptionValue>(key: string, option: string, s: Setting<V>): OptionNode {
   const label = (v: V) => (s.format ? s.format(v) : String(v));
-  const values = s.levels ? (stepped(s.values as readonly number[], s.levels) as unknown as V[]) : s.values;
-  const children = values.map((v) => {
-    const k = s.levels ? s.levels.findIndex((step) => onStep(v as number, step)) : 0;
+  const children = s.values.map((v) => {
+    const k = s.tier ? s.tier(v) : 0;
     return { key: `${key}/${String(v)}`, label: label(v), value: v, ...(k > 0 ? { length: Math.pow(LEVEL_LENGTH, k) } : {}), ...(v === s.default ? { default: true as const } : {}) };
   });
   return { key, label: s.label, option, control: s.control, ...(s.relative ? { relative: true } : {}), children };
-}
-
-const onStep = (v: number, step: number) => Math.abs(v / step - Math.round(v / step)) < 1e-9;
-
-// Every value from the range's low end to its high end at the finest step.
-function stepped(range: readonly number[], levels: readonly number[]): number[] {
-  const lo = Math.min(...range), hi = Math.max(...range), fine = levels[levels.length - 1]!;
-  return steps(lo, hi, fine);
 }
 
 /** The options as plain data, keyed under `prefix`. */

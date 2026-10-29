@@ -28,6 +28,10 @@ describe('options tree', () => {
     const len = (v: string) => t.length(t.indexOf(`main/layout/bend/${v}`));
     expect([len('0'), len('1'), len('0.25'), len('0.5'), len('0.05'), len('0.35'), len('0.01'), len('0.37')]).toEqual([1, 1, 0.25, 0.25, 1 / 16, 1 / 16, 1 / 64, 1 / 64]);
     expect([t.datum(kids[0]!)!.label, t.datum(kids[100]!)!.label, t.datum(kids[35]!)!.label]).toEqual(['flat', 'circle', '0.35']);
+    const lengths = (setting: string) => t.children(t.indexOf(setting)).map((c) => [t.datum(c)!.value, t.length(c)]);
+    expect(lengths('main/layout/spineWidth').filter(([, l]) => l === 1).map(([v]) => v)).toEqual([0, 80, 160, 240, 320]);
+    expect(lengths('main/lens/leaf').map(([, l]) => l)).toEqual([1, 1 / 16, 1 / 4, 1, 1 / 16, 1 / 4, 1, 1 / 16, 1 / 4, 1, 1 / 4, 1]);
+    expect(lengths('main/grid/grid').filter(([, l]) => l === 1 / 64).map(([v]) => v)).toEqual([0.01]);
     // Settings without steps keep unit lengths.
     expect(t.children(t.indexOf('main/draw/lines')).map((c) => t.length(c))).toEqual([1, 1, 1]);
   });
