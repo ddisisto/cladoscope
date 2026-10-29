@@ -21,6 +21,7 @@ import type { NodeKey } from '../model/tree.js';
 import { fillSpine, fitAll, fitRegion, leafDirection, lerpCamera, projectionFor, spineAnchored, zoomAbout, zoomOutFor, type Anchor, type Camera, type FitOptions, type Frame, type Shape } from './camera.js';
 import { topClades } from './helpers.js';
 import { hitTest } from './hit.js';
+import { listen } from './input.js';
 import { laneAt, laneOf, type Lane } from './lane.js';
 import { lensGain, lensWarps, NO_LENS, type Lens, type LensWarps } from './lens.js';
 import { blendWarps, composeWarps, logWarp, type Warp } from '../layout/warp.js';
@@ -246,26 +247,6 @@ export interface CladoscopeEvents {
 
 type Listeners = { [K in keyof CladoscopeEvents]: Set<(e: CladoscopeEvents[K]) => void> };
 
-// Arrow keys follow the orientation: along the depth axis is parent/child, across it is sideways.
-const KEYS: Record<Orientation, Record<string, Direction>> = {
-  down: { ArrowUp: 'parent', ArrowDown: 'child', ArrowLeft: 'prev', ArrowRight: 'next' },
-  up: { ArrowDown: 'parent', ArrowUp: 'child', ArrowLeft: 'prev', ArrowRight: 'next' },
-  right: { ArrowLeft: 'parent', ArrowRight: 'child', ArrowUp: 'prev', ArrowDown: 'next' },
-  left: { ArrowRight: 'parent', ArrowLeft: 'child', ArrowUp: 'prev', ArrowDown: 'next' },
-};
-
-/** Screen direction of increasing depth. */
-function depthDirection(o: Orientation): [number, number] {
-  return o === 'down' ? [0, 1] : o === 'up' ? [0, -1] : o === 'right' ? [1, 0] : [-1, 0];
-}
-
-/** Pointer travel, in CSS pixels, before a press becomes a drag rather than a click. */
-const DRAG_SLOP = 4;
-/** Wheel travel, in CSS pixels, per navigation step: about one mouse-wheel notch, or a short trackpad swipe. */
-const WHEEL_STEP = 50;
-/** A pause, in milliseconds, after which partial wheel travel is forgotten. */
-const WHEEL_IDLE = 250;
-
 /** Margins around the plot, in CSS pixels, leaving room for axis and leaf labels unless set. */
 function margins(o: Orientation, strip: boolean, set: boolean | number = true) {
   if (set !== true) {
@@ -370,8 +351,6 @@ export class Cladoscope<T = unknown> {
   private lastProposal = -1;
   private readonly abort = new AbortController();
   private hover = -1;
-  private press: { id: number; x: number; y: number; dragged: boolean } | null = null;
-  private wheelTravel = { depth: 0, across: 0, time: 0 };
 
   constructor(
     readonly container: HTMLElement,
@@ -608,102 +587,41 @@ export class Cladoscope<T = unknown> {
     const cv = this.canvas, signal = this.abort.signal;
     cv.tabIndex = this.opts.keyboard === false ? -1 : 0;
     if (!cv.hasAttribute('aria-label')) cv.setAttribute('aria-label', 'Tree. Arrow keys move the focus.');
-    cv.addEventListener('keydown', (e) => this.onKey(e), { signal });
-    cv.addEventListener('wheel', (e) => this.onWheel(e), { signal, passive: false });
-    cv.addEventListener('pointerdown', (e) => this.onPointerDown(e), { signal });
-    cv.addEventListener('pointermove', (e) => this.onPointerMove(e), { signal });
-    cv.addEventListener('pointerup', (e) => this.onPointerUp(e), { signal });
-    cv.addEventListener('pointercancel', () => (this.press = null), { signal });
-    cv.addEventListener('pointerleave', () => {
-      this.setHover(-1);
-      this.setGhost(-1);
-      this.pointer = null;
-      if (this.followsPointer()) this.retargetLens(true);
-    }, { signal });
+    const view = this;
+    listen({
+      canvas: cv,
+      get options() {
+        return view.opts as CladoscopeOptions<never>;
+      },
+      move: (d) => this.move(d),
+      fitFocus: () => this.fitFocus(),
+      fitAll: () => this.fitAll(),
+      panBy: (dx, dy) => this.panBy(dx, dy),
+      zoomBy: (f, at) => this.zoomBy(f, at),
+      pointerAt: (x, y) => {
+        this.pointer = [x, y];
+        if (this.followsPointer()) this.retargetLens(false);
+        this.pointed();
+      },
+      dragging: () => {
+        this.setHover(-1);
+        this.setGhost(-1);
+      },
+      pointerLeft: () => {
+        this.setHover(-1);
+        this.setGhost(-1);
+        this.pointer = null;
+        if (this.followsPointer()) this.retargetLens(true);
+      },
+      clicked: (x, y) => {
+        const hit = this.hitAt(x, y);
+        if (hit) this.focusOn(hit.node, { at: hit.at });
+      },
+    }, signal);
     // Follow the page between light and dark, unless the scheme is fixed.
     if (typeof matchMedia === 'function') {
       matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => (this.opts.scheme ?? 'auto') === 'auto' && this.refreshTheme(), { signal });
     }
-  }
-
-  private onKey(e: KeyboardEvent): void {
-    if (this.opts.keyboard === false || e.metaKey || e.ctrlKey || e.altKey) return;
-    const dir = KEYS[this.opts.orientation ?? 'down'][e.key];
-    if (dir) this.move(dir);
-    else if (e.key === 'Home') this.move('root');
-    else if (e.key === 'f' || e.key === 'F') this.fitFocus();
-    else if (e.key === '0') this.fitAll();
-    else return;
-    e.preventDefault();
-  }
-
-  private onWheel(e: WheelEvent): void {
-    if (this.opts.pointer === false) return;
-    e.preventDefault();
-    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? this.height : 1;
-    const dy = e.deltaY * unit, dx = e.deltaX * unit;
-    if (e.ctrlKey) {
-      if (this.opts.pan === false) return;
-      // Trackpad pinches arrive as Ctrl+wheel with small deltas; a mouse wheel's are large, so cap them.
-      const [x, y] = this.local(e);
-      this.zoomBy(Math.exp(-Math.max(-50, Math.min(50, dy)) * 0.006), [x, y]);
-      return;
-    }
-    const o = this.opts.orientation ?? 'down', [ax, ay] = depthDirection(o), [lx, ly] = leafDirection(o);
-    if (this.opts.wheel === 'navigate') {
-      // Steps follow the screen: the wheel moves down or up, Shift (or a sideways swipe) right or left,
-      // and each becomes whichever move goes that way in this orientation.
-      const sx = e.shiftKey ? dy || dx : dx, sy = e.shiftKey ? 0 : dy;
-      this.wheelSteps(sx * ax + sy * ay, sx * lx + sy * ly, e.timeStamp);
-      return;
-    }
-    if (this.opts.pan === false) return;
-    const depth = e.shiftKey ? 0 : dy, across = e.shiftKey ? dy || dx : dx;
-    this.panBy(-ax * depth - lx * across, -ay * depth - ly * across);
-  }
-
-  // Gather wheel travel into whole steps: a mouse notch is one step, a trackpad swipe a few.
-  private wheelSteps(depth: number, across: number, time: number): void {
-    const w = this.wheelTravel;
-    if (time - w.time > WHEEL_IDLE) w.depth = w.across = 0;
-    w.time = time;
-    // Turning back drops travel the other way, so a reversal answers at once.
-    w.depth = Math.sign(depth) === -Math.sign(w.depth) ? depth : w.depth + depth;
-    w.across = Math.sign(across) === -Math.sign(w.across) ? across : w.across + across;
-    if (Math.abs(w.depth) >= WHEEL_STEP) {
-      this.move(w.depth > 0 ? 'child' : 'parent');
-      w.depth = 0;
-    }
-    if (Math.abs(w.across) >= WHEEL_STEP) {
-      this.move(w.across > 0 ? 'next' : 'prev');
-      w.across = 0;
-    }
-  }
-
-  private onPointerDown(e: PointerEvent): void {
-    if (this.opts.pointer === false || e.button !== 0) return;
-    this.canvas.focus({ preventScroll: true });
-    this.canvas.setPointerCapture(e.pointerId);
-    this.press = { id: e.pointerId, x: e.clientX, y: e.clientY, dragged: false };
-  }
-
-  private onPointerMove(e: PointerEvent): void {
-    if (this.opts.pointer === false) return;
-    const p = this.press;
-    if (p && p.id === e.pointerId) {
-      if (!p.dragged && Math.hypot(e.clientX - p.x, e.clientY - p.y) < DRAG_SLOP) return;
-      p.dragged = true;
-      if (this.opts.pan !== false) this.panBy(e.clientX - p.x, e.clientY - p.y);
-      p.x = e.clientX;
-      p.y = e.clientY;
-      this.setHover(-1);
-      this.setGhost(-1);
-      return;
-    }
-    const [x, y] = this.local(e);
-    this.pointer = [x, y];
-    if (this.followsPointer()) this.retargetLens(false);
-    this.pointed();
   }
 
   // Hover, and the ghost, for what is under the pointer now.
@@ -729,15 +647,6 @@ export class Cladoscope<T = unknown> {
     this.relayout(true);
   }
 
-  private onPointerUp(e: PointerEvent): void {
-    const p = this.press;
-    if (!p || p.id !== e.pointerId) return;
-    this.press = null;
-    if (p.dragged) return;
-    const [x, y] = this.local(e), hit = this.hitAt(x, y);
-    if (hit) this.focusOn(hit.node, { at: hit.at });
-  }
-
   private hitAt(x: number, y: number) {
     if (!this.tree_.size) return null;
     // With lanes drawn, the whole lane is the target; picking the nearest, anywhere is.
@@ -754,12 +663,6 @@ export class Cladoscope<T = unknown> {
     this.canvas.style.cursor = node >= 0 ? 'pointer' : '';
     this.kick();
     this.emit('hover', { node, at });
-  }
-
-  // Pointer position in CSS pixels relative to the canvas.
-  private local(e: MouseEvent): [number, number] {
-    const r = this.canvas.getBoundingClientRect();
-    return [e.clientX - r.left, e.clientY - r.top];
   }
 
   // Run order, simplify and navigation, then lay out.

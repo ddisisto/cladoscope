@@ -1,13 +1,13 @@
 // The view as a whole, through its public API and the canvas's events: what it emits, what
 // clicks and hover pick, the ghost, the interest cut, shared memory and bound options. These pin
 // its behaviour for refactoring; the pipeline stages it composes are tested on their own.
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fromHierarchy } from '../../src/model/build.js';
 import { Memory } from '../../src/nav/memory.js';
 import { bindOptions, optionDefaults, optionsTree } from '../../src/view/options.js';
 import type { CladoscopeEvents } from '../../src/view/cladoscope.js';
 import { generate } from '../fixtures/generators.js';
-import { makeView, onBranch, pointer, settle, useFakeDom } from './dom.js';
+import { makeView, onBranch, pointer, settle, useFakeDom, type FakeElement } from './dom.js';
 
 beforeEach(useFakeDom);
 
@@ -127,6 +127,45 @@ describe('pointer', () => {
     pointer.click(near.canvas, beside);
     expect(key(off.view.focus)).toBe('r');
     expect(key(near.view.focus)).toBe('d');
+  });
+});
+
+describe('keys and wheel', () => {
+  const key$ = (c: FakeElement, k: string, mods = {}) => c.dispatch('keydown', { key: k, ...mods });
+
+  it('move with the arrow keys as the orientation lays the tree out', () => {
+    const { view, canvas } = makeView(tree, { order: 'insertion', orientation: 'right' });
+    // Depth grows rightwards: right goes down a level, down proposes the next child.
+    expect(key$(canvas, 'ArrowDown')).toBe(true);
+    key$(canvas, 'ArrowRight');
+    expect(key(view.focus)).toBe('d');
+    key$(canvas, 'ArrowLeft');
+    expect(key(view.focus)).toBe('r');
+    // Modified keys are left to the page.
+    expect(key$(canvas, 'ArrowRight', { ctrlKey: true })).toBe(false);
+    expect(key(view.focus)).toBe('r');
+  });
+
+  it('steps through the tree with the wheel, gathering small travel into whole steps', () => {
+    const { view, canvas } = makeView(tree, { order: 'insertion', wheel: 'navigate' });
+    const wheel = (deltaY: number, mods = {}) => canvas.dispatch('wheel', { deltaY, deltaX: 0, deltaMode: 0, ...mods });
+    wheel(30, { shiftKey: true });
+    expect(view.navigator.proposal).toBe(-1);
+    wheel(30, { shiftKey: true });
+    expect(key(view.navigator.proposal)).toBe('d');
+    wheel(60);
+    expect(key(view.focus)).toBe('d');
+    // Turning back answers at once, without first undoing travel the other way.
+    wheel(20);
+    wheel(-50);
+    expect(key(view.focus)).toBe('r');
+    // A pause forgets partial travel.
+    wheel(30);
+    vi.advanceTimersByTime(300);
+    wheel(30);
+    expect(key(view.focus)).toBe('r');
+    wheel(30);
+    expect(key(view.focus)).toBe('d');
   });
 });
 

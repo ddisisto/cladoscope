@@ -1,0 +1,153 @@
+/**
+ * The view's input: keys, wheel, pinch, drag, click and hover on its canvas,
+ * turned into moves, camera changes and pointer positions. Listeners are
+ * scoped to the canvas and removed with the signal.
+ */
+
+import type { Orientation } from '../layout/projection.js';
+import { leafDirection } from './camera.js';
+import type { CladoscopeOptions, Direction } from './cladoscope.js';
+
+/** What input drives: a `Cladoscope` provides it. */
+export interface InputTarget {
+  readonly canvas: HTMLCanvasElement;
+  readonly options: Readonly<CladoscopeOptions<never>>;
+  move(direction: Direction): boolean;
+  fitFocus(): void;
+  fitAll(): void;
+  panBy(dx: number, dy: number): void;
+  zoomBy(factor: number, at?: [number, number]): void;
+  /** The pointer is over this canvas point, not dragging. */
+  pointerAt(x: number, y: number): void;
+  /** The pointer started dragging, so nothing is under it to pick. */
+  dragging(): void;
+  /** The pointer left the canvas. */
+  pointerLeft(): void;
+  /** A click (a press and release without dragging) at this canvas point. */
+  clicked(x: number, y: number): void;
+}
+
+// Arrow keys follow the orientation: along the depth axis is parent/child, across it is sideways.
+const KEYS: Record<Orientation, Record<string, Direction>> = {
+  down: { ArrowUp: 'parent', ArrowDown: 'child', ArrowLeft: 'prev', ArrowRight: 'next' },
+  up: { ArrowDown: 'parent', ArrowUp: 'child', ArrowLeft: 'prev', ArrowRight: 'next' },
+  right: { ArrowLeft: 'parent', ArrowRight: 'child', ArrowUp: 'prev', ArrowDown: 'next' },
+  left: { ArrowRight: 'parent', ArrowLeft: 'child', ArrowUp: 'prev', ArrowDown: 'next' },
+};
+
+/** Screen direction of increasing depth. */
+function depthDirection(o: Orientation): [number, number] {
+  return o === 'down' ? [0, 1] : o === 'up' ? [0, -1] : o === 'right' ? [1, 0] : [-1, 0];
+}
+
+/** Pointer travel, in CSS pixels, before a press becomes a drag rather than a click. */
+const DRAG_SLOP = 4;
+/** Wheel travel, in CSS pixels, per navigation step: about one mouse-wheel notch, or a short trackpad swipe. */
+const WHEEL_STEP = 50;
+/** A pause, in milliseconds, after which partial wheel travel is forgotten. */
+const WHEEL_IDLE = 250;
+
+/** Listen for input on the target's canvas until the signal aborts. */
+export function listen(t: InputTarget, signal: AbortSignal): void {
+  const cv = t.canvas;
+  let press: { id: number; x: number; y: number; dragged: boolean } | null = null;
+  const wheelTravel = { depth: 0, across: 0, time: 0 };
+
+  // Pointer position in CSS pixels relative to the canvas.
+  const local = (e: MouseEvent): [number, number] => {
+    const r = cv.getBoundingClientRect();
+    return [e.clientX - r.left, e.clientY - r.top];
+  };
+
+  const onKey = (e: KeyboardEvent): void => {
+    const o = t.options;
+    if (o.keyboard === false || e.metaKey || e.ctrlKey || e.altKey) return;
+    const dir = KEYS[o.orientation ?? 'down'][e.key];
+    if (dir) t.move(dir);
+    else if (e.key === 'Home') t.move('root');
+    else if (e.key === 'f' || e.key === 'F') t.fitFocus();
+    else if (e.key === '0') t.fitAll();
+    else return;
+    e.preventDefault();
+  };
+
+  // Gather wheel travel into whole steps: a mouse notch is one step, a trackpad swipe a few.
+  const wheelSteps = (depth: number, across: number, time: number): void => {
+    const w = wheelTravel;
+    if (time - w.time > WHEEL_IDLE) w.depth = w.across = 0;
+    w.time = time;
+    // Turning back drops travel the other way, so a reversal answers at once.
+    w.depth = Math.sign(depth) === -Math.sign(w.depth) ? depth : w.depth + depth;
+    w.across = Math.sign(across) === -Math.sign(w.across) ? across : w.across + across;
+    if (Math.abs(w.depth) >= WHEEL_STEP) {
+      t.move(w.depth > 0 ? 'child' : 'parent');
+      w.depth = 0;
+    }
+    if (Math.abs(w.across) >= WHEEL_STEP) {
+      t.move(w.across > 0 ? 'next' : 'prev');
+      w.across = 0;
+    }
+  };
+
+  const onWheel = (e: WheelEvent): void => {
+    const o = t.options;
+    if (o.pointer === false) return;
+    e.preventDefault();
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? cv.getBoundingClientRect().height : 1;
+    const dy = e.deltaY * unit, dx = e.deltaX * unit;
+    if (e.ctrlKey) {
+      if (o.pan === false) return;
+      // Trackpad pinches arrive as Ctrl+wheel with small deltas; a mouse wheel's are large, so cap them.
+      t.zoomBy(Math.exp(-Math.max(-50, Math.min(50, dy)) * 0.006), local(e));
+      return;
+    }
+    const or = o.orientation ?? 'down', [ax, ay] = depthDirection(or), [lx, ly] = leafDirection(or);
+    if (o.wheel === 'navigate') {
+      // Steps follow the screen: the wheel moves down or up, Shift (or a sideways swipe) right or left,
+      // and each becomes whichever move goes that way in this orientation.
+      const sx = e.shiftKey ? dy || dx : dx, sy = e.shiftKey ? 0 : dy;
+      wheelSteps(sx * ax + sy * ay, sx * lx + sy * ly, e.timeStamp);
+      return;
+    }
+    if (o.pan === false) return;
+    const depth = e.shiftKey ? 0 : dy, across = e.shiftKey ? dy || dx : dx;
+    t.panBy(-ax * depth - lx * across, -ay * depth - ly * across);
+  };
+
+  const onPointerDown = (e: PointerEvent): void => {
+    if (t.options.pointer === false || e.button !== 0) return;
+    cv.focus({ preventScroll: true });
+    cv.setPointerCapture(e.pointerId);
+    press = { id: e.pointerId, x: e.clientX, y: e.clientY, dragged: false };
+  };
+
+  const onPointerMove = (e: PointerEvent): void => {
+    if (t.options.pointer === false) return;
+    const p = press;
+    if (p && p.id === e.pointerId) {
+      if (!p.dragged && Math.hypot(e.clientX - p.x, e.clientY - p.y) < DRAG_SLOP) return;
+      p.dragged = true;
+      if (t.options.pan !== false) t.panBy(e.clientX - p.x, e.clientY - p.y);
+      p.x = e.clientX;
+      p.y = e.clientY;
+      t.dragging();
+      return;
+    }
+    t.pointerAt(...local(e));
+  };
+
+  const onPointerUp = (e: PointerEvent): void => {
+    const p = press;
+    if (!p || p.id !== e.pointerId) return;
+    press = null;
+    if (!p.dragged) t.clicked(...local(e));
+  };
+
+  cv.addEventListener('keydown', onKey, { signal });
+  cv.addEventListener('wheel', onWheel, { signal, passive: false });
+  cv.addEventListener('pointerdown', onPointerDown, { signal });
+  cv.addEventListener('pointermove', onPointerMove, { signal });
+  cv.addEventListener('pointerup', onPointerUp, { signal });
+  cv.addEventListener('pointercancel', () => (press = null), { signal });
+  cv.addEventListener('pointerleave', () => t.pointerLeft(), { signal });
+}
