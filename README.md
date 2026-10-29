@@ -70,6 +70,7 @@ All can be changed later with `view.setOptions({...})`. `optionsTree(prefix)` de
 | `root` | Show one subtree. |
 | `lens` | Magnify around the focus: `{ depth, leaf }`. |
 | `trace`, `wrap`, `midBranch`, `sideways` | Navigation behaviour, as above. |
+| `ghost` | While hovering, show the spine a click would make: the layout follows the pointer, the live spine dims, and the camera stays put until a click. Off by default. |
 | `label`, `branchLabel`, `draw` | Tip and branch labels; what to draw (lines, lanes, axis, markers, margins). |
 | `scheme`, `theme`, `colourClades` | Light, dark or system colours, overrides (also CSS custom properties `--cladoscope-*`), clade colouring. |
 | `keyboard`, `pointer`, `wheel`, `duration` | Input and animation. |

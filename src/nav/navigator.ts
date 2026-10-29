@@ -181,6 +181,19 @@ export class Navigator<T = unknown> {
   }
 
   /**
+   * The spine's end if the focus moved to `node`, without moving or
+   * remembering anything: the current spine if it passes through the node,
+   * else the node's remembered end, else the node itself. -1 for no node.
+   */
+  spineFor(node: number): number {
+    const s = this.s;
+    if (!(node >= 0 && node < s.tree.size)) return -1;
+    const n = s.navNode(node);
+    if (this.sp >= 0 && s.navigable(this.sp) && s.ordering.contains(n, this.sp) && this.agrees(n)) return this.sp;
+    return this.recall(n);
+  }
+
+  /**
    * Where `toChild` goes: the focus itself when partway up its branch or
    * reached on a sideways walk, else the proposal, or the child on the
    * spine; -1 at a terminal, or at a fork with neither.
@@ -384,8 +397,7 @@ export class Navigator<T = unknown> {
     if (o.spine !== undefined) {
       if (!s.navigable(o.spine) || !s.ordering.contains(n, o.spine)) throw new Error(`Spine ${o.spine} is not a navigable node inside node ${n}`);
       sp = o.spine;
-    } else if (this.sp >= 0 && s.navigable(this.sp) && s.ordering.contains(n, this.sp) && this.agrees(n)) sp = this.sp;
-    else sp = this.recall(n);
+    } else sp = this.spineFor(n);
     this.f = n;
     this.fy = fy;
     this.pr = -1;

@@ -51,6 +51,13 @@ export interface CladoscopeOptions<T> {
    * Nodes the spine has not been inside sit midway. Defaults to true.
    */
   trace?: boolean;
+  /**
+   * While the pointer hovers, show the spine a click would make, without
+   * moving the camera or remembering anything: the layout follows it and the
+   * live spine dims, so a click only changes the colours (and then the
+   * camera follows as usual). Off by default.
+   */
+  ghost?: boolean;
   /** Magnify around the focus along either axis or both, keeping the rest in view. Off by default. */
   lens?: Lens;
   /** Let the focus sit partway up a branch (see `NavigatorOptions.midBranch`). Off by default: every move lands on a node. */
@@ -296,6 +303,10 @@ export class Cladoscope<T = unknown> {
   // A long move zooms out on the way, so where it starts and ends are both in view: the
   // deepest zoom (a factor up to 1), and when it started. Animations started by the move
   // last its `span`.
+  // The spine end the pointer proposes, or -1 (see `ghost`); and the last spine, fading after a change.
+  private ghostEnd = -1;
+  private fadeSpine = -1;
+  private fadeStart = -1;
   private dip = 1;
   private dipFrom = 1;
   private dipStart = -1;
@@ -553,6 +564,7 @@ export class Cladoscope<T = unknown> {
     cv.addEventListener('pointercancel', () => (this.press = null), { signal });
     cv.addEventListener('pointerleave', () => {
       this.setHover(-1);
+      this.setGhost(-1);
       this.pointer = null;
       if (this.followsPointer()) this.retargetLens(true);
     }, { signal });
@@ -640,6 +652,16 @@ export class Cladoscope<T = unknown> {
     if (this.followsPointer()) this.retargetLens(false);
     const hit = this.hitAt(x, y);
     this.setHover(hit?.node ?? -1, hit?.at ?? 0);
+    // Over a gap the ghost stays where it was, so it doesn't flicker between branches.
+    if (hit) this.setGhost(this.nav.spineFor(hit.node));
+  }
+
+  // Lay out the tree for the spine the pointer proposes (-1 for none); the camera stays put.
+  private setGhost(end: number): void {
+    if (this.opts.ghost !== true || end === this.nav.spine) end = -1;
+    if (end === this.ghostEnd) return;
+    this.ghostEnd = end;
+    this.relayout(true);
   }
 
   private onPointerUp(e: PointerEvent): void {
@@ -677,6 +699,7 @@ export class Cladoscope<T = unknown> {
   // Run order, simplify and navigation, then lay out.
   private rebuild(animate: boolean): void {
     const tree = this.tree_;
+    this.ghostEnd = this.fadeSpine = -1;
     this.ordering_ = orderTree(tree, this.opts.order ?? 'deepest-first', this.ordering_?.tree === tree ? this.ordering_ : undefined);
     this.simplified_ = simplify(this.ordering_, this.simplifyOptions());
     this.clades = this.opts.colourClades === false ? new Int16Array(tree.size).fill(-1) : topClades(this.ordering_);
@@ -699,8 +722,9 @@ export class Cladoscope<T = unknown> {
 
   private relayout(animate: boolean): void {
     const s = this.simplified_, n = this.tree_.size, nav = this.nav;
+    if (this.ghostEnd >= 0 && !(this.ghostEnd < n && s.navigable(this.ghostEnd))) this.ghostEnd = -1;
     this.layout_ = layoutSpine(s, {
-      ...(this.nav.spine >= 0 ? { spine: this.nav.spine, proposed: this.nav.proposal } : {}),
+      ...(this.ghostEnd >= 0 ? { spine: this.ghostEnd } : this.nav.spine >= 0 ? { spine: this.nav.spine, proposed: this.nav.proposal } : {}),
       ...(this.opts.trace !== false ? { remembered: (i: number) => nav.remembered(i) } : {}),
       ...(this.opts.draw?.lines === 'gutter' ? { place: 'edge' as const } : {}),
     });
@@ -866,7 +890,10 @@ export class Cladoscope<T = unknown> {
   private navigated(): void {
     this.span = 0;
     this.zoomOutOnTheWay();
-    if (this.nav.spine !== this.layout_.spine || this.nav.proposal !== this.layout_.proposed) this.relayout(true);
+    // A move makes the ghost real, or leaves it behind.
+    const ghosted = this.ghostEnd >= 0;
+    this.ghostEnd = -1;
+    if (ghosted || this.nav.spine !== this.layout_.spine || this.nav.proposal !== this.layout_.proposed) this.relayout(true);
     else this.retargetLens(true);
     if (!this.atFit) this.follow();
     this.span = 0;
@@ -935,6 +962,10 @@ export class Cladoscope<T = unknown> {
     this.lastSpine = spine;
     this.lastProposal = proposal;
     if (focused) this.emit('focuschange', { focus, at, previous: previousFocus });
+    if (spined && previousSpine >= 0 && this.duration > 0) {
+      this.fadeSpine = previousSpine;
+      this.fadeStart = performance.now();
+    }
     if (spined) this.emit('spinechange', { spine, previous: previousSpine });
     if (proposed) this.emit('proposalchange', { proposal, previous: previousProposal });
     if (focused || spined) this.emit('change', { focus, spine });
@@ -981,6 +1012,10 @@ export class Cladoscope<T = unknown> {
       if (now - this.dipStart < this.dipSpan) more = true;
       else this.dipStart = -1;
     }
+    if (this.fadeSpine >= 0) {
+      if (now - this.fadeStart < this.duration) more = true;
+      else this.fadeSpine = -1;
+    }
     this.draw();
     if (more) this.kick();
   }
@@ -1002,6 +1037,8 @@ export class Cladoscope<T = unknown> {
       draw: this.opts.draw ?? {},
       reach: this.reach(),
       hover: this.hover >= 0 && this.hover < tree.size && this.simplified_.navigable(this.hover) ? this.hover : -1,
+      ghost: this.ghostEnd,
+      fading: this.fadeSpine >= 0 && this.fadeSpine < tree.size ? { spine: this.fadeSpine, alpha: 1 - Math.min(1, (performance.now() - this.fadeStart) / this.duration) } : null,
       label: label ? (i) => label(i, tree) : (i) => String(tree.key(i)),
       branchLabel: branchLabel ? (i) => branchLabel(i, tree) : null,
       slotStart: this.layout_.slotStart,

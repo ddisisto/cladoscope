@@ -547,3 +547,19 @@ describe('Navigator random walks on fixtures', () => {
     expect(back).toEqual(list.slice().reverse());
   });
 });
+
+describe('spineFor', () => {
+  it('predicts the spine a focus move would give, without remembering anything', () => {
+    const t = generate('bd', 120, 9), s = simplify(orderTree(t)), r = rng(4);
+    const nav = new Navigator(s);
+    for (let k = 0; k < 300; k++) {
+      const n = Math.floor(r() * t.size);
+      if (!s.navigable(n)) continue;
+      const before = nav.memory.snapshot(), predicted = nav.spineFor(n);
+      expect(nav.memory.snapshot()).toEqual(before);
+      nav.focusOn(n);
+      expect(nav.spine).toBe(predicted);
+    }
+    expect(nav.spineFor(-1)).toBe(-1);
+  });
+});

@@ -76,6 +76,7 @@ const TOP: { [K in keyof Top]-?: (Spec<Top>[K] & { group: Group }) | null } = {
   wrap: { group: 'navigation', ...toggle('Wrap round', false) },
   sideways: { group: 'navigation', ...radio('Sideways by', ['cut', 'depth'], 'cut') },
   trace: { group: 'navigation', ...toggle("Where you've been", true) },
+  ghost: { group: 'navigation', ...toggle('Ghost spine on hover', false) },
   wheel: { group: 'navigation', ...radio('Wheel', ['scroll', 'navigate'], 'scroll') },
   anchor: { group: 'camera', ...radio('Anchor', ['spine', 'fill', 'free', 'still'], 'spine') },
   follow: { group: 'camera', ...toggle('Follow focus', true) },

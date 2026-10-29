@@ -28,7 +28,7 @@ describe('options tree', () => {
     expect(readOptions(t, m)).toEqual({
       orientation: 'down', bend: 0, spineWidth: 0, order: 'deepest-first',
       anchor: 'spine', follow: true, pan: true, panAcross: false,
-      midBranch: false, wrap: false, sideways: 'cut', trace: true, wheel: 'scroll',
+      midBranch: false, wrap: false, sideways: 'cut', trace: true, ghost: false, wheel: 'scroll',
       lens: { depth: 1, leaf: 1, shape: 'clade', centre: 'focus' },
       draw: { lines: 'branches', lanes: 'none', reach: 'full', axis: true, cut: true, markers: true, tipLabels: true, margins: true },
       grid: 0, snap: false, scheme: 'auto', colourClades: true, keyboard: true, pointer: true,

@@ -28,6 +28,10 @@ export interface Scene<T> {
   reach: number | undefined;
   /** Node under the pointer, or -1. Its thread to the root is highlighted. */
   hover: number;
+  /** The spine end the pointer proposes, or -1: drawn as a spine of its own, with the live spine dimmed. */
+  ghost?: number;
+  /** The last spine, fading out after a change. */
+  fading?: { spine: number; alpha: number } | null;
   label: (i: number) => string;
   /** Text along a node's branch, or null for none. */
   branchLabel: ((i: number) => string | null | undefined) | null;
@@ -86,7 +90,9 @@ export function drawScene<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
     const c = P.centreWarped, e = 1e-9 * (1 + Math.abs(c)), w = P.warpV.map(v);
     return [P.pointWarped(c - e, w), P.pointWarped(c + e, w)];
   };
-  const band = P.spineGap > 0 && nav.spine >= 0;
+  const band = P.spineGap > 0 && nav.spine >= 0, ghost = sc.ghost ?? -1;
+  // Inside the band: the live spine's nodes, less those the pointer's spine has pulled away.
+  const inBand = (i: number) => band && s.ordering.contains(i, nav.spine) && !(ghost >= 0 && s.ordering.contains(i, ghost));
   const draw = sc.draw;
   const isoLine = (p: Path2D, v: number) => {
     const gap = strip ? 0 : 0.5;
@@ -211,7 +217,7 @@ export function drawScene<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
     const below = ord.contains(f, i) && s.y[i]! >= fy - 1e-12 ? 1 : 0;
     const p = path((sc.clades[i]! + 1) * 2 + below), xi = x[i]!, ep = s.effParent[i]!;
     // Inside an open band the spine's own branches give way to content.
-    if (ep >= 0 && !(band && ord.contains(i, nav.spine))) {
+    if (ep >= 0 && !inBand(i)) {
       moveTo(p, xi, s.y[ep]!);
       lineTo(p, xi, s.y[i]!);
     }
@@ -270,11 +276,10 @@ export function drawScene<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
     c.globalAlpha = 1;
   }
 
-  // The spine: from its terminal up through the effective parents, with a stub above the root.
-  const sp = nav.spine;
-  if (sp >= 0) {
+  // A spine: from its end up through the effective parents, with a stub above the root.
+  const spinePath = (end: number) => {
     const p = new Path2D();
-    let a = sp;
+    let a = end;
     moveTo(p, x[a]!, s.y[a]!);
     for (let q = s.effParent[a]!; q >= 0; a = q, q = s.effParent[a]!) {
       lineTo(p, x[a]!, s.y[q]!);
@@ -283,6 +288,29 @@ export function drawScene<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
     const o = P.outward(x[a]!);
     P.point(x[a]!, 0, pt);
     p.lineTo(pt[0] - o[0] * 18, pt[1] - o[1] * 18);
+    return { p, o };
+  };
+  // A spine's line, over a soft halo or not.
+  const strokeSpine = (p: Path2D, colour: string, alpha: number, halo: boolean) => {
+    c.lineJoin = 'round';
+    c.lineCap = 'round';
+    if (halo) {
+      c.strokeStyle = colour === th.spine ? (th.halo ?? th.spine) : colour;
+      c.globalAlpha = (colour !== th.spine || !th.halo ? 0.17 : 1) * alpha;
+      c.lineWidth = 10;
+      c.stroke(p);
+    }
+    c.globalAlpha = alpha;
+    c.strokeStyle = colour;
+    c.lineWidth = 2.4;
+    c.stroke(p);
+    c.globalAlpha = 1;
+  };
+  const sp = nav.spine, held = ghost >= 0 && ghost !== sp;
+  const fade = sc.fading;
+  if (fade && fade.spine !== sp && fade.spine !== ghost && fade.spine < t.size && s.navigable(fade.spine)) strokeSpine(spinePath(fade.spine).p, th.spine, 0.45 * fade.alpha, false);
+  if (sp >= 0) {
+    const { p, o } = spinePath(sp);
     if (P.spineGap) {
       // An open band: a rectangle from the stub above the root to the tip, edged in the spine colour.
       const cw = P.centreWarped, e = 1e-9, tip = P.warpV.map(s.y[sp]!), band = new Path2D(), edges = new Path2D();
@@ -307,19 +335,10 @@ export function drawScene<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
       c.strokeStyle = th.spine;
       c.lineWidth = 1.4;
       c.stroke(edges);
-    } else {
-      c.lineJoin = 'round';
-      c.lineCap = 'round';
-      c.strokeStyle = th.halo ?? th.spine;
-      if (!th.halo) c.globalAlpha = 0.17;
-      c.lineWidth = 10;
-      c.stroke(p);
-      c.globalAlpha = 1;
-      c.strokeStyle = th.spine;
-      c.lineWidth = 2.4;
-      c.stroke(p);
-    }
+    } else strokeSpine(p, th.spine, held ? 0.45 : 1, !held);
   }
+  // The pointer's spine, held over the live one wherever they differ.
+  if (held) strokeSpine(spinePath(ghost).p, th.ink, 0.85, true);
 
   // Neighbour markers on both axes, then the focus. Sideways neighbours sit
   // on the level line; the parent and child sit on the spine.
@@ -350,7 +369,7 @@ export function drawScene<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
         c.fill();
       }
     };
-    const onSpine = (n: number) => band && ord.contains(n, nav.spine);
+    const onSpine = inBand;
     if (draw.markers !== false) {
       for (const n of [nav.prev, nav.next]) {
         if (n >= 0) marker(n, nav.sideways === 'cut' ? Math.min(cutV, s.y[n]!) : s.y[n]!, th.cut);
@@ -383,7 +402,7 @@ const BRANCH_FONT_PX = 11;
 function drawBranchLabels<T>(c: CanvasRenderingContext2D, sc: Scene<T>, text: (i: number) => string | null | undefined): void {
   const { simplified: s, x, projection: P, theme: th, nav } = sc;
   const t = s.tree, ord = s.ordering;
-  const W = sc.canvasWidth, H = sc.canvasHeight, band = P.spineGap, spine = nav.spine;
+  const W = sc.canvasWidth, H = sc.canvasHeight, band = P.spineGap, spine = nav.spine, ghost = sc.ghost ?? -1;
   c.save();
   c.textAlign = 'left';
   for (let i = 0; i < t.size; i++) {
@@ -396,7 +415,7 @@ function drawBranchLabels<T>(c: CanvasRenderingContext2D, sc: Scene<T>, text: (i
     if (Math.max(pt[0], q[0]) < -50 || Math.min(pt[0], q[0]) > W + 50 || Math.max(pt[1], q[1]) < -50 || Math.min(pt[1], q[1]) > H + 50) continue;
     // Reading direction: along the branch, flipped if that would read right to left.
     const dx = (q[0] - pt[0]) / along, dy = (q[1] - pt[1]) / along, angle = Math.atan2(dy, dx), flip = Math.cos(angle) < -1e-6;
-    const inBand = band > 0 && spine >= 0 && ord.contains(i, spine);
+    const inBand = band > 0 && spine >= 0 && ord.contains(i, spine) && !(ghost >= 0 && ord.contains(i, ghost));
     let size: number;
     if (inBand) {
       // Centred in the band, as large as the band and the segment allow.
