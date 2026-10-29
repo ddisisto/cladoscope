@@ -137,6 +137,10 @@ export function drawScene<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
 
   // Lanes as boxes, grouped by fill so a big tree is a few fills; edged in the background colour so they read as tiles.
   const f = nav.focus, fy = nav.focusDistance, ord = s.ordering, lanesMode = draw.lanes ?? 'none';
+  // What's in play from the focus stands out: what lies below it, or from a depth tip, its fork's
+  // branches that cross the focus's depth (where sideways steps go).
+  const from = s.terminal[f] && s.effParent[f]! >= 0 ? s.effParent[f]! : f;
+  const inPlay = (i: number) => ord.contains(from, i) && s.y[i]! >= fy - 1e-12;
   if (lanesMode !== 'none') {
     const fills = new Map<string, Path2D>(), edges = new Path2D();
     let hovered: Path2D | null = null;
@@ -175,7 +179,7 @@ export function drawScene<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
         boxInto(edges, u0, u1, v0, v1);
         continue;
       }
-      const spineward = nav.spine >= 0 && ord.contains(i, nav.spine), below = ord.contains(f, i);
+      const spineward = nav.spine >= 0 && ord.contains(i, nav.spine), below = inPlay(i);
       const colour = spineward ? th.spine : sc.clades[i]! >= 0 ? th.clades[sc.clades[i]! % th.clades.length]! : th.edge;
       const key = `${colour}|${i === f ? 0.42 : spineward ? 0.16 : below ? 0.3 : 0.14}`;
       let p = fills.get(key);
@@ -210,7 +214,7 @@ export function drawScene<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
     }
   }
 
-  // Edges, grouped by colour and by whether they lie below the focus.
+  // Edges, grouped by colour and by whether they're in play.
   const groups = new Map<number, Path2D>();
   const path = (k: number) => {
     let p = groups.get(k);
@@ -220,7 +224,7 @@ export function drawScene<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
   const lines = draw.lines !== 'none';
   for (let i = 0; i < t.size && lines; i++) {
     if (!s.navigable(i)) continue;
-    const below = ord.contains(f, i) && s.y[i]! >= fy - 1e-12 ? 1 : 0;
+    const below = inPlay(i) ? 1 : 0;
     const p = path((sc.clades[i]! + 1) * 2 + below), xi = x[i]!, ep = s.effParent[i]!;
     // Inside an open band the spine's own branches give way to content.
     if (ep >= 0 && !inBand(i)) {
@@ -342,7 +346,8 @@ export function drawScene<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
     const { p, o } = spinePath(sp);
     if (P.spineGap) {
       // An open band: a rectangle from the stub above the root to the tip, edged in the spine colour.
-      const cw = P.centreWarped, e = 1e-9, tip = P.warpV.map(s.y[sp]!), band = new Path2D(), edges = new Path2D();
+      // Ending at a depth tip, it runs on to the full depth, so a short branch's band stays a target.
+      const cw = P.centreWarped, e = 1e-9, tip = P.warpV.map(s.terminal[sp] ? Math.max(s.y[sp]!, sc.depth) : s.y[sp]!), band = new Path2D(), edges = new Path2D();
       const corner = (side: number, v: number, stub: boolean) => {
         P.pointWarped(cw + side * e, v, pt);
         return stub ? [pt[0] - o[0] * 18, pt[1] - o[1] * 18] : [pt[0], pt[1]];

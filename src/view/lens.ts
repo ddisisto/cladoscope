@@ -75,19 +75,20 @@ export function lensWarps<T>(s: Simplified<T>, layout: Layout<T>, focus: number,
  * steps of 6 dB, so a cut follows the lens in steps. Laid over the whole
  * tree (slots by leaf, distances from the root) rather than the shown one,
  * so cutting can't change it. A smooth lens centres across the axis on
- * `centre` (normally the spine's end, where the view puts it). Undefined
- * without a lens.
+ * `centre` (normally the spine's end, where the view puts it), and along it
+ * on `depth`, a distance from the root (the focus's own, unless it sits
+ * partway up its branch). Undefined without a lens.
  */
-export function lensGain<T>(ordering: Ordering<T>, focus: number, lens: Lens | undefined, centre = focus): ((i: number) => number) | undefined {
-  const leaf = lens?.leaf ?? 1, depth = lens?.depth ?? 1, t = ordering.tree;
-  if (!lens || focus < 0 || focus >= t.size || (!(leaf > 1) && !(depth > 1))) return undefined;
+export function lensGain<T>(ordering: Ordering<T>, focus: number, lens: Lens | undefined, centre = focus, depth?: number): ((i: number) => number) | undefined {
+  const leaf = lens?.leaf ?? 1, deep = lens?.depth ?? 1, t = ordering.tree;
+  if (!lens || focus < 0 || focus >= t.size || (!(leaf > 1) && !(deep > 1))) return undefined;
   const width = ordering.leaves.length, extent = Math.max(t.maxDistance, 1e-9);
   const at = (i: number) => (ordering.leafLo[i]! + ordering.leafHi[i]! + 1) / 2;
   const mid = (i: number) => (t.distance(i) + (t.parent(i) >= 0 ? t.distance(t.parent(i)) : 0)) / 2;
   let u: Warp, v: Warp;
   if (lens.shape === 'smooth') {
     u = fisheyeWarp(0, width, at(centre >= 0 && centre < t.size ? centre : focus), leaf);
-    v = fisheyeWarp(0, extent, t.distance(focus), depth);
+    v = fisheyeWarp(0, extent, depth ?? t.distance(focus), deep);
   } else {
     const across: Array<[number, number]> = [], down: Array<[number, number]> = [];
     for (let c = focus; c >= 0; c = t.parent(c)) {
@@ -96,7 +97,7 @@ export function lensGain<T>(ordering: Ordering<T>, focus: number, lens: Lens | u
       down.push([p >= 0 ? t.distance(p) : 0, t.deepest(c)]);
     }
     u = cladeWarp(0, width, across, leaf);
-    v = cladeWarp(0, extent, down, depth);
+    v = cladeWarp(0, extent, down, deep);
   }
   return (i) => 6 * Math.round(Math.log2(u.slope(at(i))) + Math.log2(v.slope(mid(i)))) || 0;
 }

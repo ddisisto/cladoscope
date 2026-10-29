@@ -317,6 +317,7 @@ export class Cladoscope<T = unknown> {
   // The interest cut: the focus it was made around, each node's level, and what each node hides.
   private cutFocus = -1;
   private cutSpine = -1;
+  private cutDepth: number | undefined;
   // The simplified tree the layout was made for.
   private laidOut: Simplified<T> | null = null;
   private levels: Float64Array | null = null;
@@ -747,6 +748,7 @@ export class Cladoscope<T = unknown> {
     const same = this.nav && this.nav.simplified.tree === tree;
     this.cutFocus = same ? this.nav.focus : -1;
     this.cutSpine = same ? this.memoryEnd(this.nav.spine) : -1;
+    this.cutDepth = same ? this.focusDepth(this.cutFocus) : undefined;
     this.simplified_ = simplify(this.ordering_, this.simplifyOptions());
     this.clades = this.opts.colourClades === false ? new Int16Array(tree.size).fill(-1) : topClades(this.ordering_);
     if (!this.nav)
@@ -874,7 +876,7 @@ export class Cladoscope<T = unknown> {
     const out: SimplifyOptions = { ...base, ...(snap ? { snap } : {}), ...(root !== undefined ? { root } : {}) };
     if (this.interested()) {
       const tree = this.tree_, focus = this.cutFocus >= 0 && this.cutFocus < tree.size ? this.cutFocus : (root ?? tree.root);
-      const spine = this.cutSpine >= 0 && this.cutSpine < tree.size ? this.cutSpine : focus, gain = lensGain(this.ordering_, focus, this.opts.lens, spine);
+      const spine = this.cutSpine >= 0 && this.cutSpine < tree.size ? this.cutSpine : focus, gain = lensGain(this.ordering_, focus, this.opts.lens, spine, this.cutDepth);
       const levels = (this.levels = interestLevels(this.ordering_, focus, { ...this.opts.interest!, spine, ...(gain ? { gain } : {}) })), volume = this.opts.interest!.volume, own = base.prune;
       out.prune = own ? (i) => own(i) || levels[i]! < volume : (i) => levels[i]! < volume;
     } else this.levels = null;
@@ -888,12 +890,20 @@ export class Cladoscope<T = unknown> {
 
   // Cut again around the focus and the spine's remembered end (or `at`), if either has moved since the last cut.
   private recut(at = this.nav.focus, spine = this.memoryEnd(this.nav.spine >= 0 ? this.nav.spine : at)): void {
-    if (!this.interested() || (at === this.cutFocus && spine === this.cutSpine)) return;
+    const depth = this.focusDepth(at);
+    if (!this.interested() || (at === this.cutFocus && spine === this.cutSpine && depth === this.cutDepth)) return;
     this.cutFocus = at;
     this.cutSpine = spine;
+    this.cutDepth = depth;
     this.simplified_ = simplify(this.ordering_, this.simplifyOptions());
     this.nav.update(this.simplified_);
     this.measureCut();
+  }
+
+  // Distance from the root the depth lens centres on, where the focus sits partway up node `at`'s branch.
+  private focusDepth(at: number): number | undefined {
+    const n = this.nav;
+    return n && at === n.focus && n.midBranch ? this.tree_.distance(at) - (this.simplified_.y[at]! - n.focusDistance) : undefined;
   }
 
   // Where the memory leads down from node n in the whole tree, shown or not: the cut keeps that path,

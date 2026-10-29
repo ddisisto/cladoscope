@@ -164,7 +164,9 @@ $('reseed').addEventListener('click', () => {
 // The bend dial: the main view's bend setting alone, as a subtree view of its options tree. Its own
 // look comes from its settings, under `dial/`.
 // It parks at the setting while idle, so it follows choices made elsewhere, and steps between
-// values directly while the pointer or keyboard is on it.
+// values directly while the pointer or keyboard is on it. It takes up again at the depth along the
+// value's branch it was left at (the finest values' tips at first), so the wheel keeps the last
+// click's granularity, and a depth lens stays near the fork rather than jumping out to the tip.
 const dial = new Cladoscope<OptionNode>($('dial'), trees.main, {
   memory: settings,
   root: trees.main.indexOf('main/layout/bend'),
@@ -173,11 +175,27 @@ const dial = new Cladoscope<OptionNode>($('dial'), trees.main, {
 });
 bindOptions(dial, trees.dial, settings);
 Object.assign(window, { dialView: dial });
-const engage = () => dial.focus === dial.simplified.root && dial.focusOn(dial.spine);
+let dialAt = -1;
+const engage = () => {
+  const s = dial.simplified, sp = dial.spine;
+  if (dial.focus !== s.root || sp < 0) return;
+  const lo = s.y[s.effParent[sp]!]!, hi = s.y[sp]!;
+  let at = dialAt;
+  if (!(at > lo)) {
+    // The tips of the shortest branches in the fork.
+    at = hi;
+    for (const c of s.effChildren(s.root)) at = Math.min(at, s.y[c]!);
+  }
+  dial.focusOn(sp, { at: Math.min(at, hi) });
+};
+const park = () => {
+  if (dial.focus !== dial.simplified.root) dialAt = dial.navigator.focusDistance;
+  dial.move('root');
+};
 dial.canvas.addEventListener('pointerenter', engage);
 dial.canvas.addEventListener('focus', engage);
-dial.canvas.addEventListener('pointerleave', () => document.activeElement !== dial.canvas && dial.move('root'));
-dial.canvas.addEventListener('blur', () => dial.move('root'));
+dial.canvas.addEventListener('pointerleave', () => document.activeElement !== dial.canvas && park());
+dial.canvas.addEventListener('blur', park);
 
 $('branchLabels').addEventListener('change', (e) => {
   const on = (e.target as HTMLInputElement).checked;

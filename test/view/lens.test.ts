@@ -73,6 +73,13 @@ describe('lensGain', () => {
     expect(at[4]).toBeLessThan(0);
   });
 
+  it('centres a smooth depth lens on the depth given, partway up the focus branch', () => {
+    const deep = fromHierarchy<N>({ name: 'r', children: [{ name: 'a', length: 1 }, { name: 'b', length: 1 / 64 }] }, { key: (d) => d.name, length: (d) => d.length ?? 1 });
+    const od = orderTree(deep, 'insertion'), a = deep.indexOf('a'), b = deep.indexOf('b');
+    const atTip = lensGain(od, a, { depth: 16, shape: 'smooth' })!, nearFork = lensGain(od, a, { depth: 16, shape: 'smooth' }, a, 1 / 64)!;
+    expect(nearFork(b)).toBeGreaterThan(atTip(b));
+  });
+
   it('gives a clade lens a step per clade level', () => {
     const g = lensGain(o, v(20), { leaf: 4 })!;
     // The focus's own slot, then everything else in the root's clade, 12 dB less per level.
