@@ -36,8 +36,12 @@
       /* A Cladoscope as a control: the bend setting of the options tree, the chosen value in the spine band. */
       #dial { --cladoscope-background: var(--panel); width: 150px; height: 120px; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
       #dial:focus-within { border-color: var(--muted); }
-      footer { display: flex; flex-wrap: wrap; gap: 6px 22px; color: var(--muted); font-size: 12.5px; }
+      /* Two rows that never wrap, so changing readouts can't change the stage's height. */
+      footer { display: grid; gap: 6px; color: var(--muted); font-size: 12.5px; }
+      footer > div { display: flex; gap: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      footer > div.help { display: block; }
       footer b { color: var(--ink); font-family: ui-monospace, monospace; font-weight: 500; }
+      #r-kind, #r-hover { display: inline-block; min-width: 16ch; }
       footer b.spine { color: var(--accent); font-weight: 600; }
       kbd { font-family: ui-monospace, monospace; font-size: 11px; border: 1px solid var(--rule); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; color: var(--ink); background: var(--panel); }
     </style>
@@ -76,13 +80,15 @@
       </header>
       <div id="stages"><div id="opts"></div><div id="stage"></div><div id="twin" hidden></div></div>
       <footer>
-        <span>Focus <b id="r-focus">–</b></span>
-        <span>Kind <b id="r-kind">–</b></span>
-        <span>From root <b id="r-d">–</b></span>
-        <span>Spine <b id="r-spine" class="spine">–</b></span>
-        <span>Simplified <b id="r-simp">–</b></span>
-        <span>Hover <b id="r-hover">–</b></span>
-        <span><kbd>arrows</kbd> move · <kbd>Home</kbd> root · <kbd>F</kbd> fit focus · <kbd>0</kbd> fit all · click a branch · wheel steps (<kbd>Shift</kbd> sideways) · <kbd>Ctrl</kbd>+wheel zooms · drag pans</span>
+        <div>
+          <span>Focus <b id="r-focus">–</b></span>
+          <span>Kind <b id="r-kind">–</b></span>
+          <span>From root <b id="r-d">–</b></span>
+          <span>Spine <b id="r-spine" class="spine">–</b></span>
+          <span>Simplified <b id="r-simp">–</b></span>
+          <span>Hover <b id="r-hover">–</b></span>
+        </div>
+        <div class="help"><kbd>arrows</kbd> move · <kbd>Home</kbd> root · <kbd>F</kbd> fit focus · <kbd>0</kbd> fit all · click a branch · wheel steps (<kbd>Shift</kbd> sideways) · <kbd>Ctrl</kbd>+wheel zooms · drag pans</div>
       </footer>
     </div>
     <script type="module" src="./main.ts"></script>
