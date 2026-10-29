@@ -27,6 +27,7 @@ import { laneAt, laneOf, type Lane } from './lane.js';
 import { lensWarps, NO_LENS, type Lens, type LensWarps } from './lens.js';
 import { blendWarps, composeWarps, logWarp, type Warp } from '../layout/warp.js';
 import { drawScene } from './render.js';
+import { Tween } from './tween.js';
 import { resolveTheme, type Scheme, type Theme } from './theme.js';
 
 export interface CladoscopeOptions<T> {
@@ -265,7 +266,6 @@ function margins(o: Orientation, strip: boolean, set: boolean | number = true) {
 
 // Interpolation can overshoot by a rounding error; the projection needs a bend within 0..1.
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
-const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const STRIP = 1e-6;
 
 interface Scalars {
@@ -295,45 +295,38 @@ export class Cladoscope<T = unknown> {
   private layout_!: Layout<T>;
   private clades: Int16Array = new Int16Array(0);
 
-  // Animation state: current values, and where the running transitions start and end.
-  private x: Float64Array = new Float64Array(0);
-  private xFrom: Float64Array = new Float64Array(0);
-  private xTo: Float64Array = new Float64Array(0);
-  private sc: Scalars = { centre: 0, width: 1, depth: 1, bend: 0 };
-  private scFrom: Scalars = { ...this.sc };
-  private scTo: Scalars = { ...this.sc };
-  private layoutStart = -1;
-  private cam: Camera = { slotScale: 1, depthScale: 1, x: 0, y: 0 };
-  private camFrom: Camera = { ...this.cam };
-  private camTo: Camera = { ...this.cam };
-  private camStart = -1;
-  // A long move zooms out on the way, so where it starts and ends are both in view: the
-  // deepest zoom (a factor up to 1), and when it started. Animations started by the move
+  // Transitions: the layout (slot positions and the shape's scalars), the lens and the camera.
+  private readonly layoutTween = new Tween<{ x: Float64Array; sc: Scalars }>(
+    { x: new Float64Array(0), sc: { centre: 0, width: 1, depth: 1, bend: 0 } },
+    (a, b, e, into) => {
+      const x = into.x.length === b.x.length && into.x !== b.x ? into.x : new Float64Array(b.x.length);
+      for (let i = 0; i < x.length; i++) x[i] = a.x[i]! + (b.x[i]! - a.x[i]!) * e;
+      const sc = { ...b.sc };
+      for (const k of ['centre', 'width', 'depth', 'bend'] as const) sc[k] = a.sc[k] + (b.sc[k] - a.sc[k]) * e;
+      return { x, sc };
+    },
+    (v) => ({ x: v.x.slice(), sc: { ...v.sc } }),
+  );
+  private readonly lensTween = new Tween<LensWarps>(NO_LENS, (a, b, e) => ({ u: blendWarps(a.u, b.u, e), v: blendWarps(a.v, b.v, e) }));
+  private readonly camTween = new Tween<Camera>({ slotScale: 1, depthScale: 1, x: 0, y: 0 }, (a, b, e) => lerpCamera(a, b, e));
+  // A long move zooms out on the way, so where it starts and ends are both in view: the deepest
+  // zoom (a factor up to 1), where it started from, and when; transitions started by the move
   // last its `span`.
-  // The spine end the pointer proposes, or -1 (see `ghost`); and the last spine, fading after a change.
-  // The interest cut: the focus it was made around, each node's level, and what each node hides.
-  private readonly cut = new InterestCut();
-  private shortest: { of: unknown; length: number } = { of: null, length: Infinity };
-  // The simplified tree the layout was made for.
-  private laidOut: Simplified<T> | null = null;
-  private levels: Float64Array | null = null;
-  private ghostEnd = -1;
-  private busyUntil = 0;
-  private fadeSpine = -1;
-  private fadeStart = -1;
   private dip = 1;
   private dipFrom = 1;
   private dipStart = -1;
   private dipSpan = 0;
   private span = 0;
-  private layoutSpan = 0;
-  private lensSpan = 0;
-  private camSpan = 0;
-  // The lens stretches, animated like the layout.
-  private lens: LensWarps = NO_LENS;
-  private lensFrom: LensWarps = NO_LENS;
-  private lensTo: LensWarps = NO_LENS;
-  private lensStart = -1;
+  // The last spine, fading after a change.
+  private fadeSpine = -1;
+  private fadeStart = -1;
+  // The spine end the pointer proposes, or -1 (see `ghost`), and when running transitions land, until which it waits.
+  private ghostEnd = -1;
+  private busyUntil = 0;
+  private readonly cut = new InterestCut();
+  private shortest: { of: unknown; length: number } = { of: null, length: Infinity };
+  // The simplified tree the layout was made for.
+  private laidOut: Simplified<T> | null = null;
   /** Pointer position over the canvas, or null when it is away; a pointer-centred lens follows it. */
   private pointer: [number, number] | null = null;
   /** Whether the camera follows "fit all" as things change. */
@@ -360,7 +353,7 @@ export class Cladoscope<T = unknown> {
     this.theme = resolveTheme(container, options.scheme, options.theme);
     const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.duration = options.duration ?? (reduced ? 0 : 560);
-    this.sc.bend = this.scTo.bend = options.bend ?? 0;
+    this.sc.bend = options.bend ?? 0;
 
     this.canvas = document.createElement('canvas');
     this.canvas.style.display = 'block';
@@ -383,6 +376,29 @@ export class Cladoscope<T = unknown> {
     this.resizeObserver.observe(container);
     this.resize();
     this.listen();
+  }
+
+  // The transitions' values now, and where they're heading.
+  private get x(): Float64Array {
+    return this.layoutTween.value.x;
+  }
+  private get xTo(): Float64Array {
+    return this.layoutTween.target.x;
+  }
+  private get sc(): Scalars {
+    return this.layoutTween.value.sc;
+  }
+  private get scTo(): Scalars {
+    return this.layoutTween.target.sc;
+  }
+  private get lens(): LensWarps {
+    return this.lensTween.value;
+  }
+  private get cam(): Camera {
+    return this.camTween.value;
+  }
+  private get camTo(): Camera {
+    return this.camTween.target;
   }
 
   get tree(): Tree<T> {
@@ -469,7 +485,7 @@ export class Cladoscope<T = unknown> {
     this.opts = { ...this.opts, root: opts.root };
     this.nextMemory = opts.memory;
     this.atFit = true;
-    this.x = this.xFrom = this.xTo = new Float64Array(0);
+    this.layoutTween.value = { x: new Float64Array(0), sc: this.sc };
     this.rebuild(false);
     this.afterChange();
   }
@@ -713,16 +729,9 @@ export class Cladoscope<T = unknown> {
       const grown = new Float64Array(n);
       grown.set(this.x.subarray(0, Math.min(this.x.length, n)));
       for (let i = this.x.length; i < n; i++) grown[i] = i === this.tree_.root ? this.layout_.x[i]! : grown[this.tree_.parent(i)]!;
-      this.x = grown;
+      this.layoutTween.value = { x: grown, sc: this.sc };
     }
-    this.xFrom = this.x.slice();
-    this.xTo = this.layout_.x;
-    this.scFrom = { ...this.sc };
-    this.scTo = to;
-    if (animate && this.duration > 0) {
-      this.layoutStart = performance.now();
-      this.layoutSpan = this.span || this.duration;
-    } else this.finishLayout();
+    this.layoutTween.to({ x: this.layout_.x, sc: to }, performance.now(), this.spanFor(animate));
     // The lens stays out of the ghost.
     if (this.ghostEnd < 0) this.retargetLens(animate);
     if (this.atFit) this.animateCamera(this.fitAllCamera(), animate);
@@ -731,10 +740,9 @@ export class Cladoscope<T = unknown> {
     this.kick();
   }
 
-  private finishLayout(): void {
-    this.layoutStart = -1;
-    this.x = this.xTo.slice();
-    this.sc = { ...this.scTo };
+  // How long a transition takes: a move's span, or the usual duration; 0 for none.
+  private spanFor(animate: boolean): number {
+    return animate && this.duration > 0 ? this.span || this.duration : 0;
   }
 
   private followsPointer(): boolean {
@@ -760,24 +768,15 @@ export class Cladoscope<T = unknown> {
       at[1] = Math.min(Math.max(at[1], 0), this.scTo.depth);
     }
     const to = lensWarps(this.simplified_, this.layout_, f, at, this.opts.lens, this.scTo.depth, clamp01(this.scTo.bend));
-    if (to === NO_LENS && this.lensTo === NO_LENS && this.lens === NO_LENS) return;
-    this.lensFrom = this.lens;
-    this.lensTo = to;
-    if (animate && this.duration > 0) {
-      this.lensStart = performance.now();
-      this.lensSpan = this.span || this.duration;
-    }
-    else {
-      this.lensStart = -1;
-      this.lens = to;
-    }
+    if (to === NO_LENS && this.lensTween.target === NO_LENS && this.lens === NO_LENS) return;
+    this.lensTween.to(to, performance.now(), this.spanFor(animate));
     this.kick();
   }
 
   private targetShape(): Shape {
     const o = this.opts.orientation ?? 'down';
-    const u = this.lensTo.u, centre = this.anchor() === 'still' ? u.unmap(this.scTo.centre) : this.scTo.centre;
-    return { orientation: o, bend: clamp01(this.scTo.bend), width: this.scTo.width, depth: this.scTo.depth, centre, warpU: u, warpV: this.depthWarp(this.scTo.depth, this.lensTo.v), spineGap: this.spineGap() };
+    const u = this.lensTween.target.u, centre = this.anchor() === 'still' ? u.unmap(this.scTo.centre) : this.scTo.centre;
+    return { orientation: o, bend: clamp01(this.scTo.bend), width: this.scTo.width, depth: this.scTo.depth, centre, warpU: u, warpV: this.depthWarp(this.scTo.depth, this.lensTween.target.v), spineGap: this.spineGap() };
   }
 
   private currentShape(): Shape {
@@ -871,16 +870,7 @@ export class Cladoscope<T = unknown> {
 
   private animateCamera(to: Camera, animate = true): void {
     if (this.opts.anchor === 'fill') to = fillSpine(to, this.frame(), this.targetShape());
-    this.camFrom = { ...this.cam };
-    this.camTo = to;
-    if (animate && this.duration > 0) {
-      this.camStart = performance.now();
-      this.camSpan = this.span || this.duration;
-    }
-    else {
-      this.camStart = -1;
-      this.cam = { ...to };
-    }
+    this.camTween.to(to, performance.now(), this.spanFor(animate));
     this.kick();
   }
 
@@ -1012,25 +1002,7 @@ export class Cladoscope<T = unknown> {
   private frameTick(now: number): void {
     this.raf = 0;
     let more = false;
-    if (this.layoutStart >= 0) {
-      const t = Math.min(1, (now - this.layoutStart) / this.layoutSpan), e = ease(t);
-      for (let i = 0; i < this.x.length; i++) this.x[i] = this.xFrom[i]! + (this.xTo[i]! - this.xFrom[i]!) * e;
-      for (const k of ['centre', 'width', 'depth', 'bend'] as const) this.sc[k] = this.scFrom[k] + (this.scTo[k] - this.scFrom[k]) * e;
-      if (t < 1) more = true;
-      else this.finishLayout();
-    }
-    if (this.lensStart >= 0) {
-      const t = Math.min(1, (now - this.lensStart) / this.lensSpan), e = ease(t), a = this.lensFrom, b = this.lensTo;
-      this.lens = t < 1 ? { u: blendWarps(a.u, b.u, e), v: blendWarps(a.v, b.v, e) } : b;
-      if (t < 1) more = true;
-      else this.lensStart = -1;
-    }
-    if (this.camStart >= 0) {
-      const t = Math.min(1, (now - this.camStart) / this.camSpan);
-      this.cam = lerpCamera(this.camFrom, this.camTo, ease(t));
-      if (t < 1) more = true;
-      else this.camStart = -1;
-    }
+    for (const tween of [this.layoutTween, this.lensTween, this.camTween]) if (tween.tick(now)) more = true;
     if (this.dipStart >= 0) {
       if (now - this.dipStart < this.dipSpan) more = true;
       else this.dipStart = -1;
