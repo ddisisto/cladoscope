@@ -13,17 +13,18 @@ import { layoutSpine, type Layout } from '../layout/spine.js';
 import type { Orientation } from '../layout/projection.js';
 import { orderTree, type Ordering, type SiblingOrder } from '../model/order.js';
 import { simplify, type Simplified, type SimplifyOptions } from '../model/simplify.js';
-import { hiddenLevels, interestLevels, type InterestOptions } from '../model/interest.js';
+import type { InterestOptions } from '../model/interest.js';
 import type { Tree } from '../model/tree.js';
 import { Navigator, type FocusOptions, type SidewaysMode } from '../nav/navigator.js';
 import type { Memory, MemoryChangeEvent } from '../nav/memory.js';
 import type { NodeKey } from '../model/tree.js';
 import { fillSpine, fitAll, fitRegion, leafDirection, lerpCamera, projectionFor, spineAnchored, zoomAbout, zoomOutFor, type Anchor, type Camera, type FitOptions, type Frame, type Shape } from './camera.js';
 import { topClades } from './helpers.js';
+import { cutting, InterestCut, memoryEnd } from './cut.js';
 import { hitTest } from './hit.js';
 import { listen } from './input.js';
 import { laneAt, laneOf, type Lane } from './lane.js';
-import { lensGain, lensWarps, NO_LENS, type Lens, type LensWarps } from './lens.js';
+import { lensWarps, NO_LENS, type Lens, type LensWarps } from './lens.js';
 import { blendWarps, composeWarps, logWarp, type Warp } from '../layout/warp.js';
 import { drawScene } from './render.js';
 import { resolveTheme, type Scheme, type Theme } from './theme.js';
@@ -311,14 +312,11 @@ export class Cladoscope<T = unknown> {
   // last its `span`.
   // The spine end the pointer proposes, or -1 (see `ghost`); and the last spine, fading after a change.
   // The interest cut: the focus it was made around, each node's level, and what each node hides.
-  private cutFocus = -1;
-  private cutSpine = -1;
-  private cutDepth: number | undefined;
+  private readonly cut = new InterestCut();
   private shortest: { of: unknown; length: number } = { of: null, length: Infinity };
   // The simplified tree the layout was made for.
   private laidOut: Simplified<T> | null = null;
   private levels: Float64Array | null = null;
-  private hiddenDb: Float64Array | null = null;
   private ghostEnd = -1;
   private busyUntil = 0;
   private fadeSpine = -1;
@@ -671,9 +669,7 @@ export class Cladoscope<T = unknown> {
     this.ghostEnd = this.fadeSpine = -1;
     this.ordering_ = orderTree(tree, this.opts.order ?? 'deepest-first', this.ordering_?.tree === tree ? this.ordering_ : undefined);
     const same = this.nav && this.nav.simplified.tree === tree;
-    this.cutFocus = same ? this.nav.focus : -1;
-    this.cutSpine = same ? this.memoryEnd(this.nav.spine) : -1;
-    this.cutDepth = same ? this.focusDepth(this.cutFocus) : undefined;
+    this.cut.aim(same ? this.nav.focus : -1, same ? this.memoryEnd(this.nav.spine) : -1, same ? this.focusDepth(this.nav.focus) : undefined);
     this.simplified_ = simplify(this.ordering_, this.simplifyOptions());
     this.clades = this.opts.colourClades === false ? new Int16Array(tree.size).fill(-1) : topClades(this.ordering_);
     if (!this.nav)
@@ -687,7 +683,7 @@ export class Cladoscope<T = unknown> {
     this.nextMemory = undefined;
     // The first cut is made before there is a focus; make it again around the focus.
     if (this.interested()) this.recut();
-    else this.measureCut();
+    else this.cut.measure(this.tree_, this.simplified_.hidden);
     if (this.nav.memory !== this.watched) {
       this.unwatch();
       this.watched = this.nav.memory;
@@ -815,30 +811,22 @@ export class Cladoscope<T = unknown> {
   private simplifyOptions(): SimplifyOptions {
     const snap = this.snapSpacing(this.opts), root = this.opts.root, base = this.opts.simplify ?? {};
     const out: SimplifyOptions = { ...base, ...(snap ? { snap } : {}), ...(root !== undefined ? { root } : {}) };
-    if (this.interested()) {
-      const tree = this.tree_, focus = this.cutFocus >= 0 && this.cutFocus < tree.size ? this.cutFocus : (root ?? tree.root);
-      const spine = this.cutSpine >= 0 && this.cutSpine < tree.size ? this.cutSpine : focus, gain = lensGain(this.ordering_, focus, this.opts.lens, spine, this.cutDepth);
-      const levels = (this.levels = interestLevels(this.ordering_, focus, { ...this.opts.interest!, spine, ...(gain ? { gain } : {}) })), volume = this.opts.interest!.volume, own = base.prune;
-      out.prune = own ? (i) => own(i) || levels[i]! < volume : (i) => levels[i]! < volume;
-    } else this.levels = null;
+    const prune = this.cut.prune(this.ordering_, this.opts.interest, this.opts.lens, root, base.prune);
+    if (prune) out.prune = prune;
     return out;
   }
 
   private interested(): boolean {
-    const v = this.opts.interest?.volume;
-    return v !== undefined && v > -Infinity;
+    return cutting(this.opts.interest);
   }
 
   // Cut again around the focus and the spine's remembered end (or `at`), if either has moved since the last cut.
   private recut(at = this.nav.focus, spine = this.memoryEnd(this.nav.spine >= 0 ? this.nav.spine : at)): void {
     const depth = this.focusDepth(at);
-    if (!this.interested() || (at === this.cutFocus && spine === this.cutSpine && depth === this.cutDepth)) return;
-    this.cutFocus = at;
-    this.cutSpine = spine;
-    this.cutDepth = depth;
+    if (!this.interested() || !this.cut.aim(at, spine, depth)) return;
     this.simplified_ = simplify(this.ordering_, this.simplifyOptions());
     this.nav.update(this.simplified_);
-    this.measureCut();
+    this.cut.measure(this.tree_, this.simplified_.hidden);
   }
 
   // Distance from the root the depth lens centres on, where the focus sits partway up node `at`'s branch.
@@ -847,21 +835,8 @@ export class Cladoscope<T = unknown> {
     return n && at === n.focus && n.midBranch ? this.tree_.distance(at) - (this.simplified_.y[at]! - n.focusDistance) : undefined;
   }
 
-  // Where the memory leads down from node n in the whole tree, shown or not: the cut keeps that path,
-  // so a choice made elsewhere, or before a cut hid it, still shows.
   private memoryEnd(n: number): number {
-    const t = this.tree_, mem = this.nav?.memory;
-    if (!mem || n < 0 || n >= t.size) return n;
-    for (let m = n; ; ) {
-      const k = mem.get(t.key(m)), next = k === undefined ? -1 : t.indexOf(k);
-      if (next < 0 || next === m || !this.ordering_.contains(m, next)) return m;
-      m = next;
-    }
-  }
-
-  // What each folded node hides, for the haze.
-  private measureCut(): void {
-    this.hiddenDb = this.levels ? hiddenLevels(this.tree_, this.levels, this.simplified_.hidden) : null;
+    return memoryEnd(this.ordering_, this.nav?.memory, n);
   }
 
   // The band only opens along the spine: with a still picture the straight column isn't the spine.
@@ -1094,7 +1069,7 @@ export class Cladoscope<T = unknown> {
       reach: this.reach(),
       hover: this.hover >= 0 && this.hover < tree.size && this.simplified_.navigable(this.hover) ? this.hover : -1,
       ghost: this.ghostEnd,
-      haze: this.hiddenDb,
+      haze: this.cut.haze,
       ...(this.opts.interest ? { volume: this.opts.interest.volume } : {}),
       fading: this.fadeSpine >= 0 && this.fadeSpine < tree.size ? { spine: this.fadeSpine, alpha: 1 - Math.min(1, (performance.now() - this.fadeStart) / this.duration) } : null,
       label: label ? (i) => label(i, tree) : (i) => String(tree.key(i)),
