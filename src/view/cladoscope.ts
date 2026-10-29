@@ -68,6 +68,13 @@ export interface CladoscopeOptions<T> {
    * camera follows as usual). Off by default.
    */
   ghost?: boolean;
+  /**
+   * Hover and clicks pick the nearest branch crossing the pointer's depth,
+   * wherever the pointer is, rather than only what's under it: with
+   * `midBranch`, a click near a branch sets the depth sideways moves step
+   * at. Off by default.
+   */
+  nearest?: boolean;
   /** Magnify around the focus along either axis or both, keeping the rest in view. Off by default. */
   lens?: Lens;
   /** Let the focus sit partway up a branch (see `NavigatorOptions.midBranch`). Off by default: every move lands on a node. */
@@ -719,9 +726,10 @@ export class Cladoscope<T = unknown> {
 
   private hitAt(x: number, y: number) {
     if (!this.tree_.size) return null;
-    // With lanes drawn, the whole lane is the target.
-    if ((this.opts.draw?.lanes ?? 'none') !== 'none') {
-      return laneAt(this.simplified_, this.layout_.slotStart, this.sc.width, projectionFor(this.shown(), this.currentShape(), this.anchor()), x, y, this.reach());
+    // With lanes drawn, the whole lane is the target; picking the nearest, anywhere is.
+    const nearest = this.opts.nearest === true;
+    if (nearest || (this.opts.draw?.lanes ?? 'none') !== 'none') {
+      return laneAt(this.simplified_, this.layout_.slotStart, this.sc.width, projectionFor(this.shown(), this.currentShape(), this.anchor()), x, y, this.reach(), nearest);
     }
     return hitTest(this.simplified_, this.x, projectionFor(this.shown(), this.currentShape(), this.anchor()), x, y, 7);
   }

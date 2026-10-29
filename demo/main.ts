@@ -165,8 +165,8 @@ $('reseed').addEventListener('click', () => {
 // look comes from its settings, under `dial/`.
 // It parks at the setting while idle, so it follows choices made elsewhere, and steps between
 // values directly while the pointer or keyboard is on it. It takes up again at the depth along the
-// value's branch it was left at (the finest values' tips at first), so the wheel keeps the last
-// click's granularity, and a depth lens stays near the fork rather than jumping out to the tip.
+// value's branch it was left at (just past the fork at first, where every value crosses), so the
+// wheel keeps the last click's granularity, and a depth lens stays where it was.
 const dial = new Cladoscope<OptionNode>($('dial'), trees.main, {
   memory: settings,
   root: trees.main.indexOf('main/layout/bend'),
@@ -180,13 +180,8 @@ const engage = () => {
   const s = dial.simplified, sp = dial.spine;
   if (dial.focus !== s.root || sp < 0) return;
   const lo = s.y[s.effParent[sp]!]!, hi = s.y[sp]!;
-  let at = dialAt;
-  if (!(at > lo)) {
-    // The tips of the shortest branches in the fork.
-    at = hi;
-    for (const c of s.effChildren(s.root)) at = Math.min(at, s.y[c]!);
-  }
-  dial.focusOn(sp, { at: Math.min(at, hi) });
+  const at = dialAt > lo ? Math.min(dialAt, hi) : lo + (hi - lo) * 1e-6;
+  dial.focusOn(sp, { at });
 };
 const park = () => {
   if (dial.focus !== dial.simplified.root) dialAt = dial.navigator.focusDistance;

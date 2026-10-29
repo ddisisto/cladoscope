@@ -444,12 +444,15 @@ function drawBranchLabels<T>(c: CanvasRenderingContext2D, sc: Scene<T>, text: (i
     const str = text(i);
     if (!str) continue;
     const lane = laneOf(s, x, sc.slotStart, sc.width, P, i, sc.reach);
-    if (!lane || lane.along < 12) continue;
-    const along = lane.along, pt = lane.start, q = lane.end;
+    if (!lane) continue;
+    const inBand = band > 0 && spine >= 0 && ord.contains(i, spine) && !(ghost >= 0 && ord.contains(i, ghost));
+    // In the band, a depth tip's text centres along the whole band, which runs on to the full depth.
+    const v1 = inBand && s.terminal[i] ? Math.max(s.y[i]!, sc.depth) : null;
+    const along = v1 === null ? lane.along : (P.warpV.map(v1) - P.warpV.map(lane.v0)) * P.depthScale, pt = lane.start, q = v1 === null ? lane.end : P.point(x[i]!, v1);
+    if (along < 12) continue;
     if (Math.max(pt[0], q[0]) < -50 || Math.min(pt[0], q[0]) > W + 50 || Math.max(pt[1], q[1]) < -50 || Math.min(pt[1], q[1]) > H + 50) continue;
     // Reading direction: along the branch, flipped if that would read right to left.
     const dx = (q[0] - pt[0]) / along, dy = (q[1] - pt[1]) / along, angle = Math.atan2(dy, dx), flip = Math.cos(angle) < -1e-6;
-    const inBand = band > 0 && spine >= 0 && ord.contains(i, spine) && !(ghost >= 0 && ord.contains(i, ghost));
     let size: number;
     if (inBand) {
       // Centred in the band, as large as the band and the segment allow.

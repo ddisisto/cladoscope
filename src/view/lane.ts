@@ -60,8 +60,10 @@ export function laneOf<T>(s: Simplified<T>, x: ArrayLike<number>, slotStart: Arr
  * The node whose lane holds a screen point, and the depth there, or null
  * outside every lane. With `reach`, terminals' lanes run on to that depth.
  * Finds the terminal's slot, then walks up its ancestors to the depth.
+ * With `nearest`, a point outside every lane picks the nearest branch that
+ * crosses its depth (within the deepest tip), so there is always a pick.
  */
-export function laneAt<T>(s: Simplified<T>, slotStart: ArrayLike<number>, width: number, P: Projection, px: number, py: number, reach?: number): { node: number; at: number } | null {
+export function laneAt<T>(s: Simplified<T>, slotStart: ArrayLike<number>, width: number, P: Projection, px: number, py: number, reach?: number, nearest = false): { node: number; at: number } | null {
   const n = s.terminals.length;
   if (!n) return null;
   let [u, v] = P.invertWarped(px, py);
@@ -73,6 +75,13 @@ export function laneAt<T>(s: Simplified<T>, slotStart: ArrayLike<number>, width:
   }
   u = P.warpU.unmap(u);
   v = P.warpV.unmap(v);
+  const endOf = (k: number) => (reach !== undefined ? Math.max(reach, s.y[s.terminals[k]!]!) : s.y[s.terminals[k]!]!);
+  if (nearest) {
+    let deepest = 0;
+    for (let k = 0; k < n; k++) deepest = Math.max(deepest, endOf(k));
+    u = Math.min(Math.max(u, 0), width);
+    v = Math.min(Math.max(v, 1e-9 * deepest), deepest);
+  }
   if (!(u >= 0 && u <= width) || !(v >= 0)) return null;
   // The last slot starting at or before u.
   let lo = 0, hi = n - 1;
@@ -81,9 +90,18 @@ export function laneAt<T>(s: Simplified<T>, slotStart: ArrayLike<number>, width:
     if (slotStart[mid]! <= u) lo = mid;
     else hi = mid - 1;
   }
+  if (nearest && v > endOf(lo)) {
+    // The nearest slot whose lane reaches the depth.
+    let best = Infinity;
+    for (let k = 0; k < n; k++) {
+      if (endOf(k) < v) continue;
+      const gap = k < lo ? u - (slotStart[k + 1] ?? width) : slotStart[k]! - u;
+      if (gap < best) [best, hi] = [gap, k];
+    }
+    lo = hi;
+  }
   let node = s.terminals[lo]!;
-  const end = reach !== undefined ? Math.max(reach, s.y[node]!) : s.y[node]!;
-  if (v > end) return null;
+  if (v > endOf(lo)) return null;
   for (let p = s.effParent[node]!; p >= 0 && v < s.y[p]!; p = s.effParent[node]!) node = p;
   if (s.effParent[node]! < 0) return null;
   return { node, at: Math.min(v, s.y[node]!) };

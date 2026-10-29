@@ -88,6 +88,16 @@ describe('laneAt', () => {
       expect(at(1.5, 2.5)).toBeNull();
       expect(at(1.5, 2.5, 4)!.node).toBe(ix('c'));
       expect(at(1.5, 2.5, 4)!.at).toBe(2);
+      // Picking the nearest: the nearest branch crossing that depth, within the deepest tip.
+      const near = (u: number, v: number) => {
+        const [px, py] = P.point(u, v);
+        return laneAt(s, layout.slotStart, layout.width, P, px, py, undefined, true);
+      };
+      expect(near(1.2, 2.5)!.node).toBe(ix('b'));
+      expect(near(1.2, 2.5)!.at).toBeCloseTo(2.5, 9);
+      expect(near(1.8, 3.5)!.node).toBe(ix('d'));
+      expect(near(2.5, 9)!.node).toBe(ix('d'));
+      expect(near(2.5, 9)!.at).toBeCloseTo(4, 9);
       // The spine band belongs to the spine's lanes.
       const [bx, by] = P.point(layout.x[ix('b')]!, 2);
       expect(laneAt(s, layout.slotStart, layout.width, P, bx + 8, by)!.node).toBe(ix('b'));
