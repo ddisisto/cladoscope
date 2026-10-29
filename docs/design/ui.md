@@ -1,6 +1,6 @@
 # A self-similar interface
 
-Cladoscopes configuring cladoscopes: every option is a choice in a tree, so the controls are views of the same kind as the data view, with the same rendering, navigation and memory. Code: `src/view/options.ts`, the demo (`demo/main.ts`, `demo/index.html`, `demo/defaults.ts`). The wider idea is in [`../vision.md`](../vision.md).
+Cladoscopes configuring cladoscopes: every option is a choice in a tree, so the controls are views of the same kind as the data view, with the same rendering, navigation and memory. Code: `src/ui/` (`options.ts`, `templates.ts`; the `cladoscope/ui` entry point), the demo (`demo/main.ts`, `demo/index.html`, `demo/defaults.ts`). The wider idea is in [`../vision.md`](../vision.md).
 
 ## Model
 
@@ -21,14 +21,14 @@ Cladoscopes configuring cladoscopes: every option is a choice in a tree, so the 
 
 ## Templates
 
-Three views worth keeping as starting points. Their settings live in the demo's defaults for now; their behaviour glue lives in the demo, and should move into the library (roadmap).
+Three views worth keeping as starting points. Their settings live in the demo's defaults for now; their behaviour is in `src/ui/templates.ts`.
 
 - **Main view:** the data. Any options.
-- **Nav list** (the options panel): a strip, orientation right, insertion order, fork names as branch labels, nearest-pick, interest cut and a mild lens. It can show any element's options tree, itself included.
-- **Dial** (a single setting, a subtree view with `root`):
+- **Nav list** (the options panel, `navList`): a strip, orientation right, insertion order, fork names as branch labels, nearest-pick, interest cut and a mild lens. It can show any element's options tree, itself included.
+- **Dial** (`dial`: a single setting, a subtree view with `root`):
   - Parks its focus at the setting's fork while idle, so it follows choices made elsewhere; engages on pointer or keyboard focus, just past the fork (where every value crosses), so nothing moves.
   - Click to set, with `nearest` and `midBranch`: a click near any branch lands on it and sets the depth the wheel steps at, so ticks stay coarse after a click on a long limb and fine after one further in. Scanning the pointer along the fork's edge reveals every increment as a ghost.
-  - Turns under a window: the view is several times the window's height, spine anchored so the value stays centred. When the value moves, the clip opens to the whole dial, usable, until the pointer leaves.
+  - Turns under a window: the view is `extent` (5) times the window's height, spine anchored so the value stays centred. When the value moves, the clip opens to the whole dial, usable, until the pointer leaves (or `linger`, 700 ms, if it isn't on it).
   - Log depth axis, heavier lines, the value as text centred in the visible band.
 
 ## The demo's settings

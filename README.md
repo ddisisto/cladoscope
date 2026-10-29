@@ -57,7 +57,7 @@ Views that share a memory follow each other's choices: when one view chooses ins
 
 ## Options
 
-All can be changed later with `view.setOptions({...})`. `optionsTree(prefix)` describes them as a tree, so a Cladoscope can configure a Cladoscope: seed a `Memory` with `optionDefaults`, show the tree in a view with that memory, and `bindOptions(view, tree, memory)` applies every choice. Dense settings keep their values in one fork, set apart by length (bend: flat and circle full length, then quarters, 0.05 steps and hundredths, each tier about a third (2^-1.5) the length of the one before), so with `interest` a control shows the coarse steps at a glance and the fine ones near its value.
+All can be changed later with `view.setOptions({...})`. From `cladoscope/ui`, `optionsTree(prefix)` describes them as a tree, so a Cladoscope can configure a Cladoscope: seed a `Memory` with `optionDefaults`, show the tree in a view with that memory (`navList` sets one up as a menu), and `bindOptions(view, tree, memory)` applies every choice. `dial(frame, tree, settingKey, memory)` makes one setting a control that turns under a window. Dense settings keep their values in one fork, set apart by length (bend: flat and circle full length, then quarters, 0.05 steps and hundredths, each tier about a third (2^-1.5) the length of the one before), so with `interest` a control shows the coarse steps at a glance and the fine ones near its value.
 
 | Option | |
 |---|---|

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { optionsTree } from '../src/view/options.js';
+import { optionsTree } from '../src/ui/options.js';
 import { DEFAULTS } from '../demo/defaults.js';
 
 describe("the demo's defaults", () => {

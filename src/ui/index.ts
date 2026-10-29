@@ -1,0 +1,6 @@
+// cladoscope/ui: the self-hosting interface. Options as a tree for Cladoscopes to show and
+// change, and templates for controls made of them.
+export { bindOptions, optionDefaults, optionsHierarchy, optionsTree, readOptions } from './options.js';
+export type { Configurable, OptionControl, OptionNode, OptionValue, OptionsBinding } from './options.js';
+export { dial, navList, optionLabel } from './templates.js';
+export type { Dial, DialOptions } from './templates.js';

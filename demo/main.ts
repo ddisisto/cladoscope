@@ -1,5 +1,6 @@
 // Bare demo for the view, built on the public API.
-import { Cladoscope, Memory, bindOptions, optionDefaults, optionsTree, type NodeKey, type OptionNode, type Tree } from '../src/index.js';
+import { Cladoscope, Memory, type NodeKey, type Tree } from '../src/index.js';
+import { bindOptions, dial as makeDial, navList, optionDefaults, optionsTree, type OptionNode } from '../src/ui/index.js';
 import { DEFAULTS } from './defaults.js';
 import { generate, type GenNode, type Shape } from '../test/fixtures/generators.js';
 
@@ -59,12 +60,7 @@ settings.on('change', () => readout());
 
 // The options panel shows any element's options tree, itself included, as a menu. Fork names run
 // along their branches. Its own look comes from its own settings, under `panel/`.
-const optLabel = (i: number, t: Tree<OptionNode>) => t.datum(i)?.label ?? '';
-const opts = new Cladoscope<OptionNode>($('opts'), trees.main, {
-  memory: settings,
-  label: optLabel,
-  branchLabel: (i, t) => (t.isLeaf(i) ? null : optLabel(i, t)),
-});
+const opts = navList($('opts'), trees.main, settings);
 const panelBinding = bindOptions(opts, trees.panel, settings);
 $('panelFor').addEventListener('change', (e) => {
   opts.setTree(trees[(e.target as HTMLSelectElement).value as Element], { memory: settings });
@@ -161,51 +157,11 @@ $('reseed').addEventListener('click', () => {
   reload();
 });
 
-// The bend dial: the main view's bend setting alone, as a subtree view of its options tree. Its own
+// The bend dial: the main view's bend setting alone, turning under its window (see `dial`). Its own
 // look comes from its settings, under `dial/`.
-// It parks at the setting while idle, so it follows choices made elsewhere, and steps between
-// values directly while the pointer or keyboard is on it. It takes up again at the depth along the
-// value's branch it was left at (just past the fork at first, where every value crosses), so the
-// wheel keeps the last click's granularity, and a depth lens stays where it was.
-const dial = new Cladoscope<OptionNode>($('dial'), trees.main, {
-  memory: settings,
-  root: trees.main.indexOf('main/layout/bend'),
-  branchLabel: optLabel,
-  duration: 260,
-});
-bindOptions(dial, trees.dial, settings);
-Object.assign(window, { dialView: dial });
-let dialAt = -1;
-const engage = () => {
-  const s = dial.simplified, sp = dial.spine;
-  if (dial.focus !== s.root || sp < 0) return;
-  const lo = s.y[s.effParent[sp]!]!, hi = s.y[sp]!;
-  const at = dialAt > lo ? Math.min(dialAt, hi) : lo + (hi - lo) * 1e-6;
-  dial.focusOn(sp, { at });
-};
-const park = () => {
-  if (dial.focus !== dial.simplified.root) dialAt = dial.navigator.focusDistance;
-  dial.move('root');
-};
-dial.canvas.addEventListener('pointerenter', engage);
-dial.canvas.addEventListener('focus', engage);
-dial.canvas.addEventListener('pointerleave', () => document.activeElement !== dial.canvas && park());
-dial.canvas.addEventListener('blur', park);
-
-// When the value moves, the whole dial opens out round its window, and stays open, to use, while the
-// pointer is on it; it closes once the pointer has gone.
-let overDial = false, closeTimer = 0;
-const dialHost = $('dial');
-dial.canvas.addEventListener('pointerenter', () => (overDial = true));
-dial.canvas.addEventListener('pointerleave', () => {
-  overDial = false;
-  dialHost.classList.remove('open');
-});
-dial.on('spinechange', () => {
-  dialHost.classList.add('open');
-  clearTimeout(closeTimer);
-  closeTimer = window.setTimeout(() => overDial || dialHost.classList.remove('open'), 700);
-});
+const dial = makeDial($('dialWindow'), trees.main, 'main/layout/bend', settings, { duration: 260 });
+bindOptions(dial.view, trees.dial, settings);
+Object.assign(window, { dialView: dial.view });
 
 $('branchLabels').addEventListener('change', (e) => {
   const on = (e.target as HTMLInputElement).checked;

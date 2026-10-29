@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Memory } from '../../src/nav/memory.js';
-import { bindOptions, optionDefaults, optionsHierarchy, optionsTree, readOptions } from '../../src/view/options.js';
+import { bindOptions, optionDefaults, optionsHierarchy, optionsTree, readOptions } from '../../src/ui/options.js';
 import type { CladoscopeOptions } from '../../src/view/cladoscope.js';
 import { Tree } from '../../src/model/tree.js';
 

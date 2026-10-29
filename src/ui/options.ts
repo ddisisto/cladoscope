@@ -15,8 +15,8 @@
 import { fromHierarchy } from '../model/build.js';
 import type { NodeKey, Tree } from '../model/tree.js';
 import type { Memory } from '../nav/memory.js';
-import type { CladoscopeOptions, DrawOptions } from './cladoscope.js';
-import type { Lens } from './lens.js';
+import type { CladoscopeOptions, DrawOptions } from '../view/cladoscope.js';
+import type { Lens } from '../view/lens.js';
 import type { InterestOptions } from '../model/interest.js';
 
 export type OptionValue = string | number | boolean;

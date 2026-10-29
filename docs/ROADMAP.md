@@ -4,7 +4,7 @@ What's next, in order. One line per item, linking to the design docs for detail.
 
 ## Now
 
-1. **A `cladoscope/ui` entry point** for the self-hosting interface: `options.ts`, `bindOptions`, and the template behaviour now in `demo/main.ts` (dial engage and park, window and open-out; nav list). Same package; split later only if it grows ([ui](design/ui.md#templates)).
+Nothing yet: take the next item from Next, with the user.
 
 ## Next
 

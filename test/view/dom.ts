@@ -26,7 +26,7 @@ export class FakeElement {
   private readonly children: FakeElement[] = [];
   private parent: FakeElement | null = null;
 
-  constructor(private readonly rect = { width: 400, height: 300 }) {}
+  constructor(private readonly rect?: { width: number; height: number }) {}
 
   addEventListener(type: string, fn: Listener, opts?: { signal?: AbortSignal }): void {
     if (!this.listeners.has(type)) this.listeners.set(type, new Set());
@@ -49,9 +49,21 @@ export class FakeElement {
     return n;
   }
 
+  // Sized by its own pixel style, else as made, else as its parent.
+  private size(): { width: number; height: number } {
+    const px = (v: string | undefined) => (v?.endsWith('px') ? parseFloat(v) : undefined);
+    const up = () => this.parent?.size() ?? { width: 400, height: 300 };
+    return { width: px(this.style.width) ?? this.rect?.width ?? up().width, height: px(this.style.height) ?? this.rect?.height ?? up().height };
+  }
   getBoundingClientRect() {
-    const r = this.parent?.rect ?? this.rect;
+    const r = this.size();
     return { left: 0, top: 0, x: 0, y: 0, right: r.width, bottom: r.height, width: r.width, height: r.height };
+  }
+  get clientWidth(): number {
+    return this.size().width;
+  }
+  get clientHeight(): number {
+    return this.size().height;
   }
   appendChild(c: FakeElement): void {
     c.parent = this;
@@ -97,7 +109,7 @@ export function useFakeDom(): void {
     installed = true;
     const g = globalThis as Record<string, unknown>;
     g.window = { devicePixelRatio: 1 };
-    g.document = { createElement: () => new FakeElement() };
+    g.document = { createElement: () => new FakeElement(), activeElement: null };
     g.ResizeObserver = class {
       observe = noop;
       disconnect = noop;

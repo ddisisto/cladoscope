@@ -1,4 +1,5 @@
-// Public entry point: everything a consumer imports. What's next for it is in docs/ROADMAP.md.
+// Public entry point: the tree, layout, navigation and the view. Options as a tree and control templates are in
+// cladoscope/ui (src/ui/index.ts). What's next is in docs/ROADMAP.md.
 export const VERSION = '0.0.0';
 
 export { Tree } from './model/tree.js';
@@ -25,8 +26,6 @@ export { Memory } from './nav/memory.js';
 export type { MemoryChangeEvent } from './nav/memory.js';
 export { Cladoscope } from './view/cladoscope.js';
 export type { ChangeEvent, CladoscopeEvents, CladoscopeOptions, Direction, FocusChangeEvent, HoverEvent, ProposalChangeEvent, SpineChangeEvent } from './view/cladoscope.js';
-export { bindOptions, optionDefaults, optionsHierarchy, optionsTree, readOptions } from './view/options.js';
-export type { Configurable, OptionControl, OptionNode, OptionValue, OptionsBinding } from './view/options.js';
 export { laneOf } from './view/lane.js';
 export type { Lane } from './view/lane.js';
 export { cladeSpans, lensGain, lensWarps } from './view/lens.js';

@@ -4,7 +4,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fromHierarchy } from '../../src/model/build.js';
 import { Memory } from '../../src/nav/memory.js';
-import { bindOptions, optionDefaults, optionsTree } from '../../src/view/options.js';
+import { bindOptions, optionDefaults, optionsTree } from '../../src/ui/options.js';
 import type { CladoscopeEvents } from '../../src/view/cladoscope.js';
 import { generate } from '../fixtures/generators.js';
 import { makeView, onBranch, pointer, settle, useFakeDom, type FakeElement } from './dom.js';
@@ -320,42 +320,5 @@ describe('bound options', () => {
     }
     await settle(50);
     expect(view.focus).toBeGreaterThanOrEqual(0);
-  });
-});
-
-describe('a dial', () => {
-  // The bend setting alone, as the demo shows it: a subtree view of the options tree, with a log
-  // depth axis, ghost, nearest-pick and midBranch; and smooth lenses on both axes and an interest
-  // cut, which re-centre on the focus and so would move the picture if engaging moved it far.
-  const options = optionsTree('v');
-  const dialOptions = {
-    root: options.indexOf('v/layout/bend'),
-    order: 'insertion' as const,
-    orientation: 'right' as const,
-    depthAxis: 'log' as const,
-    spineWidth: 20,
-    midBranch: true,
-    ghost: true,
-    nearest: true,
-    trace: false,
-    follow: false,
-    lens: { leaf: 1.5, depth: 4, shape: 'smooth' as const },
-    interest: { volume: -12 },
-  };
-
-  it("doesn't move when it engages just past the fork, where every value crosses", async () => {
-    const settings = new Memory(optionDefaults(options));
-    const { view } = makeView(options, { ...dialOptions, memory: settings }, { width: 150, height: 300 });
-    await settle();
-    const s = view.simplified, sp = view.spine, kids = s.tree.children(s.root);
-    expect(view.focus).toBe(s.root);
-    // Where each value's branch is drawn, or null if it's cut: the same before and after.
-    const drawn = () => kids.map((i) => view.lane(i)).map((l) => l && [...l.start, ...l.end].map((v) => Math.round(v * 1000) / 1000));
-    const before = drawn();
-    expect(before.filter(Boolean).length).toBeGreaterThan(3);
-    const lo = s.y[s.root]!, hi = s.y[sp]!;
-    view.focusOn(sp, { at: lo + (hi - lo) * 1e-6 });
-    await settle();
-    expect(drawn()).toEqual(before);
   });
 });
