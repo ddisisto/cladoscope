@@ -13,8 +13,12 @@ What's next, in order. One line per item, linking to the design docs for detail.
 - **Context menu** on any view: edit (point the options panel at it), copy config, paste config ([ui](design/ui.md#spec-in-progress)).
 - **Control panel** with two modes: individual dials and controls, or the full options panel.
 - **Data tree** across the top: loading and choosing data (Newick, JSON, CSV; paste, upload, drop; errors with line and column).
-- **Pointer-depth wheel** for the nav list: the pointer's depth sets the level the wheel steps at, so scrolling over sections moves between sections and only over values changes them.
-- **Library needs for controls:** an `activate` event (Enter, Space, a click on the focus) separate from focus moves; labels on internal nodes and per-node label styling; transparent background and a natural size from item count and label widths; an accessible DOM mirror (`role="tree"` or the control's role, `aria-activedescendant` following the focus; the role's standard keys win).
+- **Nearest-pick range:** past some distance from any branch, pick nothing, so the pointer can rest on empty canvas and see the spine as it is without leaving the view.
+- **Controls rework:**
+  - a WASD key option;
+  - a wheel mode that zooms, to the pointer or to the focus, beside `scroll` and `navigate`;
+  - return to the parent fork after choosing a value, so a choice can't turn into scanning across the values, while simple keyboard and mouse navigation still works. This replaces the `activate` event idea. Perhaps a zero-length branch has a part to play. It should never sit beside dense sets of values: the semantic zoom always shows at least a few stacked.
+- **Library needs for controls:** labels on internal nodes and per-node label styling; transparent background and a natural size from item count and label widths; an accessible DOM mirror (`role="tree"` or the control's role, `aria-activedescendant` following the focus; the role's standard keys win).
 - **Options tidy:** regroup as options grow; templates saved, saved as and loaded from the context menu; store defaults.
 
 ## Later
@@ -25,6 +29,7 @@ What's next, in order. One line per item, linking to the design docs for detail.
 - **Tuning by eye:** the haze's look; volumes.
 - **Camera:** geometric blending of fit-scale changes; two-finger touch pinch.
 - **Benchmarks** beyond 10k nodes; index neighbour lists and hit-tests if profiling asks.
+- **Pointer-depth wheel:** the pointer's depth sets the level the wheel steps at, so scrolling over a list's sections moves between them and only over values changes them. Easy, but not wanted yet: nearest-pick covers most of it.
 
 ## Deferred
 

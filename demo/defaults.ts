@@ -12,7 +12,7 @@ export const DEFAULTS: [string, string][] = [
   ['main/lens/leaf', 'main/lens/leaf/4'],
   ['main/lens/shape', 'main/lens/shape/smooth'],
   ['main/draw/reach', 'main/draw/reach/tip'],
-  ['main/draw/weight', 'main/draw/weight/2'],
+  ['main/draw/weight', 'main/draw/weight/1'],
   ['main/draw/margins', 'main/draw/margins/false'],
   ['panel/layout/orientation', 'panel/layout/orientation/right'],
   ['panel/layout/order', 'panel/layout/order/insertion'],
