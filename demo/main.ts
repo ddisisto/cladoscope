@@ -43,6 +43,15 @@ settings.on('change', () => {
     // Settings just won't survive a reload.
   }
 });
+// Other tabs of the demo share the settings, so one tab never saves over another's changes.
+window.addEventListener('storage', (e) => {
+  if (e.key !== STORE || !e.newValue) return;
+  try {
+    settings.restore(JSON.parse(e.newValue) as [NodeKey, NodeKey][]);
+  } catch {
+    // Unreadable: keep this tab's settings.
+  }
+});
 
 const view = new Cladoscope<GenNode>($('stage'), newTree(), { label: (i) => 'n' + i, memory: memory() });
 const mainBinding = bindOptions(view, trees.main, settings);
