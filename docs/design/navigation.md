@@ -1,6 +1,6 @@
 # Navigation and memory
 
-What the focus and spine are, how moves work, and how choices are remembered and shared. Code: `src/nav/`, input handling in `src/view/cladoscope.ts`.
+What the focus and spine are, how moves work, and how choices are remembered and shared. Code: `src/nav/`, input handling in `src/view/input.ts`.
 
 ## Focus and spine
 

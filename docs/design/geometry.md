@@ -1,6 +1,6 @@
 # Layout, geometry and drawing
 
-How the simplified tree becomes pixels: slot layout, projection, camera, warps (lenses and axes), lanes and drawing. Code: `src/layout/`, `src/view/camera.ts`, `lens.ts`, `lane.ts`, `hit.ts`, `render.ts`, `theme.ts`.
+How the simplified tree becomes pixels: slot layout, projection, camera, warps (lenses and axes), lanes and drawing. Code: `src/layout/`, `src/view/camera.ts`, `lens.ts`, `lane.ts`, `hit.ts`, `render.ts`, `theme.ts`; transitions in `tween.ts`.
 
 ## Pipeline
 

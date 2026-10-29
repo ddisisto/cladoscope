@@ -1,6 +1,6 @@
 # Degree of interest
 
-The cut that folds away detail far from the focus, with one control: a volume in decibels. Code: `src/model/interest.ts`, `lensGain` in `src/view/lens.ts`, the view's `recut`.
+The cut that folds away detail far from the focus, with one control: a volume in decibels. Code: `src/model/interest.ts`, `lensGain` in `src/view/lens.ts`, `src/view/cut.ts` (the view's cut state), the view's `recut`.
 
 ## Levels
 
