@@ -17,7 +17,7 @@ export { Layout, layoutSpine } from './layout/spine.js';
 export type { LayoutOptions } from './layout/spine.js';
 export { Projection, circleDepthScale } from './layout/projection.js';
 export type { Orientation, ProjectionParams } from './layout/projection.js';
-export { IDENTITY, PiecewiseWarp, blendWarps, cladeWarp, fisheyeWarp, stepWarp } from './layout/warp.js';
+export { IDENTITY, PiecewiseWarp, blendWarps, cladeWarp, fisheyeWarp, ringFisheyeWarp, stepWarp } from './layout/warp.js';
 export type { Warp } from './layout/warp.js';
 export { Navigator } from './nav/navigator.js';
 export type { FocusOptions, NavigatorOptions, SidewaysMode } from './nav/navigator.js';

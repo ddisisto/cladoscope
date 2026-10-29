@@ -63,9 +63,9 @@ export function hiddenLevels<T>(tree: Tree<T>, levels: Float64Array, hidden: Arr
   const n = tree.size, power = new Float64Array(n), out = new Float64Array(n).fill(-Infinity);
   // Children come after their parents, so a backward pass sums each subtree.
   for (let i = n - 1; i >= 0; i--) {
-    if (hidden[i] && Number.isFinite(levels[i]!)) power[i] += Math.pow(10, levels[i]! / 10);
+    if (hidden[i] && Number.isFinite(levels[i]!)) power[i] = power[i]! + Math.pow(10, levels[i]! / 10);
     const p = tree.parent(i);
-    if (p >= 0) power[p] += power[i]!;
+    if (p >= 0) power[p] = power[p]! + power[i]!;
   }
   for (let i = 0; i < n; i++) if (!hidden[i] && power[i]! > 0) out[i] = 10 * Math.log10(power[i]!);
   return out;
