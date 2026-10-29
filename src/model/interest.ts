@@ -3,11 +3,13 @@
  * in decibels, so a cut by one threshold (a volume) can fold away detail far
  * from the focus and keep it near.
  *
- * A node's level is its branch length on a log scale (20·log10 of its length
- * over the longest branch, so a branch a quarter as long is 12 dB down),
- * less `falloff` decibels for every fork between it and the focus's path.
- * The path from the root to the focus and the focus's children are always
- * kept, so whatever the focus enters opens.
+ * A node's level is its branch length on a log scale, 6 dB down for each
+ * halving from the longest branch (so a branch a quarter as long is 12 dB
+ * down), less `falloff` decibels for every fork between it and the focus's
+ * path. With lengths in powers of two, levels fall on whole steps of 6 dB.
+ * The path from the root to the focus, the focus's children and its
+ * siblings are always kept, so whatever the focus enters opens, and it can
+ * always step to its neighbours.
  */
 
 import type { Tree } from './tree.js';
@@ -23,7 +25,7 @@ const DEFAULT_FALLOFF = 6;
 
 /**
  * Every node's level in dB from `focus`: Infinity for the kept nodes (the
- * focus's path and children), -Infinity for zero-length branches.
+ * focus's path, children and siblings), -Infinity for zero-length branches.
  */
 export function interestLevels<T>(tree: Tree<T>, focus: number, opts: { falloff?: number } = {}): Float64Array {
   const n = tree.size, out = new Float64Array(n), falloff = opts.falloff ?? DEFAULT_FALLOFF;
@@ -32,17 +34,18 @@ export function interestLevels<T>(tree: Tree<T>, focus: number, opts: { falloff?
   for (let i = 0; i < n; i++) if (i !== tree.root) unit = Math.max(unit, tree.length(i));
   const onPath = new Uint8Array(n);
   if (focus >= 0 && focus < n) for (let a = focus; a >= 0; a = tree.parent(a)) onPath[a] = 1;
+  const above = focus >= 0 && focus < n ? tree.parent(focus) : -1;
   // Forks between each node and the path; parents come before their children.
   const away = new Int32Array(n);
   for (let i = 0; i < n; i++) {
     const p = tree.parent(i);
-    if (p < 0 || onPath[i] || p === focus) {
+    if (p < 0 || onPath[i] || p === focus || (above >= 0 && p === above)) {
       out[i] = Infinity;
       continue;
     }
     away[i] = onPath[p] ? 0 : away[p]! + 1;
     const len = tree.length(i);
-    out[i] = unit > 0 && len > 0 ? 20 * Math.log10(len / unit) - falloff * away[i]! : -Infinity;
+    out[i] = unit > 0 && len > 0 ? 6 * Math.log2(len / unit) - falloff * away[i]! : -Infinity;
   }
   return out;
 }

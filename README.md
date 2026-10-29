@@ -57,7 +57,7 @@ Views that share a memory follow each other's choices: when one view chooses ins
 
 ## Options
 
-All can be changed later with `view.setOptions({...})`. `optionsTree(prefix)` describes them as a tree, so a Cladoscope can configure a Cladoscope: seed a `Memory` with `optionDefaults`, show the tree in a view with that memory, and `bindOptions(view, tree, memory)` applies every choice.
+All can be changed later with `view.setOptions({...})`. `optionsTree(prefix)` describes them as a tree, so a Cladoscope can configure a Cladoscope: seed a `Memory` with `optionDefaults`, show the tree in a view with that memory, and `bindOptions(view, tree, memory)` applies every choice. Dense settings nest finer values under coarser ones on shorter branches (bend: flat or circle, then quarters, then 0.05, then 0.01), so with `interest` the fine values stay folded until entered.
 
 | Option | |
 |---|---|
@@ -70,6 +70,7 @@ All can be changed later with `view.setOptions({...})`. `optionsTree(prefix)` de
 | `root` | Show one subtree. |
 | `lens` | Magnify around the focus: `{ depth, leaf }`. |
 | `trace`, `wrap`, `midBranch`, `sideways` | Navigation behaviour, as above. |
+| `interest` | `{ volume }` in dB: fold away detail far from the focus. Each node's level is 6 dB down per halving of its branch length from the longest, and 6 dB more per fork from the focus's path; below the volume it is cut, recomputed as the focus moves. The focus's path, children and siblings always stay, and folded forks show what they hide as a haze. Off by default. |
 | `ghost` | While hovering, show the spine a click would make: the layout follows the pointer, the live spine dims, and the camera stays put until a click. Off by default. |
 | `label`, `branchLabel`, `draw` | Tip and branch labels; what to draw (lines, lanes, axis, markers, margins). |
 | `scheme`, `theme`, `colourClades` | Light, dark or system colours, overrides (also CSS custom properties `--cladoscope-*`), clade colouring. |

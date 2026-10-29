@@ -13,6 +13,7 @@ import { layoutSpine, type Layout } from '../layout/spine.js';
 import type { Orientation } from '../layout/projection.js';
 import { orderTree, type Ordering, type SiblingOrder } from '../model/order.js';
 import { simplify, type Simplified, type SimplifyOptions } from '../model/simplify.js';
+import { hiddenLevels, interestLevels, type InterestOptions } from '../model/interest.js';
 import type { Tree } from '../model/tree.js';
 import { Navigator, type FocusOptions, type SidewaysMode } from '../nav/navigator.js';
 import type { Memory, MemoryChangeEvent } from '../nav/memory.js';
@@ -31,6 +32,15 @@ export interface CladoscopeOptions<T> {
   order?: SiblingOrder<T>;
   /** Prune, collapse and comb settings. */
   simplify?: SimplifyOptions;
+  /**
+   * Fold away detail far from the focus: each node's level in dB, from its
+   * branch length and how far it is from the focus's path (see
+   * `interestLevels`), is cut below `volume`, again whenever the focus moves.
+   * The focus's path, children and siblings always stay. A folded fork shows
+   * what it hides as a haze, denser the more it hides. Off when left out or
+   * at a volume of -Infinity.
+   */
+  interest?: InterestOptions;
   /**
    * Show only this node's subtree (see `SimplifyOptions.root`), by index in
    * the current tree: the focus stays inside it, and choices inside it still
@@ -304,6 +314,12 @@ export class Cladoscope<T = unknown> {
   // deepest zoom (a factor up to 1), and when it started. Animations started by the move
   // last its `span`.
   // The spine end the pointer proposes, or -1 (see `ghost`); and the last spine, fading after a change.
+  // The interest cut: the focus it was made around, each node's level, and what each node hides.
+  private cutFocus = -1;
+  // The simplified tree the layout was made for.
+  private laidOut: Simplified<T> | null = null;
+  private levels: Float64Array | null = null;
+  private hiddenDb: Float64Array | null = null;
   private ghostEnd = -1;
   private busyUntil = 0;
   private fadeSpine = -1;
@@ -431,7 +447,8 @@ export class Cladoscope<T = unknown> {
     if (refit) this.atFit = true;
     // The grid spacing only changes the drawing, unless forks snap to it.
     const resnap = this.snapSpacing(prev) !== this.snapSpacing(this.opts);
-    if ('order' in next || 'simplify' in next || ('root' in next && next.root !== prev.root) || resnap) this.rebuild(true);
+    const recut = 'interest' in next && JSON.stringify(next.interest) !== JSON.stringify(prev.interest);
+    if ('order' in next || 'simplify' in next || recut || ('root' in next && next.root !== prev.root) || resnap) this.rebuild(true);
     else if (next.bend !== undefined || refit || ('trace' in next && next.trace !== prev.trace) || ('spineWidth' in next && next.spineWidth !== prev.spineWidth) || ('draw' in next && (next.draw?.lines === 'gutter') !== (prev.draw?.lines === 'gutter'))) this.relayout(true);
     else if ('lens' in next || 'midBranch' in next) this.retargetLens(true);
     if (!this.atFit && pinned && next.bend !== undefined && next.bend !== prev.bend) {
@@ -470,7 +487,10 @@ export class Cladoscope<T = unknown> {
   }
 
   focusOn(node: number, opts: FocusOptions = {}): boolean {
+    // A node folded away by the interest cut: cut around it first, so the focus can land on it.
+    if (node >= 0 && node < this.tree_.size && this.simplified_.hidden[node] && this.ordering_.contains(this.simplified_.root, node)) this.recut(node);
     const changed = this.nav.focusOn(node, opts);
+    if (!changed && this.laidOut !== this.simplified_) this.relayout(true);
     if (changed) this.navigated();
     return changed;
   }
@@ -722,6 +742,7 @@ export class Cladoscope<T = unknown> {
     const tree = this.tree_;
     this.ghostEnd = this.fadeSpine = -1;
     this.ordering_ = orderTree(tree, this.opts.order ?? 'deepest-first', this.ordering_?.tree === tree ? this.ordering_ : undefined);
+    this.cutFocus = this.nav && this.nav.simplified.tree === tree ? this.nav.focus : -1;
     this.simplified_ = simplify(this.ordering_, this.simplifyOptions());
     this.clades = this.opts.colourClades === false ? new Int16Array(tree.size).fill(-1) : topClades(this.ordering_);
     if (!this.nav)
@@ -733,6 +754,9 @@ export class Cladoscope<T = unknown> {
       });
     else this.nav.update(this.simplified_, this.nextMemory ? { memory: this.nextMemory } : {});
     this.nextMemory = undefined;
+    // The first cut is made before there is a focus; make it again around the focus.
+    if (this.interested() && this.nav.focus !== this.cutFocus) this.recut();
+    else this.measureCut();
     if (this.nav.memory !== this.watched) {
       this.unwatch();
       this.watched = this.nav.memory;
@@ -743,6 +767,7 @@ export class Cladoscope<T = unknown> {
 
   private relayout(animate: boolean): void {
     const s = this.simplified_, n = this.tree_.size, nav = this.nav;
+    this.laidOut = s;
     if (this.ghostEnd >= 0 && !(this.ghostEnd < n && s.navigable(this.ghostEnd))) this.ghostEnd = -1;
     this.layout_ = layoutSpine(s, {
       ...(this.ghostEnd >= 0 ? { spine: this.ghostEnd } : this.nav.spine >= 0 ? { spine: this.nav.spine, proposed: this.nav.proposal } : {}),
@@ -840,7 +865,32 @@ export class Cladoscope<T = unknown> {
   // The view's snap setting, applied over the consumer's simplify options.
   private simplifyOptions(): SimplifyOptions {
     const snap = this.snapSpacing(this.opts), root = this.opts.root, base = this.opts.simplify ?? {};
-    return { ...base, ...(snap ? { snap } : {}), ...(root !== undefined ? { root } : {}) };
+    const out: SimplifyOptions = { ...base, ...(snap ? { snap } : {}), ...(root !== undefined ? { root } : {}) };
+    if (this.interested()) {
+      const tree = this.tree_, focus = this.cutFocus >= 0 && this.cutFocus < tree.size ? this.cutFocus : (root ?? tree.root);
+      const levels = (this.levels = interestLevels(tree, focus, this.opts.interest!)), volume = this.opts.interest!.volume, own = base.prune;
+      out.prune = own ? (i) => own(i) || levels[i]! < volume : (i) => levels[i]! < volume;
+    } else this.levels = null;
+    return out;
+  }
+
+  private interested(): boolean {
+    const v = this.opts.interest?.volume;
+    return v !== undefined && v > -Infinity;
+  }
+
+  // Cut again around the focus, or around `at`, if it has moved since the last cut.
+  private recut(at = this.nav.focus): void {
+    if (!this.interested() || at === this.cutFocus) return;
+    this.cutFocus = at;
+    this.simplified_ = simplify(this.ordering_, this.simplifyOptions());
+    this.nav.update(this.simplified_);
+    this.measureCut();
+  }
+
+  // What each folded node hides, for the haze.
+  private measureCut(): void {
+    this.hiddenDb = this.levels ? hiddenLevels(this.tree_, this.levels, this.simplified_.hidden) : null;
   }
 
   // The band only opens along the spine: with a still picture the straight column isn't the spine.
@@ -916,7 +966,8 @@ export class Cladoscope<T = unknown> {
     // A move makes the ghost real, or leaves it behind.
     const ghosted = this.ghostEnd >= 0;
     this.ghostEnd = -1;
-    if (ghosted || this.nav.spine !== this.layout_.spine || this.nav.proposal !== this.layout_.proposed) this.relayout(true);
+    this.recut();
+    if (this.laidOut !== this.simplified_ || ghosted || this.nav.spine !== this.layout_.spine || this.nav.proposal !== this.layout_.proposed) this.relayout(true);
     else this.retargetLens(true);
     if (!this.atFit) this.follow();
     this.busy(this.span || this.duration);
@@ -1071,6 +1122,8 @@ export class Cladoscope<T = unknown> {
       reach: this.reach(),
       hover: this.hover >= 0 && this.hover < tree.size && this.simplified_.navigable(this.hover) ? this.hover : -1,
       ghost: this.ghostEnd,
+      haze: this.hiddenDb,
+      ...(this.opts.interest ? { volume: this.opts.interest.volume } : {}),
       fading: this.fadeSpine >= 0 && this.fadeSpine < tree.size ? { spine: this.fadeSpine, alpha: 1 - Math.min(1, (performance.now() - this.fadeStart) / this.duration) } : null,
       label: label ? (i) => label(i, tree) : (i) => String(tree.key(i)),
       branchLabel: branchLabel ? (i) => branchLabel(i, tree) : null,

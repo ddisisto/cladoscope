@@ -9,6 +9,9 @@ import { depthTicks, gridTicks } from './helpers.js';
 import { laneOf } from './lane.js';
 import type { Theme } from './theme.js';
 
+/** Decibels below the volume over which a folded fork's haze fades to faint. */
+const HAZE_RANGE = 30;
+
 export interface Scene<T> {
   simplified: Simplified<T>;
   nav: Navigator<T>;
@@ -30,6 +33,9 @@ export interface Scene<T> {
   hover: number;
   /** The spine end the pointer proposes, or -1: drawn as a spine of its own, with the live spine dimmed. */
   ghost?: number;
+  /** What each folded node hides, in dB (see `hiddenLevels`), and the cut's volume: drawn as a haze. */
+  haze?: Float64Array | null;
+  volume?: number;
   /** The last spine, fading out after a change. */
   fading?: { spine: number; alpha: number } | null;
   label: (i: number) => string;
@@ -273,6 +279,29 @@ export function drawScene<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
     c.globalAlpha = 0.75;
     c.stroke(p);
     c.setLineDash([]);
+    c.globalAlpha = 1;
+  }
+
+  // Folded forks: a haze growing out of the end, from faint 30 dB below the volume to solid at it.
+  if (sc.haze && sc.volume !== undefined) {
+    const o: [number, number] = [0, 0];
+    for (const i of s.terminals) {
+      const h = sc.haze[i]!;
+      if (!(h > -Infinity) || t.isLeaf(i)) continue;
+      const a = Math.min(1, Math.max(0, (h - sc.volume + HAZE_RANGE) / HAZE_RANGE));
+      P.point(x[i]!, s.y[i]!, pt);
+      P.outward(x[i]!, o);
+      const r = 4 + 10 * a, cx = pt[0] + o[0] * r * 0.6, cy = pt[1] + o[1] * r * 0.6;
+      const clade = sc.clades[i]!, colour = clade >= 0 ? th.clades[clade % th.clades.length]! : th.edge;
+      const g = c.createRadialGradient(cx, cy, 0, cx, cy, r);
+      g.addColorStop(0, colour);
+      g.addColorStop(1, 'transparent');
+      c.globalAlpha = 0.25 + 0.6 * a;
+      c.fillStyle = g;
+      c.beginPath();
+      c.arc(cx, cy, r, 0, 2 * Math.PI);
+      c.fill();
+    }
     c.globalAlpha = 1;
   }
 

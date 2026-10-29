@@ -27,16 +27,15 @@ const tree = fromHierarchy<N>(
 const ix = (k: string) => tree.indexOf(k);
 
 describe('interestLevels', () => {
-  it('is length in dB less the falloff per fork from the path, keeping the path and the focus children', () => {
+  it('is length in dB less the falloff per fork from the path, keeping the path, the focus children and siblings', () => {
     const L = interestLevels(tree, ix('a'));
-    for (const k of ['r', 'a', 'a1', 'a2']) expect(L[ix(k)]).toBe(Infinity);
-    // b hangs off the path: no falloff. Its children are one fork away.
-    expect(L[ix('b')]).toBeCloseTo(0, 12);
+    for (const k of ['r', 'a', 'a1', 'a2', 'b']) expect(L[ix(k)]).toBe(Infinity);
+    // b's children are one fork away from the path.
     expect(L[ix('b1')]).toBeCloseTo(-6, 12);
-    expect(L[ix('b2')]).toBeCloseTo(20 * Math.log10(0.25) - 6, 12);
-    expect(L[ix('b2x')]).toBeCloseTo(20 * Math.log10(0.0625) - 12, 12);
+    expect(L[ix('b2')]).toBeCloseTo(-12 - 6, 12);
+    expect(L[ix('b2x')]).toBeCloseTo(-24 - 12, 12);
     // Below the focus, its children are kept, and theirs are one fork away.
-    expect(L[ix('a1x')]).toBeCloseTo(20 * Math.log10(0.25) - 6, 12);
+    expect(L[ix('a1x')]).toBeCloseTo(-12 - 6, 12);
     expect(interestLevels(tree, ix('a'), { falloff: 3 })[ix('b1')]).toBeCloseTo(-3, 12);
   });
 
@@ -45,9 +44,9 @@ describe('interestLevels', () => {
     let s = at('r', -6);
     expect([s.hidden[ix('a1')], s.hidden[ix('b1')], s.hidden[ix('a2')], s.hidden[ix('a1x')]]).toEqual([0, 0, 1, 1]);
     expect(s.terminal[ix('a1')]).toBe(1);
-    // Entering a1 opens it.
+    // Entering a1 opens it, and keeps its sibling a2 to step to; b's children are further off.
     s = at('a1', -6);
-    expect([s.hidden[ix('a1x')], s.hidden[ix('a2')]]).toEqual([0, 1]);
+    expect([s.hidden[ix('a1x')], s.hidden[ix('a2')], s.hidden[ix('b2')]]).toEqual([0, 0, 1]);
     // Louder keeps more.
     s = at('r', -40);
     expect(s.hidden.every((h) => h === 0)).toBe(true);
@@ -59,7 +58,7 @@ describe('hiddenLevels', () => {
     const L = interestLevels(tree, ix('r')), s = simplify(orderTree(tree), { prune: interestPrune(tree, ix('r'), { volume: -6 }) });
     const H = hiddenLevels(tree, L, s.hidden);
     // a1 hides two quarter-length nodes two forks away (-24 dB each): together 3 dB louder.
-    expect(H[ix('a1')]).toBeCloseTo(20 * Math.log10(0.25) - 12 + 10 * Math.log10(2), 9);
+    expect(H[ix('a1')]).toBeCloseTo(-12 - 12 + 10 * Math.log10(2), 9);
     expect(H[ix('b1')]).toBe(-Infinity);
     // a holds a1's and a2's hidden nodes; hidden nodes themselves report nothing.
     expect(H[ix('a')]).toBeGreaterThan(H[ix('a1')]!);
