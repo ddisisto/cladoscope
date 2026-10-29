@@ -412,6 +412,7 @@ export class Cladoscope<T = unknown> {
 
   /** Change options. Pipeline stages rerun only as far as the change needs. */
   setOptions(next: Partial<CladoscopeOptions<T>>): void {
+    this.setGhost(-1);
     const prev = this.opts;
     // Where the focus is on screen now, to hold it there if the bend changes while zoomed in.
     const pinned = this.focusScreen();
@@ -496,12 +497,14 @@ export class Cladoscope<T = unknown> {
 
   /** Fit the whole tree, and keep fitting it as things change. */
   fitAll(): void {
+    this.setGhost(-1);
     this.atFit = true;
     this.animateCamera(this.fitAllCamera());
   }
 
   /** Fit the focus and everything below it. */
   fitFocus(): void {
+    this.setGhost(-1);
     const s = this.simplified_, t = s.tree, f = this.nav.focus;
     if (f < 0) return;
     this.atFit = false;
@@ -548,6 +551,7 @@ export class Cladoscope<T = unknown> {
 
   // Move the camera straight away, leaving "fit all".
   private setCamera(cam: Camera): void {
+    this.setGhost(-1);
     this.atFit = false;
     this.animateCamera(cam, false);
   }
@@ -645,6 +649,7 @@ export class Cladoscope<T = unknown> {
       p.x = e.clientX;
       p.y = e.clientY;
       this.setHover(-1);
+      this.setGhost(-1);
       return;
     }
     const [x, y] = this.local(e);
@@ -652,12 +657,13 @@ export class Cladoscope<T = unknown> {
     if (this.followsPointer()) this.retargetLens(false);
     const hit = this.hitAt(x, y);
     this.setHover(hit?.node ?? -1, hit?.at ?? 0);
-    // Over a gap the ghost stays where it was, so it doesn't flicker between branches.
-    if (hit) this.setGhost(this.nav.spineFor(hit.node));
+    // The ghost lasts only while the pointer is on what it shows.
+    this.setGhost(hit ? this.nav.spineFor(hit.node) : -1);
   }
 
   // Lay out the tree for the spine the pointer proposes (-1 for none); the camera stays put.
   private setGhost(end: number): void {
+    if (end < 0 && this.ghostEnd < 0) return;
     if (this.opts.ghost !== true || end === this.nav.spine) end = -1;
     if (end === this.ghostEnd) return;
     this.ghostEnd = end;
@@ -879,6 +885,7 @@ export class Cladoscope<T = unknown> {
       const keys = this.pendingKeys!;
       this.pendingKeys = null;
       if (this.abort.signal.aborted) return;
+      this.ghostEnd = -1;
       this.nav.sync(keys);
       // Remembered runs may have moved even where the spine has not.
       this.relayout(true);
@@ -978,6 +985,7 @@ export class Cladoscope<T = unknown> {
     this.height = Math.max(1, r.height);
     this.canvas.width = Math.round(this.width * this.dpr);
     this.canvas.height = Math.round(this.height * this.dpr);
+    this.setGhost(-1);
     if (this.atFit) this.animateCamera(this.fitAllCamera(), false);
     this.kick();
   }
