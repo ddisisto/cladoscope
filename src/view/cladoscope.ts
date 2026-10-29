@@ -305,6 +305,7 @@ export class Cladoscope<T = unknown> {
   // last its `span`.
   // The spine end the pointer proposes, or -1 (see `ghost`); and the last spine, fading after a change.
   private ghostEnd = -1;
+  private busyUntil = 0;
   private fadeSpine = -1;
   private fadeStart = -1;
   private dip = 1;
@@ -413,6 +414,7 @@ export class Cladoscope<T = unknown> {
   /** Change options. Pipeline stages rerun only as far as the change needs. */
   setOptions(next: Partial<CladoscopeOptions<T>>): void {
     this.setGhost(-1);
+    this.busy();
     const prev = this.opts;
     // Where the focus is on screen now, to hold it there if the bend changes while zoomed in.
     const pinned = this.focusScreen();
@@ -498,6 +500,7 @@ export class Cladoscope<T = unknown> {
   /** Fit the whole tree, and keep fitting it as things change. */
   fitAll(): void {
     this.setGhost(-1);
+    this.busy();
     this.atFit = true;
     this.animateCamera(this.fitAllCamera());
   }
@@ -505,6 +508,7 @@ export class Cladoscope<T = unknown> {
   /** Fit the focus and everything below it. */
   fitFocus(): void {
     this.setGhost(-1);
+    this.busy();
     const s = this.simplified_, t = s.tree, f = this.nav.focus;
     if (f < 0) return;
     this.atFit = false;
@@ -655,10 +659,21 @@ export class Cladoscope<T = unknown> {
     const [x, y] = this.local(e);
     this.pointer = [x, y];
     if (this.followsPointer()) this.retargetLens(false);
-    const hit = this.hitAt(x, y);
+    this.pointed();
+  }
+
+  // Hover, and the ghost, for what is under the pointer now.
+  private pointed(): void {
+    if (!this.pointer) return;
+    const hit = this.hitAt(this.pointer[0], this.pointer[1]);
     this.setHover(hit?.node ?? -1, hit?.at ?? 0);
-    // The ghost lasts only while the pointer is on what it shows.
-    this.setGhost(hit ? this.nav.spineFor(hit.node) : -1);
+    // The ghost lasts only while the pointer is on what it shows, and waits for moves to land.
+    this.setGhost(hit && performance.now() >= this.busyUntil ? this.nav.spineFor(hit.node) : -1);
+  }
+
+  // A transition other than the ghost's own is under way: no ghost until it lands.
+  private busy(span = this.duration): void {
+    if (span > 0) this.busyUntil = Math.max(this.busyUntil, performance.now() + span);
   }
 
   // Lay out the tree for the spine the pointer proposes (-1 for none); the camera stays put.
@@ -886,6 +901,7 @@ export class Cladoscope<T = unknown> {
       this.pendingKeys = null;
       if (this.abort.signal.aborted) return;
       this.ghostEnd = -1;
+      this.busy();
       this.nav.sync(keys);
       // Remembered runs may have moved even where the spine has not.
       this.relayout(true);
@@ -903,6 +919,7 @@ export class Cladoscope<T = unknown> {
     if (ghosted || this.nav.spine !== this.layout_.spine || this.nav.proposal !== this.layout_.proposed) this.relayout(true);
     else this.retargetLens(true);
     if (!this.atFit) this.follow();
+    this.busy(this.span || this.duration);
     this.span = 0;
     this.afterChange();
     this.kick();
@@ -1025,6 +1042,14 @@ export class Cladoscope<T = unknown> {
       else this.fadeSpine = -1;
     }
     this.draw();
+    // Once a move has landed, look under the pointer again.
+    if (!more && this.busyUntil > 0) {
+      if (now < this.busyUntil) more = true;
+      else {
+        this.busyUntil = 0;
+        this.pointed();
+      }
+    }
     if (more) this.kick();
   }
 
