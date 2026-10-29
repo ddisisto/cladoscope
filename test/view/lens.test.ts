@@ -4,7 +4,7 @@ import { orderTree } from '../../src/model/order.js';
 import { simplify } from '../../src/model/simplify.js';
 import { layoutSpine } from '../../src/layout/spine.js';
 import { IDENTITY } from '../../src/layout/warp.js';
-import { cladeSpans, lensWarps, NO_LENS } from '../../src/view/lens.js';
+import { cladeSpans, lensGain, lensWarps, NO_LENS } from '../../src/view/lens.js';
 
 interface N {
   name: string;
@@ -53,5 +53,30 @@ describe('lensWarps', () => {
     expect(w.u).toBe(IDENTITY);
     expect(w.v.map(2)).toBeCloseTo(2, 12);
     expect(w.v.slope(2.01)).toBeGreaterThan(3);
+  });
+});
+
+describe('lensGain', () => {
+  const flat = fromHierarchy<N>({ name: 'd', children: Array.from({ length: 41 }, (_, v) => ({ name: `v${v}` })) }, { key: (d) => d.name });
+  const o = orderTree(flat, 'insertion'), v = (k: number) => flat.indexOf(`v${k}`);
+
+  it('is nothing without a lens', () => {
+    expect(lensGain(o, v(20), undefined)).toBeUndefined();
+    expect(lensGain(o, v(20), { leaf: 1 })).toBeUndefined();
+  });
+
+  it('gives a smooth lens whole 6 dB steps, falling away from the focus', () => {
+    const g = lensGain(o, v(20), { leaf: 8, shape: 'smooth' })!, at = [20, 21, 24, 30, 40].map((k) => g(v(k)));
+    for (const x of at) expect(Math.abs(x % 6)).toBe(0);
+    expect(at[0]).toBe(18);
+    for (let k = 1; k < at.length; k++) expect(at[k]).toBeLessThanOrEqual(at[k - 1]!);
+    expect(at[4]).toBeLessThan(0);
+  });
+
+  it('gives a clade lens a step per clade level', () => {
+    const g = lensGain(o, v(20), { leaf: 4 })!;
+    // The focus's own slot, then everything else in the root's clade, 12 dB less per level.
+    expect(g(v(20)) - g(v(3))).toBe(12);
+    expect(g(v(3))).toBe(g(v(39)));
   });
 });

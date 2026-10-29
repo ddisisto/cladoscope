@@ -5,13 +5,16 @@
  *
  * A node's level is its branch length on a log scale, 6 dB down for each
  * halving from the longest branch (so a branch a quarter as long is 12 dB
- * down), less `falloff` decibels for every fork between it and the focus's
- * path. With lengths in powers of two, levels fall on whole steps of 6 dB.
- * The path from the root to the focus, the focus's children and its
- * siblings are always kept, so whatever the focus enters opens, and it can
- * always step to its neighbours.
+ * down), less `falloff` decibels for every fork between it and the path,
+ * plus any `gain` (normally the room a lens gives it, see `lensGain`). With
+ * lengths in powers of two, levels fall on whole steps of 6 dB. The path from
+ * the root through the focus to the spine's end is always kept, so the
+ * current choice shows at a glance, and so are the nearest siblings either
+ * side of the focus and of the spine's end, so there is always a step to
+ * take.
  */
 
+import type { Ordering } from './order.js';
 import type { Tree } from './tree.js';
 
 export interface InterestOptions {
@@ -24,35 +27,48 @@ export interface InterestOptions {
 const DEFAULT_FALLOFF = 6;
 
 /**
- * Every node's level in dB from `focus`: Infinity for the kept nodes (the
- * focus's path, children and siblings), -Infinity for zero-length branches.
+ * Every node's level in dB from `focus`, with the spine ending at `spine`
+ * (inside the focus; the focus itself if left out): Infinity for the kept
+ * nodes (the path, and the nearest siblings of the focus and the spine's
+ * end), -Infinity for zero-length branches.
  */
-export function interestLevels<T>(tree: Tree<T>, focus: number, opts: { falloff?: number } = {}): Float64Array {
-  const n = tree.size, out = new Float64Array(n), falloff = opts.falloff ?? DEFAULT_FALLOFF;
+export function interestLevels<T>(ordering: Ordering<T>, focus: number, opts: { spine?: number; falloff?: number; gain?: (i: number) => number } = {}): Float64Array {
+  const tree = ordering.tree, n = tree.size, out = new Float64Array(n), falloff = opts.falloff ?? DEFAULT_FALLOFF, gain = opts.gain;
   if (!n) return out;
   let unit = 0;
   for (let i = 0; i < n; i++) if (i !== tree.root) unit = Math.max(unit, tree.length(i));
-  const onPath = new Uint8Array(n);
-  if (focus >= 0 && focus < n) for (let a = focus; a >= 0; a = tree.parent(a)) onPath[a] = 1;
-  const above = focus >= 0 && focus < n ? tree.parent(focus) : -1;
+  const onPath = new Uint8Array(n), kept = new Uint8Array(n);
+  const neighbours = (i: number) => {
+    const p = tree.parent(i);
+    if (p < 0) return;
+    const sibs = ordering.children(p), k = sibs.indexOf(i);
+    if (k > 0) kept[sibs[k - 1]!] = 1;
+    if (k + 1 < sibs.length) kept[sibs[k + 1]!] = 1;
+  };
+  if (focus >= 0 && focus < n) {
+    const sp = opts.spine !== undefined && opts.spine >= 0 && opts.spine < n && ordering.contains(focus, opts.spine) ? opts.spine : focus;
+    for (let a = sp; a >= 0; a = tree.parent(a)) onPath[a] = kept[a] = 1;
+    neighbours(focus);
+    neighbours(sp);
+  }
   // Forks between each node and the path; parents come before their children.
   const away = new Int32Array(n);
   for (let i = 0; i < n; i++) {
     const p = tree.parent(i);
-    if (p < 0 || onPath[i] || p === focus || (above >= 0 && p === above)) {
+    if (p < 0 || kept[i]) {
       out[i] = Infinity;
       continue;
     }
     away[i] = onPath[p] ? 0 : away[p]! + 1;
     const len = tree.length(i);
-    out[i] = unit > 0 && len > 0 ? 6 * Math.log2(len / unit) - falloff * away[i]! : -Infinity;
+    out[i] = unit > 0 && len > 0 ? 6 * Math.log2(len / unit) - falloff * away[i]! + (gain ? gain(i) : 0) : -Infinity;
   }
   return out;
 }
 
 /** The `prune` predicate for a cut at `volume` around `focus` (see `SimplifyOptions.prune`). */
-export function interestPrune<T>(tree: Tree<T>, focus: number, opts: InterestOptions): (i: number) => boolean {
-  const levels = interestLevels(tree, focus, opts);
+export function interestPrune<T>(ordering: Ordering<T>, focus: number, opts: InterestOptions & { spine?: number; gain?: (i: number) => number }): (i: number) => boolean {
+  const levels = interestLevels(ordering, focus, opts);
   return (i) => levels[i]! < opts.volume;
 }
 

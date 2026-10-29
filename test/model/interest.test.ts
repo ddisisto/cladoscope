@@ -25,28 +25,36 @@ const tree = fromHierarchy<N>(
   { key: (d) => d.k, length: (d) => d.len ?? 1 },
 );
 const ix = (k: string) => tree.indexOf(k);
+const ord = orderTree(tree, 'insertion');
 
 describe('interestLevels', () => {
-  it('is length in dB less the falloff per fork from the path, keeping the path, the focus children and siblings', () => {
-    const L = interestLevels(tree, ix('a'));
-    for (const k of ['r', 'a', 'a1', 'a2', 'b']) expect(L[ix(k)]).toBe(Infinity);
+  it('is length in dB less the falloff per fork from the path, keeping the path and the nearest siblings', () => {
+    const L = interestLevels(ord, ix('a'));
+    for (const k of ['r', 'a', 'b']) expect(L[ix(k)]).toBe(Infinity);
+    // The focus's children are cut by level like anything else.
+    expect([L[ix('a1')], L[ix('a2')]]).toEqual([0, -12]);
     // b's children are one fork away from the path.
     expect(L[ix('b1')]).toBeCloseTo(-6, 12);
     expect(L[ix('b2')]).toBeCloseTo(-12 - 6, 12);
     expect(L[ix('b2x')]).toBeCloseTo(-24 - 12, 12);
     // Below the focus, its children are kept, and theirs are one fork away.
     expect(L[ix('a1x')]).toBeCloseTo(-12 - 6, 12);
-    expect(interestLevels(tree, ix('a'), { falloff: 3 })[ix('b1')]).toBeCloseTo(-3, 12);
+    // The path runs on to the spine's end, which is kept with its neighbours.
+    const S = interestLevels(ord, ix('a'), { spine: ix('a1x') });
+    for (const k of ['a1', 'a1x', 'a1y']) expect(S[ix(k)]).toBe(Infinity);
+    expect(S[ix('a2')]).toBe(-12);
+    expect(interestLevels(ord, ix('a'), { falloff: 3 })[ix('b1')]).toBeCloseTo(-3, 12);
   });
 
   it('cuts by volume, so a fork whose children are all cut folds', () => {
-    const at = (focus: string, volume: number) => simplify(orderTree(tree), { prune: interestPrune(tree, ix(focus), { volume }) });
+    const at = (focus: string, volume: number) => simplify(ord, { prune: interestPrune(ord, ix(focus), { volume }) });
     let s = at('r', -6);
     expect([s.hidden[ix('a1')], s.hidden[ix('b1')], s.hidden[ix('a2')], s.hidden[ix('a1x')]]).toEqual([0, 0, 1, 1]);
     expect(s.terminal[ix('a1')]).toBe(1);
-    // Entering a1 opens it, and keeps its sibling a2 to step to; b's children are further off.
+    // At a1, its sibling a2 stays to step to; its own short children open only louder; b's are further off.
     s = at('a1', -6);
-    expect([s.hidden[ix('a1x')], s.hidden[ix('a2')], s.hidden[ix('b2')]]).toEqual([0, 0, 1]);
+    expect([s.hidden[ix('a1x')], s.hidden[ix('a2')], s.hidden[ix('b2')]]).toEqual([1, 0, 1]);
+    expect(at('a1', -12).hidden[ix('a1x')]).toBe(0);
     // Louder keeps more.
     s = at('r', -40);
     expect(s.hidden.every((h) => h === 0)).toBe(true);
@@ -55,7 +63,7 @@ describe('interestLevels', () => {
 
 describe('hiddenLevels', () => {
   it('sums what is hidden below each node as power', () => {
-    const L = interestLevels(tree, ix('r')), s = simplify(orderTree(tree), { prune: interestPrune(tree, ix('r'), { volume: -6 }) });
+    const L = interestLevels(ord, ix('r')), s = simplify(ord, { prune: interestPrune(ord, ix('r'), { volume: -6 }) });
     const H = hiddenLevels(tree, L, s.hidden);
     // a1 hides two quarter-length nodes two forks away (-24 dB each): together 3 dB louder.
     expect(H[ix('a1')]).toBeCloseTo(-12 - 12 + 10 * Math.log10(2), 9);
@@ -65,3 +73,26 @@ describe('hiddenLevels', () => {
     expect(H[ix('a2')]).toBe(-Infinity);
   });
 });
+
+describe('a dense fork', () => {
+  // One fork of 21 values, 0 to 20: every fourth full length, every other a quarter, the rest a sixteenth.
+  const dial = fromHierarchy<N>(
+    { k: 'd', children: Array.from({ length: 21 }, (_, v) => ({ k: `v${v}`, len: v % 4 === 0 ? 1 : v % 2 === 0 ? 0.25 : 0.0625 })) },
+    { key: (d) => d.k, length: (d) => d.len ?? 1 },
+  );
+  const o = orderTree(dial, 'insertion'), shown = (focus: number, volume: number, gain?: (i: number) => number) => {
+    const L = interestLevels(o, dial.indexOf(`v${focus}`), gain ? { gain } : {});
+    return dial.children(dial.root).filter((c) => L[c]! >= volume).map((c) => String(dial.key(c)).slice(1)).join(' ');
+  };
+
+  it('shows the coarse steps, the focus and its nearest neighbours only', () => {
+    expect(shown(9, -6)).toBe('0 4 8 9 10 12 16 20');
+    expect(shown(9, -12)).toBe('0 2 4 6 8 9 10 12 14 16 18 20');
+  });
+
+  it('shows finer steps where a gain lifts them', () => {
+    const near = (i: number) => (Math.abs(+String(dial.key(i)).slice(1) - 9) <= 2 ? 12 : 0);
+    expect(shown(9, -12, near)).toBe('0 2 4 6 7 8 9 10 11 12 14 16 18 20');
+  });
+});
+

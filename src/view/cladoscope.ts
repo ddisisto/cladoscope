@@ -22,7 +22,7 @@ import { fillSpine, fitAll, fitRegion, leafDirection, lerpCamera, projectionFor,
 import { topClades } from './helpers.js';
 import { hitTest } from './hit.js';
 import { laneAt, laneOf, type Lane } from './lane.js';
-import { lensWarps, NO_LENS, type Lens, type LensWarps } from './lens.js';
+import { lensGain, lensWarps, NO_LENS, type Lens, type LensWarps } from './lens.js';
 import { blendWarps } from '../layout/warp.js';
 import { drawScene } from './render.js';
 import { resolveTheme, type Scheme, type Theme } from './theme.js';
@@ -316,6 +316,7 @@ export class Cladoscope<T = unknown> {
   // The spine end the pointer proposes, or -1 (see `ghost`); and the last spine, fading after a change.
   // The interest cut: the focus it was made around, each node's level, and what each node hides.
   private cutFocus = -1;
+  private cutSpine = -1;
   // The simplified tree the layout was made for.
   private laidOut: Simplified<T> | null = null;
   private levels: Float64Array | null = null;
@@ -447,7 +448,8 @@ export class Cladoscope<T = unknown> {
     if (refit) this.atFit = true;
     // The grid spacing only changes the drawing, unless forks snap to it.
     const resnap = this.snapSpacing(prev) !== this.snapSpacing(this.opts);
-    const recut = 'interest' in next && JSON.stringify(next.interest) !== JSON.stringify(prev.interest);
+    // The cut follows the lens too.
+    const recut = ('interest' in next && JSON.stringify(next.interest) !== JSON.stringify(prev.interest)) || (this.interested() && 'lens' in next && JSON.stringify(next.lens) !== JSON.stringify(prev.lens));
     if ('order' in next || 'simplify' in next || recut || ('root' in next && next.root !== prev.root) || resnap) this.rebuild(true);
     else if (next.bend !== undefined || refit || ('trace' in next && next.trace !== prev.trace) || ('spineWidth' in next && next.spineWidth !== prev.spineWidth) || ('draw' in next && (next.draw?.lines === 'gutter') !== (prev.draw?.lines === 'gutter'))) this.relayout(true);
     else if ('lens' in next || 'midBranch' in next) this.retargetLens(true);
@@ -488,7 +490,7 @@ export class Cladoscope<T = unknown> {
 
   focusOn(node: number, opts: FocusOptions = {}): boolean {
     // A node folded away by the interest cut: cut around it first, so the focus can land on it.
-    if (node >= 0 && node < this.tree_.size && this.simplified_.hidden[node] && this.ordering_.contains(this.simplified_.root, node)) this.recut(node);
+    if (node >= 0 && node < this.tree_.size && this.simplified_.hidden[node] && this.ordering_.contains(this.simplified_.root, node)) this.recut(node, node);
     const changed = this.nav.focusOn(node, opts);
     if (!changed && this.laidOut !== this.simplified_) this.relayout(true);
     if (changed) this.navigated();
@@ -742,7 +744,9 @@ export class Cladoscope<T = unknown> {
     const tree = this.tree_;
     this.ghostEnd = this.fadeSpine = -1;
     this.ordering_ = orderTree(tree, this.opts.order ?? 'deepest-first', this.ordering_?.tree === tree ? this.ordering_ : undefined);
-    this.cutFocus = this.nav && this.nav.simplified.tree === tree ? this.nav.focus : -1;
+    const same = this.nav && this.nav.simplified.tree === tree;
+    this.cutFocus = same ? this.nav.focus : -1;
+    this.cutSpine = same ? this.memoryEnd(this.nav.spine) : -1;
     this.simplified_ = simplify(this.ordering_, this.simplifyOptions());
     this.clades = this.opts.colourClades === false ? new Int16Array(tree.size).fill(-1) : topClades(this.ordering_);
     if (!this.nav)
@@ -755,7 +759,7 @@ export class Cladoscope<T = unknown> {
     else this.nav.update(this.simplified_, this.nextMemory ? { memory: this.nextMemory } : {});
     this.nextMemory = undefined;
     // The first cut is made before there is a focus; make it again around the focus.
-    if (this.interested() && this.nav.focus !== this.cutFocus) this.recut();
+    if (this.interested()) this.recut();
     else this.measureCut();
     if (this.nav.memory !== this.watched) {
       this.unwatch();
@@ -870,7 +874,8 @@ export class Cladoscope<T = unknown> {
     const out: SimplifyOptions = { ...base, ...(snap ? { snap } : {}), ...(root !== undefined ? { root } : {}) };
     if (this.interested()) {
       const tree = this.tree_, focus = this.cutFocus >= 0 && this.cutFocus < tree.size ? this.cutFocus : (root ?? tree.root);
-      const levels = (this.levels = interestLevels(tree, focus, this.opts.interest!)), volume = this.opts.interest!.volume, own = base.prune;
+      const spine = this.cutSpine >= 0 && this.cutSpine < tree.size ? this.cutSpine : focus, gain = lensGain(this.ordering_, focus, this.opts.lens, spine);
+      const levels = (this.levels = interestLevels(this.ordering_, focus, { ...this.opts.interest!, spine, ...(gain ? { gain } : {}) })), volume = this.opts.interest!.volume, own = base.prune;
       out.prune = own ? (i) => own(i) || levels[i]! < volume : (i) => levels[i]! < volume;
     } else this.levels = null;
     return out;
@@ -881,13 +886,26 @@ export class Cladoscope<T = unknown> {
     return v !== undefined && v > -Infinity;
   }
 
-  // Cut again around the focus, or around `at`, if it has moved since the last cut.
-  private recut(at = this.nav.focus): void {
-    if (!this.interested() || at === this.cutFocus) return;
+  // Cut again around the focus and the spine's remembered end (or `at`), if either has moved since the last cut.
+  private recut(at = this.nav.focus, spine = this.memoryEnd(this.nav.spine >= 0 ? this.nav.spine : at)): void {
+    if (!this.interested() || (at === this.cutFocus && spine === this.cutSpine)) return;
     this.cutFocus = at;
+    this.cutSpine = spine;
     this.simplified_ = simplify(this.ordering_, this.simplifyOptions());
     this.nav.update(this.simplified_);
     this.measureCut();
+  }
+
+  // Where the memory leads down from node n in the whole tree, shown or not: the cut keeps that path,
+  // so a choice made elsewhere, or before a cut hid it, still shows.
+  private memoryEnd(n: number): number {
+    const t = this.tree_, mem = this.nav?.memory;
+    if (!mem || n < 0 || n >= t.size) return n;
+    for (let m = n; ; ) {
+      const k = mem.get(t.key(m)), next = k === undefined ? -1 : t.indexOf(k);
+      if (next < 0 || next === m || !this.ordering_.contains(m, next)) return m;
+      m = next;
+    }
   }
 
   // What each folded node hides, for the haze.
@@ -955,6 +973,7 @@ export class Cladoscope<T = unknown> {
       this.ghostEnd = -1;
       this.busy();
       this.nav.sync(keys);
+      this.recut();
       // Remembered runs may have moved even where the spine has not.
       this.relayout(true);
       this.afterChange();

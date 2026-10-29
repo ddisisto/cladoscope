@@ -563,3 +563,20 @@ describe('spineFor', () => {
     expect(nav.spineFor(-1)).toBe(-1);
   });
 });
+
+describe('update after a cut', () => {
+  it('follows the memory back down when what it leads to is shown again', () => {
+    const t = generate('bd', 40, 3), ord = orderTree(t), full = simplify(ord);
+    const nav = new Navigator(full), deep = full.terminals[7]!;
+    nav.focusOn(deep);
+    nav.toRoot();
+    const top = t.children(t.root).find((c) => ord.contains(c, deep))!;
+    // Hide only the child of top that leads to the remembered end: top stays a fork.
+    const cut = simplify(ord, { prune: (i) => t.parent(i) === top && ord.contains(i, deep) });
+    expect(cut.terminal[top]).toBe(0);
+    nav.update(cut);
+    expect(nav.spine).toBe(top);
+    nav.update(simplify(ord));
+    expect(nav.spine).toBe(deep);
+  });
+});

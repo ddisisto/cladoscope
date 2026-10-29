@@ -29,7 +29,7 @@ export { bindOptions, optionDefaults, optionsHierarchy, optionsTree, readOptions
 export type { Configurable, OptionControl, OptionNode, OptionValue, OptionsBinding } from './view/options.js';
 export { laneOf } from './view/lane.js';
 export type { Lane } from './view/lane.js';
-export { cladeSpans, lensWarps } from './view/lens.js';
+export { cladeSpans, lensGain, lensWarps } from './view/lens.js';
 export type { Lens, LensWarps } from './view/lens.js';
 export { fitAll, fitRegion, projectionFor } from './view/camera.js';
 export type { Anchor, Camera, FitOptions, Frame, Region, Shape } from './view/camera.js';

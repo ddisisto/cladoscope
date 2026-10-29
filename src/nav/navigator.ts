@@ -349,6 +349,8 @@ export class Navigator<T = unknown> {
         this.ownMemory = false;
       }
       const sameTree = simplified.tree === this.s.tree, wasTerminal = this.sp >= 0 && this.s.terminal[this.sp] === 1;
+      // Whether the memory below the spine's end led only into hidden nodes.
+      const wasCut = sameTree && this.sp >= 0 && this.remembered(this.sp) < 0;
       this.s = simplified;
       const s = simplified, t = s.tree;
       if (!sameTree || this.f < 0) {
@@ -368,10 +370,10 @@ export class Navigator<T = unknown> {
       if (!this.mid || (p >= 0 && this.fy <= this.s.y[p]!)) this.fy = this.s.y[f]!;
       if (this.pr >= 0 && !(s.navigable(this.pr) && s.effParent[this.pr] === f)) this.pr = -1;
       this.walk = false;
-      // A spine end that is hidden moves up to its nearest navigable node; one that was collapsed and
-      // is now a fork again follows its memory back down.
+      // A spine end that is hidden moves up to its nearest navigable node; one that was collapsed, or
+      // whose remembered path was hidden, follows its memory back down.
       let sp = s.navNode(this.sp);
-      if (sp !== this.sp || (wasTerminal && !s.terminal[sp])) sp = this.recall(sp);
+      if (sp !== this.sp || (wasTerminal && !s.terminal[sp]) || wasCut) sp = this.recall(sp);
       // A new memory leads the spine down from the focus.
       if (swapped || !s.ordering.contains(f, sp)) sp = this.recall(f);
       this.setSpineEnd(sp);
