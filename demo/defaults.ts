@@ -27,6 +27,7 @@ export const DEFAULTS: [string, string][] = [
   ['panel/lens/shape', 'panel/lens/shape/smooth'],
   ['panel/lens/centre', 'panel/lens/centre/pointer'],
   ['panel/interest/volume', 'panel/interest/volume/0'],
+  ['panel/interest/fit', 'panel/interest/fit/true'],
   ['panel/draw/axis', 'panel/draw/axis/false'],
   ['panel/draw/cut', 'panel/draw/cut/false'],
   ['panel/draw/markers', 'panel/draw/markers/false'],

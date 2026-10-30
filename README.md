@@ -64,7 +64,7 @@ All can be changed later with `view.setOptions({...})`. From `cladoscope/ui`, `o
 | `orientation` | `down` (default), `up`, `left`, `right`: which way depth grows. |
 | `bend` | 0 is a straight strip, 1 a closed circle. |
 | `depthAxis` | `linear` (default) or `log`, which gives short branches room beside long ones without changing their lengths. |
-| `size` | `container` (default): fill the container. `natural`: set the container's height to what the shown tree needs (20 px a slot, 40 px per longest branch along depth), capped by a `max-height` or the page's layout; strips only. |
+| `size` | `container` (default): fill the container. `natural`: set the container's height to what the shown tree needs (20 px a slot, 40 px per longest branch along depth), capped by a `max-height`; strips only. |
 | `anchor`, `spineAt`, `spineWidth` | Keep the spine fixed on screen (`spine`, the default), in the middle but moving out near the tree's ends so the view stays full (`fill`), let a strip's content stay put (`free`), or keep the picture `still`; where a fixed spine sits; widen it into a band. |
 | `follow`, `pan`, `panAcross` | Pan to keep the focus in view after a move; let drag, scroll and pinch move the camera; let a fixed spine be panned across. |
 | `order` | Sibling order: `deepest-first` (default), `deepest-last`, `largest-first`, `insertion`, or a comparator. |
@@ -72,7 +72,7 @@ All can be changed later with `view.setOptions({...})`. From `cladoscope/ui`, `o
 | `root` | Show one subtree. |
 | `lens` | Magnify around the focus: `{ depth, leaf }`. |
 | `trace`, `wrap`, `midBranch`, `sideways` | Navigation behaviour, as above. |
-| `interest` | `{ volume }` in dB: fold away detail far from the focus. Each node's level is 6 dB down per halving of its branch length from the longest, 6 dB more per fork from the path, and up or down by the room the lens gives it (`lensGain`, in 6 dB steps). Below the volume it is cut, again as the focus moves. The path through the focus to the spine's end (the current choice) the nearest siblings of the focus and the end, and wherever the next sideways move would go without the cut always stay; folded forks show what they hide as a haze. Off by default. |
+| `interest` | `{ volume }` in dB: fold away detail far from the focus. Each node's level is 6 dB down per halving of its branch length from the longest, 6 dB more per fork from the path, and up or down by the room the lens gives it (`lensGain`, in 6 dB steps). Below the volume it is cut, again as the focus moves. The path through the focus to the spine's end (the current choice) the nearest siblings of the focus and the end, and wherever the next sideways move would go without the cut always stay; folded forks show what they hide as a haze. With `fit: true` the volume is a floor, raised until the shown tree fits the view at 20 px a slot. Off by default. |
 | `ghost` | While hovering, show the spine a click would make: the layout follows the pointer, the live spine dims, and the camera stays put until a click. Off by default. |
 | `nearest` | Hover and clicks pick the nearest branch crossing the pointer's depth, wherever the pointer is; with `midBranch`, a click near a branch also sets the depth sideways moves step at. Off by default. |
 | `activate` | A move down that can't go deeper runs the node, emitting `activate`: a leaf, or a zero-length leaf (the convention for actions in controls), which becomes the spine's end while the focus stays at its fork. Off by default. |

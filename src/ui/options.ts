@@ -146,6 +146,7 @@ const INTEREST: Spec<InterestOptions> = {
   volume: { label: 'Volume', control: 'slider', values: [-Infinity, ...steps(-96, 0, 3)], tier: (v) => (v === -Infinity ? 0 : byStep(12, 6, 3)(v)), default: -Infinity, format: (v) => (v === -Infinity ? 'all' : `${v} dB`) },
   // A fixed part of the decay, so one volume is the only thing to set.
   falloff: null,
+  fit: toggle('Fit to view', false),
 };
 
 const DRAW: Spec<DrawOptions> = {

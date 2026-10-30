@@ -6,13 +6,12 @@ What's next, in order. One line per item, linking to the design docs for detail.
 
 The page as a tree ([ui](design/ui.md#the-page)):
 
-1. **Fit volume:** `interest.fit` raises the volume until the shown tree fits its box at a readable scale, so capped sections stay readable ([interest](design/interest.md#fitting-the-volume)).
-2. **Dataset section:** the recipe as a tree, replacing the selects and buttons.
-3. **Toolbox:** the rest of the tools as views (fits and branch labels are HTML for now).
-4. **Context menu:** a dimmed pop-up beside its target, with the options panel as *edit*; the Options section goes.
-5. **View chrome:** main's title, a "?" for help, an optional hover box; the status bar goes.
+1. **Dataset section:** the recipe as a tree, replacing the selects and buttons.
+2. **Toolbox:** the rest of the tools as views (fits and branch labels are HTML for now).
+3. **Context menu:** a dimmed pop-up beside its target, with the options panel as *edit*; the Options section goes.
+4. **View chrome:** main's title, a "?" for help, an optional hover box; the status bar goes.
 
-Return to the parent fork (controls rework) may slot in after 2, once there are many small controls.
+Return to the parent fork (controls rework) may slot in after 1, once there are many small controls.
 
 ## Next
 

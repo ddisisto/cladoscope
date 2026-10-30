@@ -347,6 +347,41 @@ describe('interest cut', () => {
     }
   });
 
+  it('fits the volume to the view: the most detail that fits at 20 px a slot', async () => {
+    const plot = (h: number) => h - 36 - 14, shown = (v: { simplified: { terminals: ArrayLike<number> } }) => v.simplified.terminals.length;
+    const small = makeView(big, { orientation: 'right', duration: 0, interest: { volume: -Infinity, fit: true } }, { width: 400, height: 300 }).view;
+    const tall = makeView(big, { orientation: 'right', duration: 0, interest: { volume: -Infinity, fit: true } }, { width: 400, height: 900 }).view;
+    await settle();
+    expect(shown(small) * 20).toBeLessThanOrEqual(plot(300));
+    expect(shown(tall) * 20).toBeLessThanOrEqual(plot(900));
+    expect(shown(tall)).toBeGreaterThan(shown(small));
+    expect(small.fittedVolume).toBeGreaterThan(tall.fittedVolume);
+    // The set volume is a floor.
+    small.setOptions({ interest: { volume: 0, fit: true } });
+    expect(small.fittedVolume).toBeGreaterThanOrEqual(0);
+  });
+
+  it('fits a natural height to its cap, and holds while pointed at', async () => {
+    const opts = { orientation: 'right' as const, size: 'natural' as const, duration: 0, wrap: true, interest: { volume: -Infinity, fit: true } };
+    const { view, canvas } = makeView(big, opts, undefined, { maxHeight: '250px' });
+    await settle();
+    expect(view.simplified.terminals.length * 20).toBeLessThanOrEqual(250 - 36 - 14);
+    expect(view.simplified.terminals.length).toBeGreaterThan(3);
+    // While pointed at, moves only lower the volume; leaving fits afresh, as a view never pointed at does.
+    const other = makeView(big, opts, undefined, { maxHeight: '250px' }).view;
+    pointer.move(canvas, [200, 100]);
+    let held = view.fittedVolume;
+    for (const d of ['next', 'next', 'child', 'next', 'parent', 'prev', 'child'] as const) {
+      view.move(d);
+      other.move(d);
+      expect(view.fittedVolume).toBeLessThanOrEqual(held);
+      held = view.fittedVolume;
+    }
+    pointer.leave(canvas);
+    await settle();
+    expect(view.fittedVolume).toBe(other.fittedVolume);
+  });
+
   it('cuts around a folded node to focus it', async () => {
     const { view } = makeView(big, { interest: { volume: -12 } });
     await settle();

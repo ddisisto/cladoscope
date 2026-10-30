@@ -42,8 +42,10 @@ export interface CladoscopeOptions<T> {
    * The path through the focus to the spine's end, the nearest siblings of
    * the focus and the end, and wherever the next sideways move would go
    * without the cut, always stay. A folded fork shows
-   * what it hides as a haze, denser the more it hides. Off when left out or
-   * at a volume of -Infinity.
+   * what it hides as a haze, denser the more it hides. With `fit`, the
+   * volume is raised until the shown tree fits the view at 20 px a slot
+   * (see `fittedVolume`). Off when left out, or at a volume of -Infinity
+   * without `fit`.
    */
   interest?: InterestOptions;
   /**
@@ -135,7 +137,7 @@ export interface CladoscopeOptions<T> {
    * size. `natural`: the view sets its container's height to what the shown
    * tree needs at a natural scale (20 px a slot along the leaf axis, 40 px
    * per longest branch along depth), leaving the width to the page; a
-   * `max-height`, or the page's layout, caps it. While the pointer is over the view it only grows.
+   * `max-height` caps it. While the pointer is over the view it only grows.
    * Strips only: a bent view fills its container.
    */
   size?: 'container' | 'natural';
@@ -464,6 +466,11 @@ export class Cladoscope<T = unknown> {
   get layout(): Layout<T> {
     return this.layout_;
   }
+  /** The volume the interest cut is using: as set, or with `fit`, fitted to the view; -Infinity with no cut. */
+  get fittedVolume(): number {
+    return this.interested() ? this.cut.volume : -Infinity;
+  }
+
   get focus(): number {
     return this.nav.focus;
   }
@@ -697,6 +704,7 @@ export class Cladoscope<T = unknown> {
       panBy: (dx, dy) => this.panBy(dx, dy),
       zoomBy: (f, at) => this.zoomBy(f, at),
       pointerAt: (x, y) => {
+        if (!this.pointer) this.cut.hold(true);
         this.pointer = [x, y];
         if (this.followsPointer()) this.retargetLens(false);
         this.pointed();
@@ -710,6 +718,8 @@ export class Cladoscope<T = unknown> {
         this.setGhost(-1);
         this.pointer = null;
         if (this.followsPointer()) this.retargetLens(true);
+        this.cut.hold(false);
+        if (this.opts.interest?.fit) this.refit();
         this.sizeBox(true);
       },
       clicked: (x, y) => {
@@ -899,7 +909,7 @@ export class Cladoscope<T = unknown> {
   private simplifyOptions(cut = true): SimplifyOptions {
     const snap = this.snapSpacing(this.opts), root = this.opts.root, base = this.opts.simplify ?? {};
     const out: SimplifyOptions = { ...base, ...(snap ? { snap } : {}), ...(root !== undefined ? { root } : {}) };
-    const prune = cut && this.cut.prune(this.ordering_, this.opts.interest, this.opts.lens, root, base.prune);
+    const prune = cut && this.cut.prune(this.ordering_, this.opts.interest, this.opts.lens, root, base.prune, this.opts.interest?.fit ? this.fitRoom() : Infinity);
     if (prune) out.prune = prune;
     return out;
   }
@@ -1008,6 +1018,8 @@ export class Cladoscope<T = unknown> {
   private labelReach(): number {
     if (this.opts.draw?.tipLabels === false) return 0;
     const s = this.laidOut ?? this.simplified_;
+    // Nothing to measure until the first cut is made.
+    if (!s) return 0;
     if (this.widest.of !== s) {
       const c = this.ctx, tree = this.tree_, label = this.opts.label, seen = this.textWidths;
       // Text measured once is kept; a growing tree's labels shouldn't grow the cache without end.
@@ -1153,8 +1165,7 @@ export class Cladoscope<T = unknown> {
     const r = this.container.getBoundingClientRect();
     this.dpr = window.devicePixelRatio || 1;
     const before = this.frame();
-    // A natural height the page doesn't give in full (a max-height, or its layout) is capped there.
-    this.maxHeight = this.sized && r.height < parseFloat(this.container.style.height) - 0.5 ? r.height : Infinity;
+    this.maxHeight = this.heightCap();
     this.width = Math.max(1, r.width);
     this.height = Math.max(1, r.height);
     this.canvas.width = Math.round(this.width * this.dpr);
@@ -1164,9 +1175,39 @@ export class Cladoscope<T = unknown> {
     const after = this.frame();
     if (this.atFit && (['left', 'top', 'width', 'height'] as const).some((k) => before[k] !== after[k])) this.animateCamera(this.fitAllCamera(), false);
     this.sizeBox(false);
+    // A fitted volume follows the room.
+    if (this.opts.interest?.fit && this.fitRoom() !== this.cut.room) this.refit();
     // Resizing the canvas clears it; draw now, so no blank frame shows.
     this.draw();
     this.kick();
+  }
+
+  // The container's max-height in pixels (a percentage of its parent's height), else Infinity.
+  private heightCap(): number {
+    const v = getComputedStyle(this.container).getPropertyValue('max-height').trim(), n = parseFloat(v);
+    if (v.endsWith('px')) return n;
+    if (v.endsWith('%')) return ((this.container.parentElement?.clientHeight ?? Infinity) * n) / 100;
+    return Infinity;
+  }
+
+  // The slots a fitted volume has room for: the view's extent along the leaf axis at 20 px a slot,
+  // a natural height's cap rather than its box.
+  private fitRoom(): number {
+    if (this.scTo.bend >= STRIP) return Infinity;
+    const o = this.opts.orientation ?? 'down', m = this.margins();
+    const px = o === 'right' || o === 'left' ? (this.natural() ? this.maxHeight : this.height) - m.top - m.bottom : this.width - m.left - m.right;
+    return Math.max(1, Math.floor((px - this.spineGap()) / SLOT_PX));
+  }
+
+  // Cut again for the room there is now.
+  private refit(): void {
+    this.cut.invalidate();
+    const was = this.simplified_;
+    this.recut();
+    if (this.simplified_ !== was) {
+      this.relayout(true);
+      this.afterChange();
+    }
   }
 
   private kick(): void {
@@ -1222,7 +1263,7 @@ export class Cladoscope<T = unknown> {
       hover: this.hover >= 0 && this.hover < tree.size && this.simplified_.navigable(this.hover) ? this.hover : -1,
       ghost: this.ghostEnd,
       haze: this.cut.haze,
-      ...(this.opts.interest ? { volume: this.opts.interest.volume } : {}),
+      ...(this.interested() ? { volume: this.cut.volume } : {}),
       fading: this.fadeSpine >= 0 && this.fadeSpine < tree.size ? { spine: this.fadeSpine, alpha: 1 - Math.min(1, (performance.now() - this.fadeStart) / this.duration) } : null,
       button: this.opts.activate ? (i) => this.zeroLength(i) : null,
       pulse: this.pulse && this.pulse.node < tree.size ? { node: this.pulse.node, t: Math.min(1, (performance.now() - this.pulse.start) / this.duration) } : null,

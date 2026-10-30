@@ -4,16 +4,16 @@
  * folded node hides, for the haze. See `interestLevels`.
  */
 
-import { hiddenLevels, interestLevels, type InterestOptions } from '../model/interest.js';
+import { fitVolume, hiddenLevels, interestLevels, type InterestOptions } from '../model/interest.js';
 import type { Ordering } from '../model/order.js';
 import type { Tree } from '../model/tree.js';
 import type { Memory } from '../nav/memory.js';
 import { lensGain, type Lens } from './lens.js';
 
-/** Whether these options cut at all. */
+/** Whether these options cut at all: a volume above -Infinity, or one fitted to the view. */
 export function cutting(interest: InterestOptions | undefined): interest is InterestOptions {
   const v = interest?.volume;
-  return v !== undefined && v > -Infinity;
+  return !!interest?.fit || (v !== undefined && v > -Infinity);
 }
 
 export class InterestCut {
@@ -21,6 +21,13 @@ export class InterestCut {
   private spine = -1;
   private depth: number | undefined;
   private keep: readonly number[] = [];
+  private stale = false;
+  private holding = false;
+  private lastFit = Infinity;
+  /** The volume the last cut used: as set, or fitted to the room. */
+  volume = -Infinity;
+  /** The room, in slots, the last fitted cut had. */
+  room = Infinity;
   private levels: Float64Array | null = null;
   /** What each folded node hides, in dB, for the haze; null with no cut. */
   haze: Float64Array | null = null;
@@ -31,7 +38,8 @@ export class InterestCut {
    * `keep`, from now on. False if that's where the cut already is.
    */
   aim(focus: number, spine: number, depth: number | undefined, keep: readonly number[] = []): boolean {
-    if (focus === this.focus && spine === this.spine && depth === this.depth && keep.length === this.keep.length && keep.every((k, i) => k === this.keep[i])) return false;
+    if (this.stale) this.stale = false;
+    else if (focus === this.focus && spine === this.spine && depth === this.depth && keep.length === this.keep.length && keep.every((k, i) => k === this.keep[i])) return false;
     this.focus = focus;
     this.spine = spine;
     this.depth = depth;
@@ -39,19 +47,43 @@ export class InterestCut {
     return true;
   }
 
+  /** Cut again on the next aim, wherever it is: the room has changed, or a hold ended. */
+  invalidate(): void {
+    this.stale = true;
+  }
+
+  /**
+   * While held (the pointer is over the view), a fitted volume only falls:
+   * more detail where it fits, nothing folded away. Letting go cuts afresh.
+   */
+  hold(on: boolean): void {
+    if (this.holding && !on) this.stale = true;
+    this.holding = on;
+  }
+
   /**
    * The prune for `simplify`: nodes below the volume, as well as whatever
    * `own` prunes. Around the subtree `root` (or the tree's) until aimed.
-   * Undefined with no cut, leaving `own` alone.
+   * With `fit`, the volume is raised until the shown tree has at most `room`
+   * terminals. Undefined with no cut, leaving `own` alone.
    */
-  prune<T>(ordering: Ordering<T>, interest: InterestOptions | undefined, lens: Lens | undefined, root: number | undefined, own?: (i: number) => boolean): ((i: number) => boolean) | undefined {
+  prune<T>(ordering: Ordering<T>, interest: InterestOptions | undefined, lens: Lens | undefined, root: number | undefined, own?: (i: number) => boolean, room = Infinity): ((i: number) => boolean) | undefined {
     if (!cutting(interest)) {
       this.levels = null;
+      this.volume = -Infinity;
       return undefined;
     }
     const tree = ordering.tree, focus = this.focus >= 0 && this.focus < tree.size ? this.focus : (root ?? tree.root);
     const spine = this.spine >= 0 && this.spine < tree.size ? this.spine : focus, gain = lensGain(ordering, focus, lens, spine, this.depth);
-    const levels = (this.levels = interestLevels(ordering, focus, { ...interest, spine, keep: this.keep, ...(gain ? { gain } : {}) })), volume = interest.volume;
+    const levels = (this.levels = interestLevels(ordering, focus, { ...interest, spine, keep: this.keep, ...(gain ? { gain } : {}) }));
+    let volume = interest.volume;
+    if (interest.fit) {
+      const fitted = fitVolume(tree, levels, volume, room, root ?? tree.root, own);
+      volume = this.holding ? Math.min(fitted, this.lastFit) : fitted;
+      this.lastFit = volume;
+      this.room = room;
+    }
+    this.volume = volume;
     return own ? (i) => own(i) || levels[i]! < volume : (i) => levels[i]! < volume;
   }
 

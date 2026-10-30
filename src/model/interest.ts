@@ -22,6 +22,11 @@ export interface InterestOptions {
   volume: number;
   /** Decibels lost per fork between a node and the focus's path. Defaults to 6. */
   falloff?: number;
+  /**
+   * Raise the volume until the shown tree fits its view at a readable
+   * scale; `volume` is then the most detail allowed. See `fitVolume`.
+   */
+  fit?: boolean;
 }
 
 const DEFAULT_FALLOFF = 6;
@@ -72,6 +77,63 @@ export function interestLevels<T>(ordering: Ordering<T>, focus: number, opts: { 
     out[i] = unit > 0 ? 6 * Math.log2(len / unit) - falloff * away[i]! + (gain ? gain(i) : 0) : -Infinity;
   }
   return out;
+}
+
+/**
+ * The lowest volume, at least `floor`, at which a cut by `levels` leaves at
+ * most `room` terminals in the subtree of `root`; Infinity when even the
+ * kept nodes leave more. A cut hides whole subtrees, so a node shows while
+ * every node on its path is at the volume or above, and it's a terminal when
+ * none of its children shows; the count only grows as the volume falls.
+ * `pruned` marks nodes cut whatever the volume.
+ */
+export function fitVolume<T>(tree: Tree<T>, levels: Float64Array, floor: number, room: number, root = tree.root, pruned?: (i: number) => boolean): number {
+  const n = tree.size;
+  if (!n || !(room < Infinity)) return floor;
+  // Each node shows down to the lowest level on its path (eff), and is a terminal above its highest child's (top).
+  const eff = new Float64Array(n), top = new Float64Array(n).fill(-Infinity), inside = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    const p = tree.parent(i);
+    inside[i] = i === root || (p >= 0 && inside[p] === 1) ? 1 : 0;
+    if (!inside[i]) continue;
+    const own = pruned?.(i) ? -Infinity : i === root ? Infinity : levels[i]!;
+    eff[i] = i === root ? own : Math.min(own, eff[p]!);
+  }
+  // Children come after their parents, so a backward pass finds each node's highest child.
+  for (let i = n - 1; i >= 0; i--) {
+    const p = tree.parent(i);
+    if (inside[i] && i !== root && p >= 0) top[p] = Math.max(top[p]!, eff[i]!);
+  }
+  const shows: number[] = [], above: number[] = [];
+  for (let i = 0; i < n; i++) {
+    if (!inside[i]) continue;
+    shows.push(eff[i]!);
+    above.push(top[i]!);
+  }
+  shows.sort((a, b) => a - b);
+  above.sort((a, b) => a - b);
+  // How many values in a sorted list are at least v.
+  const atLeast = (xs: number[], v: number) => {
+    let lo = 0, hi = xs.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (xs[mid]! < v) lo = mid + 1;
+      else hi = mid;
+    }
+    return xs.length - lo;
+  };
+  // A leaf's highest child is -Infinity, below any volume, even one of -Infinity.
+  const terminals = (v: number) => {
+    const w = Math.max(v, -Number.MAX_VALUE);
+    return atLeast(shows, w) - atLeast(above, w);
+  };
+  if (terminals(floor) <= room) return floor;
+  // The count changes only where a node starts or stops showing; try those above the floor, lowest first.
+  for (let k = 0; k < shows.length; k++) {
+    const v = shows[k]!;
+    if (v > floor && (k === 0 || v !== shows[k - 1]) && Number.isFinite(v) && terminals(v) <= room) return v;
+  }
+  return Infinity;
 }
 
 /** The `prune` predicate for a cut at `volume` around `focus` (see `SimplifyOptions.prune`). */

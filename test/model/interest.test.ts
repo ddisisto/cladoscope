@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { fromHierarchy } from '../../src/model/build.js';
 import { orderTree } from '../../src/model/order.js';
 import { simplify } from '../../src/model/simplify.js';
-import { hiddenLevels, interestLevels, interestPrune } from '../../src/model/interest.js';
+import { fitVolume, hiddenLevels, interestLevels, interestPrune } from '../../src/model/interest.js';
+import { SHAPES, generate } from '../fixtures/generators.js';
 
 interface N {
   k: string;
@@ -116,3 +117,30 @@ describe('a dense fork', () => {
   });
 });
 
+
+describe('fitting the volume', () => {
+  it('finds the lowest volume whose cut leaves at most the room in terminals', () => {
+    for (const shape of SHAPES) {
+      const t = generate(shape, 150, 5), ord = orderTree(t, 'insertion');
+      const focus = t.size >> 1, levels = interestLevels(ord, focus);
+      const cut = (v: number) => simplify(ord, { prune: (i) => levels[i]! < v });
+      const terminals = (v: number) => cut(v).terminals.length;
+      const candidates = [...new Set(Array.from(levels).filter(Number.isFinite))].sort((a, b) => a - b);
+      for (const room of [1, 5, 20, 60, 1000]) {
+        for (const floor of [-Infinity, -24]) {
+          const v = fitVolume(t, levels, floor, room);
+          if (v === Infinity) {
+            // Even the kept nodes leave more: every finite volume does too.
+            expect(candidates.filter((c) => c >= floor).every((c) => terminals(c) > room)).toBe(true);
+            continue;
+          }
+          expect(v).toBeGreaterThanOrEqual(floor);
+          expect(terminals(v)).toBeLessThanOrEqual(room);
+          // Nothing lower fits: the highest candidate below it, or the floor, leaves too many, or cuts the same.
+          const lower = candidates.filter((c) => c < v && c >= floor).pop() ?? (v > floor ? floor : undefined);
+          if (lower !== undefined && terminals(lower) <= room) expect(Array.from(cut(lower).hidden)).toEqual(Array.from(cut(v).hidden));
+        }
+      }
+    }
+  });
+});

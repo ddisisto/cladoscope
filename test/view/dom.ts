@@ -49,11 +49,12 @@ export class FakeElement {
     return n;
   }
 
-  // Sized by its own pixel style, else as made, else as its parent.
+  // Sized by its own pixel style, else as made, else as its parent; a pixel max-height caps it.
   private size(): { width: number; height: number } {
     const px = (v: string | undefined) => (v?.endsWith('px') ? parseFloat(v) : undefined);
     const up = () => this.parent?.size() ?? { width: 400, height: 300 };
-    return { width: px(this.style.width) ?? this.rect?.width ?? up().width, height: px(this.style.height) ?? this.rect?.height ?? up().height };
+    const height = px(this.style.height) ?? this.rect?.height ?? up().height;
+    return { width: px(this.style.width) ?? this.rect?.width ?? up().width, height: Math.min(height, px(this.style.maxHeight) ?? Infinity) };
   }
   getBoundingClientRect() {
     const r = this.size();
@@ -115,7 +116,7 @@ export function useFakeDom(): void {
       disconnect = noop;
     };
     g.Path2D = FakePath2D;
-    g.getComputedStyle = () => ({ getPropertyValue: () => '' });
+    g.getComputedStyle = (el: FakeElement) => ({ getPropertyValue: (k: string) => (k === 'max-height' ? (el.style?.maxHeight ?? '') : '') });
     // Placeholders for the fake timers to replace: they only fake what exists.
     g.requestAnimationFrame = (fn: (t: number) => void) => setTimeout(() => fn(performance.now()), 16);
     g.cancelAnimationFrame = (id: number) => clearTimeout(id);
@@ -123,9 +124,10 @@ export function useFakeDom(): void {
   vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance', 'setTimeout', 'clearTimeout', 'Date'] });
 }
 
-/** A view in a fake 400×300 container. */
-export function makeView<T>(tree: Tree<T>, options: CladoscopeOptions<T> = {}, size = { width: 400, height: 300 }) {
+/** A view in a fake 400×300 container, with any styles set on it first. */
+export function makeView<T>(tree: Tree<T>, options: CladoscopeOptions<T> = {}, size = { width: 400, height: 300 }, style: Record<string, string> = {}) {
   const host = new FakeElement(size);
+  Object.assign(host.style, style);
   const view = new Cladoscope<T>(host as unknown as HTMLElement, tree, options);
   return { view, host, canvas: view.canvas as unknown as FakeElement };
 }
