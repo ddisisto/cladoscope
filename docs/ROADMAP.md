@@ -4,20 +4,26 @@ What's next, in order. One line per item, linking to the design docs for detail.
 
 ## Now
 
-Nothing yet: take the next item from Next, with the user.
+The page as a tree ([ui](design/ui.md#the-page)):
+
+1. **Natural size:** a view sizes itself to its tree, from item count and label widths, so labels stop clipping and small views can stack.
+2. **Page layout:** title, collapsible column with section headings, main filling the rest; the Page section's buttons replace the HTML ones; the twin view goes.
+3. **Dataset section:** the recipe as a tree, replacing the selects and buttons.
+4. **Toolbox:** the bend dial moves in.
+5. **Context menu:** a dimmed pop-up beside its target, with the options panel as *edit*; the Options section goes.
+6. **View chrome:** main's title, a "?" for help, an optional hover box; the status bar goes.
+
+Return to the parent fork (controls rework) may slot in after 3, once there are many small controls.
 
 ## Next
 
-- **Context menu** on any view: edit (point the options panel at it), copy config, paste config ([ui](design/ui.md#spec-in-progress)).
-- **Control panel** with two modes: individual dials and controls, or the full options panel.
-- **Data tree** across the top: loading and choosing data (Newick, JSON, CSV; paste, upload, drop; errors with line and column).
 - **Controls rework** ([navigation](design/navigation.md#moves), [ui](design/ui.md#actions)):
   - return to the parent fork after choosing a value, so a choice can't turn into scanning across the values; it should never sit beside dense sets of values;
   - a WASD key option, and Enter and Space as down;
   - a wheel mode that zooms, to the pointer or to the focus, beside `scroll` and `navigate`;
   - touch: the ghost while pressed, act on release, cancel by dragging off.
-- **Library needs for controls:** labels on internal nodes and per-node label styling; transparent background and a natural size from item count and label widths; an accessible DOM mirror (`role="tree"` or the control's role, `aria-activedescendant` following the focus; the role's standard keys win).
-- **Options tidy:** regroup as options grow (Navigation and Input split, [ui](design/ui.md#option-groups)); templates saved, saved as and loaded from the context menu; store defaults.
+- **Library needs for controls:** labels on internal nodes and per-node label styling; transparent background; an accessible DOM mirror (`role="tree"` or the control's role, `aria-activedescendant` following the focus; the role's standard keys win).
+- **Options tidy:** regroup as options grow (Navigation and Input split, [ui](design/ui.md#option-groups)); templates saved, saved as and loaded from the context menu; store defaults; paste config needs the reverse of `readOptions` (options to memory entries).
 
 ## Later
 

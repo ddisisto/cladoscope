@@ -54,10 +54,28 @@ Each group answers one question. **Navigation:** where moves go and what's remem
 | Button group | one fork of zero-length action leaves | the labels at the fork |
 | 2D grid | swept with Shift as well | |
 
-## Spec in progress
+## The page
 
-From the user, 2026-10-29, to finish together:
+Agreed 2026-10-30 and being built (see the roadmap); the demo still has the older layout until then. Everything on the page is a tree, and everything exists to serve the main view, so nothing takes room from it.
 
-- **Context menu** on any view: *edit* (the options panel switches to that view, which is highlighted; the main view by default), *copy config*, *paste config*; later *save / save as / load* templates and *store defaults*.
-- **Control panel:** the panel column gets two modes, a set of individual dials and controls, or the full options panel, raised by whatever needs it.
-- **Data tree** across the top for loading and choosing data: Newick, JSON hierarchy and CSV rows, by paste, upload or drop, errors with line and column, a choice of which fields become labels. The fixture generators stay available.
+```
+title   |  main
+--------|
+column  |
+ section|
+ ...    |
+```
+
+- **Title:** top-left, the project's name (a logo later), as a one-leaf element. Activating it shows or hides the column, so there is always a way back to it.
+- **Main:** all the remaining width and height. Everything about it lives on it, quietly (see view chrome).
+- **Column:** a maximum width; split into sections, each a heading and one or more elements; hidden on a narrow viewport or by the title.
+  - **Page:** a button group of page-level actions (Reset all, Copy defaults; later templates and store defaults).
+  - **Dataset:** the recipe as a tree: shape (radio), leaves (slider), New tree and Reseed (actions); later loading (Newick, JSON hierarchy and CSV rows, by paste, upload or drop, errors with line and column, a choice of which fields become labels). The data the recipe makes is always a distinct tree, shown in main; pasted text stays HTML.
+  - **Toolbox:** tools for the main view, the bend dial first; the rest to be decided.
+  - **Options** (until the context menu): the nav list, as now.
+- **Context menu** on any element: a pop-up beside its target, dimming everything else until dismissed (Esc or a click outside), built from zero-length buttons: *edit* (the options panel for that element, in the pop-up), *reset this*, *copy config*, *paste config*; later *save / save as / load* templates. Fit focus and fit all go in main's.
+- **Titles and labels:** section headings and control labels are plain HTML for now. Main is titled for the data it shows, which scales to tabs later.
+- **View chrome** on main: its title in a corner, a dim "?" holding the help text, and optionally the hover info in a small box in a corner; the status bar goes.
+- **Natural size:** each small view sizes itself to its tree (item count and label widths), so sections stack without clipping.
+- **Escapes:** Esc and a click outside dismiss a pop-up; Ctrl+Shift+Backspace resets the panel; the title brings the column back.
+- The twin view and its controls go: they spiked shared memory and subtree views, which have landed.
