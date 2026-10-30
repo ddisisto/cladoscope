@@ -253,6 +253,69 @@ export class Navigator<T = unknown> {
     return p >= 0 && this.focusOn(p);
   }
 
+  /**
+   * Drop the run of sideways moves, and set the sideways level from where
+   * the focus is now; what a move up or down that can't go anywhere does.
+   * Returns whether anything changed.
+   */
+  cancelRun(): boolean {
+    return this.changes(() => {
+      this.run = [];
+      if (this.f >= 0) this.refresh();
+    });
+  }
+
+  /**
+   * Where sideways moves, and retracing, would go if `full` (the same tree,
+   * cut less) were shown: the targets either side, the proposal, and for a
+   * fork moved on to, the child proposals start from there. An interest cut
+   * keeps these, so every step goes where it would without the cut.
+   */
+  stepsIn(full: Simplified<T>): number[] {
+    if (this.f < 0 || full.tree !== this.s.tree || !full.navigable(this.f)) return [];
+    const s = this.s, pv = this.pv, nx = this.nx, out = this.pr >= 0 ? [this.pr] : [];
+    this.s = full;
+    try {
+      this.neighbours();
+      const fork = this.atFork(), walking = this.mid && !fork;
+      for (const [t, d] of [[this.pv, -1], [this.nx, 1]] as const) {
+        if (t < 0) continue;
+        out.push(t);
+        // A fork moved on to stays a fork, and its first proposal shows.
+        if (!walking && full.effParent[t] !== this.f && !full.terminal[t]) {
+          const ks = full.effChildren(t);
+          out.push(d > 0 ? ks[0]! : ks[ks.length - 1]!);
+        }
+      }
+    } finally {
+      this.s = s;
+      this.pv = pv;
+      this.nx = nx;
+    }
+    return out;
+  }
+
+  /**
+   * Show the same tree cut differently, keeping the run of sideways moves
+   * and the level, when the focus, spine and proposal are all still shown;
+   * else as `update`. Returns whether anything changed.
+   */
+  recut(simplified: Simplified<T>): boolean {
+    const shown = (i: number) => i < 0 || simplified.navigable(i);
+    if (simplified.tree !== this.s.tree || this.f < 0 || !shown(this.f) || !shown(this.sp) || !shown(this.pr) || simplified.y[this.f] !== this.s.y[this.f]) return this.update(simplified);
+    // Memory below the spine's end that was cut away (or the end was a folded fork), and now leads
+    // on down: follow it, as `update` does, keeping the run.
+    const s = this.s, wasCut = this.remembered(this.sp) < 0 || (this.sp >= 0 && s.terminal[this.sp] === 1);
+    this.s = simplified;
+    const r = this.remembered(this.sp);
+    this.s = s;
+    return this.changes(() => {
+      this.s = simplified;
+      if (wasCut && this.pr < 0 && r >= 0 && r !== this.sp) this.setSpineEnd(r);
+      this.neighbours();
+    });
+  }
+
   toChild(): boolean {
     const c = this.childTarget;
     return c >= 0 && this.focusOn(c);

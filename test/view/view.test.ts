@@ -279,7 +279,7 @@ describe('interest cut', () => {
   }
 
   it('folds detail away, and cuts again around each new focus', async () => {
-    const { view } = makeView(big, { interest: { volume: -18 } });
+    const { view } = makeView(big, { interest: { volume: -18 }, wrap: true });
     await settle();
     const hiddenCount = () => Array.from(view.simplified.hidden).filter(Boolean).length;
     expect(hiddenCount()).toBeGreaterThan(0);
@@ -292,6 +292,59 @@ describe('interest cut', () => {
     expect(Array.from(view.simplified.hidden)).not.toEqual(first);
     view.setOptions({ interest: { volume: -Infinity } });
     expect(hiddenCount()).toBe(0);
+  });
+
+  // Seeded presses, mostly sideways, so runs build up and retrace.
+  function presses(count: number, seed: number) {
+    const dirs = ['prev', 'next', 'prev', 'next', 'prev', 'next', 'child', 'parent'] as const, out: (typeof dirs)[number][] = [];
+    for (let k = 0, x = seed; k < count; k++) {
+      x = (x * 1103515245 + 12345) % 2 ** 31;
+      out.push(dirs[x % dirs.length]!);
+    }
+    return out;
+  }
+
+  it('leaves every step where it would be without the cut', async () => {
+    const configs = [{}, { wrap: true }, { midBranch: true }, { midBranch: true, sideways: 'depth' as const }, { midBranch: true, wrap: true }];
+    for (const [c, opts] of configs.entries()) {
+      const plain = makeView(big, { ...opts, duration: 0 }).view, cut = makeView(big, { ...opts, duration: 0, interest: { volume: -18 } }).view;
+      await settle();
+      let differs = false;
+      for (const d of presses(400, c + 1)) {
+        expect([cut.move(d), d]).toEqual([plain.move(d), d]);
+        const at = (v: typeof plain) => [v.focus, v.spine, v.navigator.proposal, v.navigator.focusDistance, v.navigator.cutDistance];
+        expect(at(cut)).toEqual(at(plain));
+        differs ||= cut.simplified.hidden.some(Boolean);
+      }
+      // The cut was cutting all along.
+      expect(differs).toBe(true);
+      // And a run of sideways moves retraces exactly.
+      const start = [cut.focus, cut.spine, cut.navigator.proposal];
+      const moved = presses(12, c + 7).map(() => cut.move('next'));
+      for (const m of moved.reverse()) if (m) cut.move('prev');
+      expect([cut.focus, cut.spine, cut.navigator.proposal]).toEqual(start);
+    }
+  });
+
+  it('retraces sideways runs past forks that remember a choice', async () => {
+    const options = optionsTree('v'), settings = new Memory(optionDefaults(options));
+    const { view } = makeView(options, { memory: settings, order: 'insertion', orientation: 'right', interest: { volume: -6 }, lens: { depth: 2.5, leaf: 1.25 }, duration: 0 });
+    await settle();
+    view.focusOn(options.indexOf('v/navigation/wrap'));
+    const at = () => [view.focus, view.spine, view.navigator.proposal];
+    // Focusing a setting folded away leads the spine down to its value.
+    expect(view.spine).toBe(options.indexOf('v/navigation/wrap/false'));
+    // From one group across the next ones, then back: each step back restores the state before the step out.
+    view.focusOn(options.indexOf('v/camera'));
+    const states = [at()];
+    for (let k = 0; k < 8; k++) {
+      expect(view.move('next')).toBe(true);
+      states.push(at());
+    }
+    for (let k = 7; k >= 0; k--) {
+      view.move('prev');
+      expect(at()).toEqual(states[k]);
+    }
   });
 
   it('cuts around a folded node to focus it', async () => {

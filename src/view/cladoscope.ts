@@ -39,8 +39,9 @@ export interface CladoscopeOptions<T> {
    * Fold away detail far from the focus: each node's level in dB, from its
    * branch length and how far it is from the focus's path (see
    * `interestLevels`), is cut below `volume`, again whenever the focus moves.
-   * The path through the focus to the spine's end, and the nearest siblings
-   * of the focus and the end, always stay. A folded fork shows
+   * The path through the focus to the spine's end, the nearest siblings of
+   * the focus and the end, and wherever the next sideways move would go
+   * without the cut, always stay. A folded fork shows
    * what it hides as a haze, denser the more it hides. Off when left out or
    * at a volume of -Infinity.
    */
@@ -359,6 +360,8 @@ export class Cladoscope<T = unknown> {
   private ghostEnd = -1;
   private busyUntil = 0;
   private readonly cut = new InterestCut();
+  // With a cut, the tree simplified without it, where navigation's next steps are found.
+  private uncut: Simplified<T> | null = null;
   private shortest: { of: unknown; length: number } = { of: null, length: Infinity };
   // Measured label widths by text, and the widest tip label of a simplified tree.
   private readonly textWidths = new Map<string, number>();
@@ -548,8 +551,14 @@ export class Cladoscope<T = unknown> {
   move(direction: Direction): boolean {
     const n = this.nav;
     const changed = { parent: () => n.toParent(), child: () => n.toChild(), prev: () => n.toPrev(), next: () => n.toNext(), root: () => n.toRoot() }[direction]();
-    if (direction === 'child' && this.opts.activate) return this.activated(changed);
-    if (changed) this.navigated();
+    // Up or down with nowhere to go ends a run of sideways moves, and sets the level from here.
+    const ended = !changed && (direction === 'parent' || direction === 'child') && n.cancelRun();
+    if (direction === 'child' && this.opts.activate) {
+      const ran = this.activated(changed);
+      if (ended) this.navigated();
+      return ran || ended;
+    }
+    if (changed || ended) this.navigated();
     return changed;
   }
 
@@ -764,6 +773,7 @@ export class Cladoscope<T = unknown> {
     const same = this.nav && this.nav.simplified.tree === tree;
     this.cut.aim(same ? this.nav.focus : -1, same ? this.memoryEnd(this.nav.spine) : -1, same ? this.focusDepth(this.nav.focus) : undefined);
     this.simplified_ = simplify(this.ordering_, this.simplifyOptions());
+    this.uncut = this.interested() ? simplify(this.ordering_, this.simplifyOptions(false)) : null;
     this.clades = this.opts.colourClades === false ? new Int16Array(tree.size).fill(-1) : topClades(this.ordering_);
     if (!this.nav)
       this.nav = new Navigator(this.simplified_, {
@@ -885,10 +895,10 @@ export class Cladoscope<T = unknown> {
   }
 
   // The view's snap setting, applied over the consumer's simplify options.
-  private simplifyOptions(): SimplifyOptions {
+  private simplifyOptions(cut = true): SimplifyOptions {
     const snap = this.snapSpacing(this.opts), root = this.opts.root, base = this.opts.simplify ?? {};
     const out: SimplifyOptions = { ...base, ...(snap ? { snap } : {}), ...(root !== undefined ? { root } : {}) };
-    const prune = this.cut.prune(this.ordering_, this.opts.interest, this.opts.lens, root, base.prune);
+    const prune = cut && this.cut.prune(this.ordering_, this.opts.interest, this.opts.lens, root, base.prune);
     if (prune) out.prune = prune;
     return out;
   }
@@ -897,12 +907,13 @@ export class Cladoscope<T = unknown> {
     return cutting(this.opts.interest);
   }
 
-  // Cut again around the focus and the spine's remembered end (or `at`), if either has moved since the last cut.
+  // Cut again around the focus and the spine's remembered end (or `at`), keeping where the next
+  // steps go, if any of them has moved since the last cut.
   private recut(at = this.nav.focus, spine = this.memoryEnd(this.nav.spine >= 0 ? this.nav.spine : at)): void {
-    const depth = this.focusDepth(at);
-    if (!this.interested() || !this.cut.aim(at, spine, depth)) return;
+    const depth = this.focusDepth(at), steps = this.uncut && at === this.nav.focus ? this.nav.stepsIn(this.uncut) : [];
+    if (!this.interested() || !this.cut.aim(at, spine, depth, steps)) return;
     this.simplified_ = simplify(this.ordering_, this.simplifyOptions());
-    this.nav.update(this.simplified_);
+    this.nav.recut(this.simplified_);
     this.cut.measure(this.tree_, this.simplified_.hidden);
   }
 

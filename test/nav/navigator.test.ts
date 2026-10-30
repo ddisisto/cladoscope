@@ -209,6 +209,18 @@ describe('Navigator on a small tree', () => {
     expect(nav.midBranch).toBe(true);
   });
 
+  it('ends a run of sideways moves when up or down has nowhere to go', () => {
+    const { nav, state, ix } = setup({}, 'cut', false);
+    nav.focusOn(ix('b'));
+    nav.toNext();
+    expect(state()).toEqual({ focus: 'c', spine: 'c', prev: 'b', next: 'c1' });
+    // Down from a fork with nothing proposed goes nowhere; the way back is now the next fork, not the run.
+    expect(nav.toChild()).toBe(false);
+    expect(nav.cancelRun()).toBe(true);
+    expect(state()).toEqual({ focus: 'c', spine: 'c', prev: 'a', next: 'c1' });
+    expect(nav.cancelRun()).toBe(false);
+  });
+
   it('goes from partway up a branch to its node, then sideways at the node\'s depth', () => {
     const { nav, state, ix, key } = setup();
     nav.focusOn(ix('a2'), { at: 1.5 });

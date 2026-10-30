@@ -30,9 +30,10 @@ const DEFAULT_FALLOFF = 6;
  * Every node's level in dB from `focus`, with the spine ending at `spine`
  * (inside the focus; the focus itself if left out): Infinity for the kept
  * nodes (the path, and the nearest siblings of the focus and the spine's
- * end), -Infinity for zero-length branches.
+ * end, and any in `keep`, with their paths); a zero-length branch takes
+ * its fork's level.
  */
-export function interestLevels<T>(ordering: Ordering<T>, focus: number, opts: { spine?: number; falloff?: number; gain?: (i: number) => number } = {}): Float64Array {
+export function interestLevels<T>(ordering: Ordering<T>, focus: number, opts: { spine?: number; falloff?: number; gain?: (i: number) => number; keep?: ArrayLike<number> } = {}): Float64Array {
   const tree = ordering.tree, n = tree.size, out = new Float64Array(n), falloff = opts.falloff ?? DEFAULT_FALLOFF, gain = opts.gain;
   if (!n) return out;
   let unit = 0;
@@ -51,6 +52,8 @@ export function interestLevels<T>(ordering: Ordering<T>, focus: number, opts: { 
     neighbours(focus);
     neighbours(sp);
   }
+  // Nodes kept besides (normally where navigation's next steps go), with the path down to them.
+  if (opts.keep) for (let j = 0; j < opts.keep.length; j++) for (let a = opts.keep[j]!; a >= 0 && a < n && !kept[a]; a = tree.parent(a)) kept[a] = 1;
   // Forks between each node and the path; parents come before their children.
   const away = new Int32Array(n);
   for (let i = 0; i < n; i++) {
@@ -72,7 +75,7 @@ export function interestLevels<T>(ordering: Ordering<T>, focus: number, opts: { 
 }
 
 /** The `prune` predicate for a cut at `volume` around `focus` (see `SimplifyOptions.prune`). */
-export function interestPrune<T>(ordering: Ordering<T>, focus: number, opts: InterestOptions & { spine?: number; gain?: (i: number) => number }): (i: number) => boolean {
+export function interestPrune<T>(ordering: Ordering<T>, focus: number, opts: InterestOptions & { spine?: number; gain?: (i: number) => number; keep?: ArrayLike<number> }): (i: number) => boolean {
   const levels = interestLevels(ordering, focus, opts);
   return (i) => levels[i]! < opts.volume;
 }
