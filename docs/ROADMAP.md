@@ -6,14 +6,13 @@ What's next, in order. One line per item, linking to the design docs for detail.
 
 The page as a tree ([ui](design/ui.md#the-page)):
 
-1. **Natural size:** tip-label margins measured, then `size: 'natural'`, a view taking the height its shown tree needs ([geometry](design/geometry.md#camera)).
-2. **Page layout:** title, collapsible column with section headings, main filling the rest; the Page section's buttons replace the HTML ones; the twin view goes.
-3. **Dataset section:** the recipe as a tree, replacing the selects and buttons.
-4. **Toolbox:** the bend dial moves in.
-5. **Context menu:** a dimmed pop-up beside its target, with the options panel as *edit*; the Options section goes.
-6. **View chrome:** main's title, a "?" for help, an optional hover box; the status bar goes.
+1. **Page layout:** title, collapsible column with section headings, main filling the rest; the Page section's buttons replace the HTML ones; the twin view goes.
+2. **Dataset section:** the recipe as a tree, replacing the selects and buttons.
+3. **Toolbox:** the bend dial moves in.
+4. **Context menu:** a dimmed pop-up beside its target, with the options panel as *edit*; the Options section goes.
+5. **View chrome:** main's title, a "?" for help, an optional hover box; the status bar goes.
 
-Return to the parent fork (controls rework) may slot in after 3, once there are many small controls.
+Return to the parent fork (controls rework) may slot in after 2, once there are many small controls.
 
 ## Next
 
