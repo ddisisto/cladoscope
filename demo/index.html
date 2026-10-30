@@ -34,6 +34,10 @@
       /* The views read --cladoscope-* properties from their containers. */
       .view { --cladoscope-background: var(--panel); position: relative; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
       .view:focus-within { border-color: var(--muted); }
+      /* Pop-outs (see `popOut`) blend into the page at rest and are boxed while open. */
+      [data-popout] { --cladoscope-background: transparent; border-radius: 6px; overflow: hidden; transition: box-shadow .15s; }
+      [data-popout="open"] { --cladoscope-background: var(--panel); box-shadow: 0 0 0 1px var(--rule), 0 8px 24px rgb(0 0 0 / .18); }
+      #dataset { position: relative; max-height: 90px; }
       /* Small views take their natural height, up to a cap. */
       #page { max-height: 120px; }
       #opts { max-height: 70vh; }
@@ -62,27 +66,12 @@
         </section>
         <section>
           <h2>Dataset</h2>
-          <div class="row">
-            <select id="shape" aria-label="Tree shape">
-              <option value="bd" selected>Birth–death</option>
-              <option value="rates">Uneven rates</option>
-              <option value="random">Random lengths</option>
-              <option value="burst">Bursts</option>
-              <option value="comb">Comb</option>
-              <option value="ultra">Clustering</option>
-              <option value="coal">Coalescent</option>
-              <option value="nary">Wide forks</option>
-              <option value="chains">Token trie</option>
-              <option value="flat">Directory</option>
-            </select>
-            <select id="size" aria-label="Leaves"><option>30</option><option selected>120</option><option>500</option><option>2000</option><option>10000</option></select>
-            <button id="reseed" type="button">New tree</button>
-          </div>
+          <div id="dataset"></div>
         </section>
         <section>
           <h2>Toolbox</h2>
           <div class="row">
-            <div class="dial-wrap" title="Bend"><div id="dialWindow" class="view"></div></div>
+            <div class="dial-wrap" title="Bend"><div id="dialWindow"></div></div>
             <button id="fitFocus" type="button">Fit focus</button><button id="fitAll" type="button">Fit all</button>
           </div>
           <label class="check"><input type="checkbox" id="branchLabels" /> branch labels in lanes</label>

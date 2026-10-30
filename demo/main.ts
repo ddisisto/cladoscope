@@ -1,27 +1,49 @@
 // Bare demo for the view, built on the public API.
 import { Cladoscope, Memory, fromHierarchy, type CladoscopeOptions, type NodeKey, type Tree } from '../src/index.js';
-import { bindOptions, dial as makeDial, navList, optionDefaults, optionLabel, optionsTree, type OptionNode } from '../src/ui/index.js';
+import { bindOptions, dial as makeDial, navList, optionDefaults, optionLabel, optionsTree, popOut, type OptionNode } from '../src/ui/index.js';
 import { DEFAULTS } from './defaults.js';
 import { generate, type GenNode, type Shape } from '../test/fixtures/generators.js';
 
 const $ = <E extends HTMLElement>(id: string) => document.getElementById(id) as E;
 let seed = 7;
 
-const newTree = () => generate($<HTMLSelectElement>('shape').value as Shape, +$<HTMLSelectElement>('size').value, seed);
+// The dataset's recipe, as a tree of settings: a shape, a leaf count on a log scale (tiered by
+// length like the options tree: powers of ten, then 2 and 5, then the rest) and an action for a
+// new seed.
+const SHAPES: [Shape, string][] = [['bd', 'Birth–death'], ['rates', 'Uneven rates'], ['burst', 'Bursts'], ['comb', 'Comb'], ['nary', 'Wide forks'], ['flat', 'Directory']];
+const LEAVES = [10, 15, 20, 30, 50, 70, 100, 150, 200, 300, 500, 700, 1000, 1500, 2000, 3000, 5000, 7000, 10000];
+const leafTier = (n: number) => ([10, 100, 1000, 10000].includes(n) ? 0 : [20, 50, 200, 500, 2000, 5000].includes(n) ? 1 : 2);
+const datasetTree = fromHierarchy<OptionNode>({
+  key: 'dataset',
+  label: 'Dataset',
+  children: [
+    { key: 'dataset/shape', label: 'Shape', option: 'shape', children: SHAPES.map(([v, label]) => ({ key: `dataset/shape/${v}`, label, value: v, ...(v === 'bd' ? { default: true as const } : {}) })) },
+    {
+      key: 'dataset/leaves', label: 'Leaves', option: 'leaves',
+      children: LEAVES.map((n) => ({ key: `dataset/leaves/${n}`, label: n >= 1000 ? `${n / 1000}k` : String(n), value: n, length: Math.pow(2, -1.5 * leafTier(n)), ...(n === 100 ? { default: true as const } : {}) })),
+    },
+    { key: 'dataset/new', label: 'New tree', length: 0 },
+  ],
+}, { key: (d) => d.key, length: (d) => d.length ?? 1 });
+const recipe = () => {
+  const of = (k: string) => datasetTree.datum(datasetTree.indexOf(settings.get(k) ?? ''))?.value;
+  return { shape: (of('dataset/shape') ?? 'bd') as Shape, leaves: Number(of('dataset/leaves') ?? 100) };
+};
+const newTree = () => generate(recipe().shape, recipe().leaves, seed);
 // One memory per generated tree, so going back to a shape, size and seed finds the spine where it was left.
 const memories = new Map<string, Memory>();
 const memory = () => {
-  const id = [$<HTMLSelectElement>('shape').value, $<HTMLSelectElement>('size').value, seed].join();
+  const { shape, leaves } = recipe(), id = [shape, leaves, seed].join();
   if (!memories.has(id)) memories.set(id, new Memory());
   return memories.get(id)!;
 };
 
 // Every element's settings live in one memory, under its own prefix: the main view, the options
-// panel and the bend dial. The demo's defaults are seeded first, then the library's, then what was
-// saved last time is applied over them.
-const elements = ['main', 'panel', 'dial'] as const;
+// panel, the bend dial and the dataset's recipe. The demo's defaults are seeded first, then the
+// library's, then what was saved last time is applied over them.
+const elements = ['main', 'panel', 'dial', 'dataset'] as const;
 type Element = (typeof elements)[number];
-const trees = Object.fromEntries(elements.map((id) => [id, optionsTree(id)])) as Record<Element, Tree<OptionNode>>;
+const trees = { ...Object.fromEntries((['main', 'panel', 'dial'] as const).map((id) => [id, optionsTree(id)])), dataset: datasetTree } as Record<Element, Tree<OptionNode>>;
 const libraryDefaults = new Map(elements.flatMap((id) => optionDefaults(trees[id])));
 const defaultsFor = (id: Element): [NodeKey, NodeKey][] => {
   const m = new Map(optionDefaults(trees[id]));
@@ -146,9 +168,20 @@ const reload = () => {
   mainBinding.apply();
   readout();
 };
-$('shape').addEventListener('change', reload);
-$('size').addEventListener('change', reload);
-$('reseed').addEventListener('click', () => {
+// The dataset section: the recipe in a pop-out that grows over the sections below while in use.
+// It looks like the options panel, but with no floor to the fitted volume, so growing shows more.
+const dataset = popOut($('dataset'), (host) => navList(host, datasetTree, settings, {
+  ...PAGE_CONTROL, orientation: 'right', wheel: 'navigate', nearest: true,
+  lens: { depth: 1.5, leaf: 1.25, shape: 'smooth', centre: 'pointer' }, interest: { volume: -Infinity, fit: true },
+}));
+let made = [recipe().shape, recipe().leaves].join();
+settings.on('change', () => {
+  const now = [recipe().shape, recipe().leaves].join();
+  if (now === made) return;
+  made = now;
+  reload();
+});
+dataset.view.on('activate', () => {
   seed++;
   reload();
 });
@@ -157,7 +190,7 @@ $('reseed').addEventListener('click', () => {
 // look comes from its settings, under `dial/`.
 const dial = makeDial($('dialWindow'), trees.main, 'main/layout/bend', settings, { duration: 260 });
 bindOptions(dial.view, trees.dial, settings);
-Object.assign(window, { dialView: dial.view });
+Object.assign(window, { dialView: dial.view, dataset });
 
 $('branchLabels').addEventListener('change', (e) => {
   const on = (e.target as HTMLInputElement).checked;
