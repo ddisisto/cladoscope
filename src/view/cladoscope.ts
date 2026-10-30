@@ -206,7 +206,7 @@ export interface DrawOptions {
   /** Line widths for branches and the spine, as a multiple of their usual widths. Defaults to 1. */
   weight?: number;
   /**
-   * Room around the plot: true for room to fit the axis and tip labels,
+   * Room around the plot: true for room to fit the axis and the widest tip label,
    * false for a small inset, or pixels on every side.
    */
   margins?: boolean | number;
@@ -265,18 +265,23 @@ export interface CladoscopeEvents {
 
 type Listeners = { [K in keyof CladoscopeEvents]: Set<(e: CladoscopeEvents[K]) => void> };
 
-/** Margins around the plot, in CSS pixels, leaving room for axis and leaf labels unless set. */
-function margins(o: Orientation, strip: boolean, set: boolean | number = true) {
+/**
+ * Margins around the plot, in CSS pixels, leaving room for the axis and, on
+ * their side of a strip, for tip labels reaching `labels` past the tips,
+ * unless set.
+ */
+function margins(o: Orientation, strip: boolean, set: boolean | number = true, labels = 0) {
   if (set !== true) {
     const m = set === false ? 8 : Math.max(0, set);
     return { left: m, right: m, top: m, bottom: m };
   }
   if (!strip) return { left: 72, right: 72, top: 72, bottom: 72 };
+  const tips = Math.max(14, labels);
   switch (o) {
-    case 'down': return { left: 52, right: 22, top: 30, bottom: 62 };
-    case 'up': return { left: 52, right: 22, top: 62, bottom: 30 };
-    case 'right': return { left: 28, right: 70, top: 36, bottom: 14 };
-    case 'left': return { left: 70, right: 28, top: 36, bottom: 14 };
+    case 'down': return { left: 52, right: 22, top: 30, bottom: tips };
+    case 'up': return { left: 52, right: 22, top: tips, bottom: 30 };
+    case 'right': return { left: 28, right: tips, top: 36, bottom: 14 };
+    case 'left': return { left: tips, right: 28, top: 36, bottom: 14 };
   }
 }
 
@@ -342,6 +347,9 @@ export class Cladoscope<T = unknown> {
   private busyUntil = 0;
   private readonly cut = new InterestCut();
   private shortest: { of: unknown; length: number } = { of: null, length: Infinity };
+  // Measured label widths by text, and the widest tip label of a simplified tree.
+  private readonly textWidths = new Map<string, number>();
+  private widest: { of: unknown; px: number } = { of: null, px: 0 };
   // The simplified tree the layout was made for.
   private laidOut: Simplified<T> | null = null;
   /** Pointer position over the canvas, or null when it is away; a pointer-centred lens follows it. */
@@ -453,6 +461,7 @@ export class Cladoscope<T = unknown> {
   /** Read the theme again, e.g. after the page's `--cladoscope-*` properties change. */
   refreshTheme(): void {
     this.theme = resolveTheme(this.container, this.opts.scheme, this.opts.theme);
+    this.forgetLabels();
     this.kick();
   }
 
@@ -469,6 +478,7 @@ export class Cladoscope<T = unknown> {
     const pinned = this.focusScreen();
     this.opts = { ...prev, ...next };
     if ('theme' in next || 'scheme' in next) this.refreshTheme();
+    else if ('label' in next) this.forgetLabels();
     if (next.duration !== undefined) this.duration = next.duration;
     if ('keyboard' in next) this.canvas.tabIndex = next.keyboard === false ? -1 : 0;
     if (next.sideways && next.sideways !== prev.sideways) this.nav.setSideways(next.sideways);
@@ -476,7 +486,7 @@ export class Cladoscope<T = unknown> {
     if ('wrap' in next && !!next.wrap !== !!prev.wrap) this.nav.setWrap(!!next.wrap);
     // A new orientation turns the whole picture, and a new anchor changes what the camera means,
     // so start again from fitting everything.
-    const refit = (['orientation', 'depthAxis', 'anchor', 'spineAt', 'root'] as const).some((k) => k in next && next[k] !== prev[k]) || ('draw' in next && next.draw?.margins !== prev.draw?.margins);
+    const refit = (['orientation', 'depthAxis', 'anchor', 'spineAt', 'root'] as const).some((k) => k in next && next[k] !== prev[k]) || ('draw' in next && (next.draw?.margins !== prev.draw?.margins || next.draw?.tipLabels !== prev.draw?.tipLabels));
     if (refit) this.atFit = true;
     // The grid spacing only changes the drawing, unless forks snap to it.
     const resnap = this.snapSpacing(prev) !== this.snapSpacing(this.opts);
@@ -485,6 +495,8 @@ export class Cladoscope<T = unknown> {
     if ('order' in next || 'simplify' in next || recut || ('root' in next && next.root !== prev.root) || resnap) this.rebuild(true);
     else if (next.bend !== undefined || refit || ('trace' in next && next.trace !== prev.trace) || ('spineWidth' in next && next.spineWidth !== prev.spineWidth) || ('draw' in next && (next.draw?.lines === 'gutter') !== (prev.draw?.lines === 'gutter'))) this.relayout(true);
     else if ('lens' in next || 'midBranch' in next) this.retargetLens(true);
+    // Labels set the margin they reach into.
+    if (('label' in next || 'activate' in next) && this.atFit) this.animateCamera(this.fitAllCamera());
     if (!this.atFit && pinned && next.bend !== undefined && next.bend !== prev.bend) {
       const now = this.focusScreen()!;
       this.animateCamera({ ...this.camTo, x: this.camTo.x + pinned[0] - now[0], y: this.camTo.y + pinned[1] - now[1] });
@@ -908,8 +920,38 @@ export class Cladoscope<T = unknown> {
   }
 
   private frame(bend = this.scTo.bend): Frame {
-    const m = margins(this.opts.orientation ?? 'down', bend < STRIP, this.opts.draw?.margins);
+    const strip = bend < STRIP, m = margins(this.opts.orientation ?? 'down', strip, this.opts.draw?.margins, strip ? this.labelReach() : 0);
     return { left: m.left, top: m.top, width: Math.max(1, this.width - m.left - m.right), height: Math.max(1, this.height - m.top - m.bottom) };
+  }
+
+  // How far tip labels reach past their tips: the widest shown, measured in the spine's bold
+  // font, with room for a button's edge, capped at a third of the view along the depth axis.
+  private labelReach(): number {
+    if (this.opts.draw?.tipLabels === false) return 0;
+    const s = this.laidOut ?? this.simplified_;
+    if (this.widest.of !== s) {
+      const c = this.ctx, tree = this.tree_, label = this.opts.label, seen = this.textWidths;
+      // Text measured once is kept; a growing tree's labels shouldn't grow the cache without end.
+      if (seen.size > 50_000) seen.clear();
+      c.save();
+      c.font = `600 11px ${this.theme.monoFont}`;
+      let px = 0;
+      for (const i of s.terminals) {
+        const text = label ? label(i, tree) : String(tree.key(i));
+        let w = seen.get(text);
+        if (w === undefined) seen.set(text, (w = c.measureText(text).width));
+        px = Math.max(px, w);
+      }
+      c.restore();
+      this.widest = { of: s, px };
+    }
+    const o = this.opts.orientation ?? 'down', across = o === 'down' || o === 'up' ? this.height : this.width;
+    return Math.min(7 + this.widest.px + (this.opts.activate ? 5 : 0) + 6, across / 3);
+  }
+
+  private forgetLabels(): void {
+    this.textWidths.clear();
+    this.widest = { of: null, px: 0 };
   }
 
   private animateCamera(to: Camera, animate = true): void {
@@ -1030,12 +1072,17 @@ export class Cladoscope<T = unknown> {
   private resize(): void {
     const r = this.container.getBoundingClientRect();
     this.dpr = window.devicePixelRatio || 1;
+    const before = this.frame();
     this.width = Math.max(1, r.width);
     this.height = Math.max(1, r.height);
     this.canvas.width = Math.round(this.width * this.dpr);
     this.canvas.height = Math.round(this.height * this.dpr);
     this.setGhost(-1);
-    if (this.atFit) this.animateCamera(this.fitAllCamera(), false);
+    // A frame that hasn't changed keeps the camera's transition running.
+    const after = this.frame();
+    if (this.atFit && (['left', 'top', 'width', 'height'] as const).some((k) => before[k] !== after[k])) this.animateCamera(this.fitAllCamera(), false);
+    // Resizing the canvas clears it; draw now, so no blank frame shows.
+    this.draw();
     this.kick();
   }
 

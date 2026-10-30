@@ -379,3 +379,18 @@ describe('bound options', () => {
     expect(view.focus).toBeGreaterThanOrEqual(0);
   });
 });
+
+describe('size', () => {
+  // The fake canvas measures 6 px a letter.
+  const tipEnd = (view: { lane(i: number): { end: [number, number] } | null }, k: string) => view.lane(ix(k))!.end[0];
+
+  it('leaves room past the tips for the widest label, up to a third of the view', async () => {
+    const { view } = makeView(tree, { orientation: 'right', duration: 0, label: (i) => (tree.key(i) === 'd' ? 'x'.repeat(12) : 'b') });
+    await settle();
+    expect(tipEnd(view, 'd') + 7 + 72).toBeLessThanOrEqual(400);
+    expect(tipEnd(view, 'd') + 7 + 72).toBeGreaterThan(380);
+    view.setOptions({ label: (i) => (tree.key(i) === 'd' ? 'x'.repeat(60) : 'b') });
+    await settle();
+    expect(tipEnd(view, 'd')).toBeCloseTo((400 * 2) / 3, 0);
+  });
+});
