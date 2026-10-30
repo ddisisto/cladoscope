@@ -76,6 +76,6 @@ column  |
 - **Context menu** on any element: a pop-up beside its target, dimming everything else until dismissed (Esc or a click outside), built from zero-length buttons: *edit* (the options panel for that element, in the pop-up), *reset this*, *copy config*, *paste config*; later *save / save as / load* templates. Fit focus and fit all go in main's.
 - **Titles and labels:** section headings and control labels are plain HTML for now. Main is titled for the data it shows, which scales to tabs later.
 - **View chrome** on main: its title in a corner, a dim "?" holding the help text, and optionally the hover info in a small box in a corner; the status bar goes.
-- **Natural size:** each small view sizes itself to its tree (item count and label widths), so sections stack without clipping.
+- **Natural size:** each small view takes the height its shown tree needs (item count and label widths; see [geometry](geometry.md#camera)), so sections stack without clipping; the column sets the width, and scrolls when the sections overflow it.
 - **Escapes:** Esc and a click outside dismiss a pop-up; Ctrl+Shift+Backspace resets the panel; the title brings the column back.
 - The twin view and its controls go: they spiked shared memory and subtree views, which have landed.

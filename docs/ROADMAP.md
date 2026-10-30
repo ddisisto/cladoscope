@@ -6,7 +6,7 @@ What's next, in order. One line per item, linking to the design docs for detail.
 
 The page as a tree ([ui](design/ui.md#the-page)):
 
-1. **Natural size:** a view sizes itself to its tree, from item count and label widths, so labels stop clipping and small views can stack.
+1. **Natural size:** tip-label margins measured, then `size: 'natural'`, a view taking the height its shown tree needs ([geometry](design/geometry.md#camera)).
 2. **Page layout:** title, collapsible column with section headings, main filling the rest; the Page section's buttons replace the HTML ones; the twin view goes.
 3. **Dataset section:** the recipe as a tree, replacing the selects and buttons.
 4. **Toolbox:** the bend dial moves in.
@@ -28,7 +28,7 @@ Return to the parent fork (controls rework) may slot in after 3, once there are 
 ## Later
 
 - **Ghost as a full diff:** preview everything a click would change except the camera, old positions in dim red, new in ink; gains substance with the lens and the interest cut ([navigation](design/navigation.md#ghost-spine)).
-- **Size constraints:** text size, pixels per slot and similar as options the layout and camera respect, rather than everything scaling to fit.
+- **Size constraints:** text size, pixels per slot and similar as options the layout and camera respect, rather than everything scaling to fit; zoom snapping to the natural scale; natural size for bent views, and under the lens, so the item pointed at is larger than those at the edge.
 - **A depth lens centred on the focus** lurches the picture when a click lands deep along a branch; the log axis sidesteps it for dials.
 - **Tuning by eye:** the haze's look; volumes.
 - **Camera:** geometric blending of fit-scale changes; two-finger touch pinch.
