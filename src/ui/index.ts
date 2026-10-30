@@ -2,5 +2,5 @@
 // change, and templates for controls made of them.
 export { bindOptions, optionDefaults, optionsHierarchy, optionsTree, readOptions } from './options.js';
 export type { Configurable, OptionControl, OptionNode, OptionValue, OptionsBinding } from './options.js';
-export { dial, navList, optionLabel } from './templates.js';
-export type { Dial, DialOptions } from './templates.js';
+export { dial, navList, optionLabel, popOut } from './templates.js';
+export type { Dial, DialOptions, PopOut, PopOutOptions } from './templates.js';

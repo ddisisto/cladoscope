@@ -28,20 +28,37 @@ export class FakeElement {
 
   constructor(private readonly rect?: { width: number; height: number }) {}
 
-  addEventListener(type: string, fn: Listener, opts?: { signal?: AbortSignal }): void {
-    if (!this.listeners.has(type)) this.listeners.set(type, new Set());
-    this.listeners.get(type)!.add(fn);
-    opts?.signal?.addEventListener('abort', () => this.listeners.get(type)?.delete(fn));
+  addEventListener(type: string, fn: Listener, opts?: { signal?: AbortSignal; capture?: boolean }): void {
+    const k = opts?.capture ? `${type}:capture` : type;
+    if (!this.listeners.has(k)) this.listeners.set(k, new Set());
+    this.listeners.get(k)!.add(fn);
+    opts?.signal?.addEventListener('abort', () => this.listeners.get(k)?.delete(fn));
   }
   removeEventListener(type: string, fn: Listener): void {
     this.listeners.get(type)?.delete(fn);
   }
-  /** Calls the listeners with a plain event object; returns whether one prevented the default. */
+  /**
+   * Calls the listeners with a plain event object: ancestors' capturing listeners first, outermost
+   * first, then this element's, then, with `bubbles`, the ancestors' others. Returns whether one
+   * prevented the default.
+   */
   dispatch(type: string, init: Record<string, unknown> = {}): boolean {
     let prevented = false;
-    const e = { type, timeStamp: performance.now(), preventDefault: () => (prevented = true), ...init };
-    for (const fn of [...(this.listeners.get(type) ?? [])]) fn(e as never);
+    const e = { type, target: this, timeStamp: performance.now(), preventDefault: () => (prevented = true), ...init };
+    const up: FakeElement[] = [];
+    for (let p = this.parent; p; p = p.parent) up.push(p);
+    const call = (el: FakeElement, k: string) => {
+      for (const fn of [...(el.listeners.get(k) ?? [])]) fn(e as never);
+    };
+    for (const el of [...up].reverse()) call(el, `${type}:capture`);
+    call(this, `${type}:capture`);
+    call(this, type);
+    if (init.bubbles) for (const el of up) call(el, type);
     return prevented;
+  }
+  contains(other: unknown): boolean {
+    for (let el = other instanceof FakeElement ? other : null; el; el = el.parent) if (el === this) return true;
+    return false;
   }
   listenerCount(): number {
     let n = 0;
@@ -109,8 +126,8 @@ export function useFakeDom(): void {
   if (!installed) {
     installed = true;
     const g = globalThis as Record<string, unknown>;
-    g.window = { devicePixelRatio: 1 };
-    g.document = { createElement: () => new FakeElement(), activeElement: null };
+    g.window = { devicePixelRatio: 1, innerHeight: 800 };
+    g.document = Object.assign(new FakeElement(), { createElement: () => new FakeElement(), activeElement: null });
     g.ResizeObserver = class {
       observe = noop;
       disconnect = noop;

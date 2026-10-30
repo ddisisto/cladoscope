@@ -720,6 +720,8 @@ export class Cladoscope<T = unknown> {
         this.setGhost(-1);
         this.pointer = null;
         if (this.followsPointer()) this.retargetLens(true);
+        // A cap lowered as the pointer leaves (a pop-out closing) counts in this refit, not another.
+        this.maxHeight = this.heightCap();
         this.cut.hold(false);
         if (this.opts.interest?.fit) this.refit();
         this.sizeBox(true);
@@ -1176,7 +1178,12 @@ export class Cladoscope<T = unknown> {
     if (focused || spined) this.emit('change', { focus, spine });
   }
 
-  private resize(): void {
+  /**
+   * Measure the container again: its size, and its `max-height` as a natural height's cap. The
+   * view follows its container's size by itself; call this after changing the cap when the box
+   * may not resize (a box below the old cap doesn't), as a pop-out does.
+   */
+  resize(): void {
     const r = this.container.getBoundingClientRect();
     this.dpr = window.devicePixelRatio || 1;
     const before = this.frame();

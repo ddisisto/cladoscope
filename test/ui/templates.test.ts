@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Memory } from '../../src/nav/memory.js';
-import { dial, navList } from '../../src/ui/templates.js';
+import { dial, navList, popOut, type PopOut, type PopOutOptions } from '../../src/ui/templates.js';
+import type { OptionNode } from '../../src/ui/options.js';
 import { optionDefaults, optionsTree } from '../../src/ui/options.js';
 import { FakeElement, settle, useFakeDom } from '../view/dom.js';
 
@@ -45,7 +46,7 @@ describe('dial', () => {
     expect([hs.top, hs.height]).toEqual(['-120px', '300px']);
     expect(hs.clipPath).toBe('inset(120px 0 round 0px)');
     d.open();
-    expect(hs.clipPath).toBe('inset(0 round 0px)');
+    expect(hs.clipPath).toBe('inset(-16px)');
   });
 
   it("engages just past the fork, where every value crosses, so nothing moves; and parks on leaving", async () => {
@@ -86,13 +87,13 @@ describe('dial', () => {
     const { d, settings, canvas } = make(), hs = d.view.container.style;
     settings.set('v/layout/bend', 'v/layout/bend/1');
     await Promise.resolve();
-    expect(hs.clipPath).toBe('inset(0 round 0px)');
+    expect(hs.clipPath).toBe('inset(-16px)');
     vi.advanceTimersByTime(800);
     expect(hs.clipPath).toBe('inset(120px 0 round 0px)');
     canvas.dispatch('pointerenter');
     d.view.focusOn(ix('v/layout/bend/0.5'));
     vi.advanceTimersByTime(800);
-    expect(hs.clipPath).toBe('inset(0 round 0px)');
+    expect(hs.clipPath).toBe('inset(-16px)');
     canvas.dispatch('pointerleave');
     expect(hs.clipPath).toBe('inset(120px 0 round 0px)');
   });
@@ -102,5 +103,66 @@ describe('dial', () => {
     expect(frame.childCount).toBe(1);
     d.destroy();
     expect(frame.childCount).toBe(0);
+  });
+});
+
+describe('popOut', () => {
+  // The options tree as a nav list at its natural height, with a fitted volume: a slot capped at
+  // 100 px at rest, opening to 400.
+  const make = (opts: PopOutOptions = {}) => {
+    const settings = new Memory(optionDefaults(options)), slot = new FakeElement({ width: 200, height: 100 });
+    slot.style.maxHeight = '100px';
+    const p = popOut(slot as unknown as HTMLElement, (host) => navList(host, options, settings, { order: 'insertion', orientation: 'right', size: 'natural', interest: { volume: -Infinity, fit: true } }), { cap: 400, ...opts });
+    const host = p.view.container as unknown as FakeElement;
+    return { p, settings, slot, host, canvas: p.view.canvas as unknown as FakeElement };
+  };
+  const shown = (p: PopOut<OptionNode>) => p.view.simplified.termCount(p.view.simplified.root);
+
+  it('grows while engaged, showing more, and blends back at rest', async () => {
+    const { p, host, canvas } = make();
+    await settle();
+    expect(host.style.maxHeight).toBe('100px');
+    expect(host.hasAttribute('data-popout')).toBe(true);
+    const before = shown(p);
+    canvas.dispatch('pointerenter');
+    expect(p.isOpen).toBe(true);
+    expect(host.style.maxHeight).toBe('400px');
+    await settle();
+    expect(shown(p)).toBeGreaterThan(before);
+    canvas.dispatch('pointerleave');
+    expect(p.isOpen).toBe(false);
+    expect(host.style.maxHeight).toBe('100px');
+    await settle();
+    expect(shown(p)).toBe(before);
+  });
+
+  it('closes on Esc and on a press outside, but not on a touch leaving', () => {
+    const { p, canvas } = make();
+    canvas.dispatch('pointerenter');
+    canvas.dispatch('keydown', { key: 'Escape', bubbles: true });
+    expect(p.isOpen).toBe(false);
+    canvas.dispatch('pointerenter', { pointerType: 'touch' });
+    canvas.dispatch('pointerleave', { pointerType: 'touch' });
+    expect(p.isOpen).toBe(true);
+    canvas.dispatch('pointerdown', { pointerType: 'touch' });
+    expect(p.isOpen).toBe(true);
+    (document as unknown as FakeElement).dispatch('pointerdown', { target: new FakeElement() });
+    expect(p.isOpen).toBe(false);
+  });
+
+  it('opens for a moment after a change made elsewhere', async () => {
+    const { p, settings } = make();
+    navList(new FakeElement() as unknown as HTMLElement, options, settings).focusOn(ix('v/layout/bend/1'));
+    await Promise.resolve();
+    expect(p.isOpen).toBe(true);
+    vi.advanceTimersByTime(800);
+    expect(p.isOpen).toBe(false);
+  });
+
+  it('leaves its slot as it found it on destroy', () => {
+    const { p, slot } = make();
+    p.destroy();
+    expect(slot.childCount).toBe(0);
+    expect(slot.style.height ?? '').toBe('');
   });
 });

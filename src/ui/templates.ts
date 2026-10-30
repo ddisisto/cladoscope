@@ -26,6 +26,166 @@ export function navList(container: HTMLElement, tree: Tree<OptionNode>, memory: 
   });
 }
 
+export interface PopOutOptions {
+  /**
+   * How it opens. `grow` (the default): the view's natural height is capped by the slot's
+   * `max-height` at rest and by `cap` while open, so a fitted volume shows more. `reveal`: the view
+   * is always its full size, `extent` times the slot's height and centred on it, and the slot
+   * clips it until it opens, so nothing refits or moves.
+   */
+  mode?: 'grow' | 'reveal';
+  /**
+   * What opens it besides a change of the view's spine, which always does: `engage` (the pointer
+   * over it, or keyboard focus in it; the default), or `change` alone.
+   */
+  opens?: 'engage' | 'change';
+  /** Milliseconds it stays open after a change, unless it's engaged. Defaults to 700. */
+  linger?: number;
+  /** `reveal`: the view's height as a multiple of the slot's. Defaults to 5. */
+  extent?: number;
+  /** `grow`: the cap while open, in pixels. Defaults to the room from the slot's top down to the viewport's bottom edge, or a scrolling ancestor's. */
+  cap?: number;
+}
+
+export interface PopOut<T> {
+  readonly view: Cladoscope<T>;
+  readonly isOpen: boolean;
+  open(): void;
+  close(): void;
+  destroy(): void;
+}
+
+/**
+ * A pop-out: a view in a slot of the page that opens over its neighbours while in use and blends
+ * into the page at rest. `make` builds the view in the host element it's given, which sits in
+ * `slot`; the slot should have a position other than static, and for `reveal` a size.
+ *
+ * The host's `data-popout` attribute is `open` or `closed`, for the page to style: boxed while
+ * open (a background and an edge, as `--cladoscope-background` and a shadow, say, since a border
+ * would change the box) and transparent at rest. It closes when the pointer leaves, on Esc, on a
+ * press outside (touch has no leave), and `linger` after a change unless engaged.
+ */
+export function popOut<T>(slot: HTMLElement, make: (host: HTMLElement) => Cladoscope<T>, options: PopOutOptions = {}): PopOut<T> {
+  const { mode = 'grow', opens = 'engage', linger = 700, extent = 5 } = options;
+  const host = document.createElement('div');
+  const hs = host.style;
+  hs.position = 'absolute';
+  hs.left = '0';
+  hs.width = '100%';
+  hs.zIndex = '1';
+  host.setAttribute('data-popout', 'closed');
+  slot.appendChild(host);
+
+  let isOpen = false, top = 0;
+  const px = (el: HTMLElement, k: string) => {
+    const v = getComputedStyle(el).getPropertyValue(k).trim();
+    return v.endsWith('px') ? parseFloat(v) : NaN;
+  };
+  // Grow: the slot's own max-height caps the view at rest; the slot keeps the resting height, so
+  // the page doesn't move while the view grows over it.
+  const rest = () => px(slot, 'max-height') || Infinity;
+  // Down to the viewport's bottom edge, or a scrolling ancestor's, which would clip it.
+  const openCap = () => {
+    if (options.cap !== undefined) return options.cap;
+    let bottom = window.innerHeight;
+    for (let el = slot.parentElement; el; el = el.parentElement) {
+      if (getComputedStyle(el).getPropertyValue('overflow-y') !== 'visible') bottom = Math.min(bottom, el.getBoundingClientRect().bottom);
+    }
+    return Math.max(rest(), bottom - slot.getBoundingClientRect().top - 8);
+  };
+  const capPx = (v: number) => (Number.isFinite(v) ? `${v}px` : '');
+  const hold = () => {
+    if (!isOpen) slot.style.height = capPx(Math.min(host.getBoundingClientRect().height, rest()));
+  };
+  // Reveal: the view round the slot, clipped to it unless open (with room for the edge to show).
+  const clip = () => {
+    const r = px(host, 'border-top-left-radius') || 0;
+    hs.clipPath = isOpen ? 'inset(-16px)' : `inset(${top}px 0 round ${r}px)`;
+    hs.transition = `clip-path ${isOpen ? 0.1 : 0.3}s`;
+  };
+  const place = () => {
+    const h = slot.clientHeight;
+    top = ((extent - 1) / 2) * h;
+    hs.top = `${-top}px`;
+    hs.height = `${extent * h}px`;
+    clip();
+  };
+  if (mode === 'reveal') place();
+  else {
+    hs.top = '0';
+    hs.maxHeight = capPx(rest());
+  }
+
+  const view = make(host);
+  const resizes = new ResizeObserver(mode === 'reveal' ? place : hold);
+  resizes.observe(mode === 'reveal' ? slot : host);
+
+  // Open or close. A cap lowered as the pointer leaves reaches the view in its own leave, which
+  // refits once; otherwise the view is told, since a box below the old cap won't resize.
+  const set = (on: boolean, leaving = false) => {
+    clearTimeout(timer);
+    if (on === isOpen) return;
+    isOpen = on;
+    host.setAttribute('data-popout', on ? 'open' : 'closed');
+    hs.zIndex = on ? '10' : '1';
+    view.refreshTheme();
+    if (mode === 'reveal') clip();
+    else {
+      hs.maxHeight = capPx(on ? openCap() : rest());
+      if (!leaving) view.resize();
+    }
+  };
+
+  const abort = new AbortController(), signal = abort.signal;
+  let over = false, focused = false, timer: ReturnType<typeof setTimeout> | undefined;
+  // Capturing, so the pop-out hears the view's own enter and leave first.
+  host.addEventListener('pointerenter', () => {
+    over = true;
+    if (opens === 'engage') set(true);
+  }, { signal, capture: true });
+  host.addEventListener('pointerleave', (e) => {
+    if (!over || e.pointerType === 'touch') return;
+    over = false;
+    set(false, true);
+  }, { signal, capture: true });
+  host.addEventListener('focusin', () => {
+    focused = true;
+    if (opens === 'engage') set(true);
+  }, { signal });
+  host.addEventListener('focusout', () => {
+    focused = false;
+    if (!over) set(false);
+  }, { signal });
+  host.addEventListener('keydown', (e) => e.key === 'Escape' && set(false), { signal });
+  document.addEventListener('pointerdown', (e) => {
+    if (!isOpen || host.contains(e.target as Node)) return;
+    over = false;
+    set(false);
+  }, { signal, capture: true });
+  const unspine = view.on('spinechange', () => {
+    set(true);
+    timer = setTimeout(() => over || (opens === 'engage' && focused) || set(false), linger);
+  });
+
+  return {
+    view,
+    get isOpen() {
+      return isOpen;
+    },
+    open: () => set(true),
+    close: () => set(false),
+    destroy() {
+      clearTimeout(timer);
+      abort.abort();
+      unspine();
+      resizes.disconnect();
+      view.destroy();
+      host.remove();
+      slot.style.height = '';
+    },
+  };
+}
+
 export interface DialOptions extends CladoscopeOptions<OptionNode> {
   /** The whole dial's height, as a multiple of its window's. Defaults to 5. */
   extent?: number;
@@ -45,9 +205,9 @@ export interface Dial {
 /**
  * A dial: one setting of an options tree as a control, turning under a
  * window. The view is a subtree view of the setting, `extent` times the
- * window's height and clipped to it; its look is up to `options` (the
- * demo's: a log depth axis, a spine band showing the value, nearest-pick
- * and midBranch).
+ * window's height, in a revealing pop-out (see `popOut`) that opens only
+ * when the value moves; its look is up to `options` (the demo's: a log
+ * depth axis, a spine band showing the value, nearest-pick and midBranch).
  *
  * - **Parks** at the setting's fork while idle, so it follows choices made
  *   elsewhere, and **engages** on pointer or keyboard focus, just past the
@@ -62,41 +222,14 @@ export interface Dial {
  */
 export function dial(frame: HTMLElement, tree: Tree<OptionNode>, setting: NodeKey, memory: Memory, options: DialOptions = {}): Dial {
   const { extent = 5, linger = 700, ...rest } = options;
-  const host = document.createElement('div');
-  const hs = host.style;
-  hs.position = 'absolute';
-  hs.left = '0';
-  hs.width = '100%';
-  frame.appendChild(host);
-
-  // Size the dial round the window, clipped to it unless open.
-  let top = 0, isOpen = false;
-  const radius = () => parseFloat(getComputedStyle(frame).getPropertyValue('border-top-left-radius')) || 0;
-  const clip = () => {
-    const r = radius();
-    hs.clipPath = isOpen ? `inset(0 round ${r}px)` : `inset(${top}px 0 round ${Math.max(0, r - 1)}px)`;
-    hs.transition = `clip-path ${isOpen ? 0.1 : 0.3}s`;
-    hs.zIndex = isOpen ? '10' : '1';
-  };
-  const size = () => {
-    const h = frame.clientHeight;
-    top = ((extent - 1) / 2) * h;
-    hs.top = `${-top}px`;
-    hs.height = `${extent * h}px`;
-    clip();
-  };
-  size();
-  const resizes = new ResizeObserver(size);
-  resizes.observe(frame);
-
-  const view = new Cladoscope<OptionNode>(host, tree, {
+  const pop = popOut(frame, (host) => new Cladoscope<OptionNode>(host, tree, {
     label: optionLabel,
     branchLabel: optionLabel,
     ...rest,
     memory,
     root: tree.indexOf(setting),
-  });
-  const cv = view.canvas, abort = new AbortController(), signal = abort.signal;
+  }), { mode: 'reveal', opens: 'change', linger, extent });
+  const view = pop.view, cv = view.canvas, abort = new AbortController(), signal = abort.signal;
 
   let at = -1;
   const engage = () => {
@@ -109,45 +242,18 @@ export function dial(frame: HTMLElement, tree: Tree<OptionNode>, setting: NodeKe
     if (view.focus !== view.simplified.root) at = view.navigator.focusDistance;
     view.move('root');
   };
-
-  let over = false, timer: ReturnType<typeof setTimeout> | undefined;
-  const open = () => {
-    isOpen = true;
-    clip();
-  };
-  const close = () => {
-    clearTimeout(timer);
-    isOpen = false;
-    clip();
-  };
-  cv.addEventListener('pointerenter', () => {
-    over = true;
-    engage();
-  }, { signal });
+  cv.addEventListener('pointerenter', engage, { signal });
   cv.addEventListener('focus', engage, { signal });
-  cv.addEventListener('pointerleave', () => {
-    over = false;
-    close();
-    if (document.activeElement !== cv) park();
-  }, { signal });
+  cv.addEventListener('pointerleave', () => document.activeElement !== cv && park(), { signal });
   cv.addEventListener('blur', park, { signal });
-  const unspine = view.on('spinechange', () => {
-    open();
-    clearTimeout(timer);
-    timer = setTimeout(() => over || close(), linger);
-  });
 
   return {
     view,
-    open,
-    close,
+    open: pop.open,
+    close: pop.close,
     destroy() {
-      clearTimeout(timer);
       abort.abort();
-      unspine();
-      resizes.disconnect();
-      view.destroy();
-      host.remove();
+      pop.destroy();
     },
   };
 }
