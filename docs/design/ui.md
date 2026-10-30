@@ -69,7 +69,7 @@ column  |
 - **Title:** top-left, the project's name (a logo later). Activating it shows or hides the column, so there is always a way back to it; with the column hidden it sits in main's corner, and a narrow window starts that way. An HTML button for now: a one-leaf view needs per-node label styling to read as a title.
 - **Main:** all the remaining width and height. Everything about it lives on it, quietly (see view chrome).
 - **Column:** a maximum width; split into sections, each a heading and one or more elements; hidden on a narrow viewport or by the title.
-  - **Page:** a button group of page-level actions, a view of zero-length leaves with `activate` at its natural height (Reset panel, Reset all, Copy defaults; later templates and store defaults).
+  - **Page:** a row of page-level actions, a view of zero-length leaves with `activate` opening downward at its natural height, two-line labels, on the page's own background with no border: page controls, not data (Reset panel, Reset all, Copy defaults; later templates and store defaults).
   - **Dataset:** the recipe as a tree: shape (radio), leaves (slider), New tree and Reseed (actions); later loading (Newick, JSON hierarchy and CSV rows, by paste, upload or drop, errors with line and column, a choice of which fields become labels). The data the recipe makes is always a distinct tree, shown in main; pasted text stays HTML.
   - **Toolbox:** tools for the main view: the bend dial, and for now Fit focus, Fit all and branch labels as HTML; the rest to be decided.
   - **Options** (until the context menu): which element's options, and the nav list at its natural height, capped.

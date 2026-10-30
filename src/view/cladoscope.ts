@@ -163,7 +163,7 @@ export interface CladoscopeOptions<T> {
    * whichever move that is in this orientation. Ctrl+wheel zooms either way.
    */
   wheel?: 'scroll' | 'navigate';
-  /** Text for a terminal's label. Defaults to its key. */
+  /** Text for a terminal's label. Defaults to its key. A button's label (see `activate`) breaks lines at `\n`. */
   label?: (i: number, tree: Tree<T>) => string;
   /**
    * Text along a node's branch, in its lane: beside the line from its fork,
