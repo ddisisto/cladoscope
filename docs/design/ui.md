@@ -77,4 +77,5 @@ column  |
 - **Titles and labels:** section headings and control labels are plain HTML for now. Main is titled for the data it shows, which scales to tabs later.
 - **View chrome** on main: its title in a corner, a dim "?" holding the help text, and optionally the hover info in a small box in a corner; the status bar goes.
 - **Natural size:** each small view takes the height its shown tree needs (item count and label widths; see [geometry](geometry.md#camera)), so sections stack without clipping; the column sets the width, and scrolls when the sections overflow it.
+- **Pop-outs:** anything that opens out over the base layer (the dial, a section that grows on interaction, a pop-up) is boxed while it's out, so it's clear where it ends, and blends into the page at rest.
 - **Escapes:** Esc and a click outside dismiss a pop-up; Ctrl+Shift+Backspace resets the panel; the title brings the column back.
