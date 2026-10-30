@@ -33,7 +33,7 @@ Three views worth keeping as starting points. Their settings live in the demo's 
 
 ## The demo's settings
 
-One settings memory holds every element's settings under its own prefix (`main/`, `panel/`, `dial/`). Defaults: the library's, then `demo/defaults.ts` over them, then what was saved in `localStorage`. Demo tabs share settings live through `storage` events. Reset panel (also Ctrl+Shift+Backspace) and Reset all are the escapes; Copy defaults puts the settings that differ from the library's on the clipboard as the contents of `demo/defaults.ts`.
+One settings memory holds every element's settings under its own prefix (`main/`, `panel/`, `dial/`). Defaults: the library's, then `demo/defaults.ts` over them, then what was saved in `localStorage`. Demo tabs share settings live through `storage` events. Each element's tree ends with a Settings group of actions the panel runs (Reset panel, Reset all, Copy defaults), as well as the buttons beside it. Reset panel (also Ctrl+Shift+Backspace) and Reset all are the escapes; Copy defaults puts the settings that differ from the library's on the clipboard as the contents of `demo/defaults.ts`.
 
 ## Actions
 

@@ -1,6 +1,6 @@
 // Bare demo for the view, built on the public API.
-import { Cladoscope, Memory, type NodeKey, type Tree } from '../src/index.js';
-import { bindOptions, dial as makeDial, navList, optionDefaults, optionsTree, type OptionNode } from '../src/ui/index.js';
+import { Cladoscope, Memory, fromHierarchy, type NodeKey, type Tree } from '../src/index.js';
+import { bindOptions, dial as makeDial, navList, optionDefaults, optionsHierarchy, type OptionNode } from '../src/ui/index.js';
 import { DEFAULTS } from './defaults.js';
 import { generate, type GenNode, type Shape } from '../test/fixtures/generators.js';
 
@@ -21,7 +21,15 @@ const memory = () => {
 // saved last time is applied over them.
 const elements = ['main', 'panel', 'dial'] as const;
 type Element = (typeof elements)[number];
-const trees = Object.fromEntries(elements.map((id) => [id, optionsTree(id)])) as Record<Element, Tree<OptionNode>>;
+// Each tree ends with the demo's own actions, as zero-length leaves the panel runs (see `activate`).
+const ACTIONS = [['reset-panel', 'Reset panel'], ['reset-all', 'Reset all'], ['copy-defaults', 'Copy defaults']] as const;
+type Action = (typeof ACTIONS)[number][0];
+const withActions = (id: Element): OptionNode => {
+  const h = optionsHierarchy(id);
+  const group: OptionNode = { key: `${id}/settings`, label: 'Settings', children: ACTIONS.map(([k, label]) => ({ key: `${id}/settings/${k}`, label, length: 0 })) };
+  return { ...h, children: [...(h.children ?? []), group] };
+};
+const trees = Object.fromEntries(elements.map((id) => [id, fromHierarchy(withActions(id), { key: (d) => d.key, length: (d) => d.length ?? 1 })])) as Record<Element, Tree<OptionNode>>;
 const libraryDefaults = new Map(elements.flatMap((id) => optionDefaults(trees[id])));
 const defaultsFor = (id: Element): [NodeKey, NodeKey][] => {
   const m = new Map(optionDefaults(trees[id]));
@@ -72,8 +80,8 @@ const reset = (ids: readonly Element[]) => {
   settings.restore(ids.flatMap(defaultsFor));
   status(ids.length > 1 ? 'all reset' : `${ids[0]} reset`);
 };
-$('resetPanel').addEventListener('click', () => reset(['panel']));
-$('resetAll').addEventListener('click', () => reset(elements));
+$('resetPanel').addEventListener('click', () => run('reset-panel'));
+$('resetAll').addEventListener('click', () => run('reset-all'));
 document.addEventListener('keydown', (e) => {
   if (e.ctrlKey && e.shiftKey && e.key === 'Backspace') {
     e.preventDefault();
@@ -87,7 +95,8 @@ const DEFAULTS_HEAD = [
   '// the clipboard.',
   '',
 ].join('\n');
-$('copyDefaults').addEventListener('click', () => {
+$('copyDefaults').addEventListener('click', () => run('copy-defaults'));
+function copyDefaults() {
   const rows: string[] = [];
   for (const id of elements) {
     const t = trees[id];
@@ -103,6 +112,13 @@ $('copyDefaults').addEventListener('click', () => {
     () => status(`copied ${rows.length}`),
     () => status('see console'),
   );
+}
+function run(action: Action) {
+  ({ 'reset-panel': () => reset(['panel']), 'reset-all': () => reset(elements), 'copy-defaults': copyDefaults })[action]();
+}
+opts.on('activate', (e) => {
+  const key = String(opts.tree.key(e.node)), action = ACTIONS.find(([k]) => key.endsWith(`/settings/${k}`));
+  if (action) run(action[0]);
 });
 let statusTimer = 0;
 function status(text: string) {

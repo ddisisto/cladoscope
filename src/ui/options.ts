@@ -105,6 +105,7 @@ const TOP: { [K in keyof Top]-?: (Spec<Top>[K] & { group: Group }) | null } = {
   wheel: { group: 'input', ...radio('Wheel', ['scroll', 'navigate'], 'scroll') },
   nearest: { group: 'input', ...toggle('Pick nearest branch', false) },
   ghost: { group: 'input', ...toggle('Ghost spine on hover', false) },
+  activate: { group: 'input', ...toggle('Down runs actions', false) },
   anchor: { group: 'camera', ...radio('Anchor', ['spine', 'fill', 'free', 'still'], 'spine') },
   follow: { group: 'camera', ...toggle('Follow focus', true) },
   pan: { group: 'camera', ...toggle('Pan and zoom', true) },

@@ -74,11 +74,12 @@ All can be changed later with `view.setOptions({...})`. From `cladoscope/ui`, `o
 | `interest` | `{ volume }` in dB: fold away detail far from the focus. Each node's level is 6 dB down per halving of its branch length from the longest, 6 dB more per fork from the path, and up or down by the room the lens gives it (`lensGain`, in 6 dB steps). Below the volume it is cut, again as the focus moves. The path through the focus to the spine's end (the current choice) and the nearest siblings of the focus and the end always stay; folded forks show what they hide as a haze. Off by default. |
 | `ghost` | While hovering, show the spine a click would make: the layout follows the pointer, the live spine dims, and the camera stays put until a click. Off by default. |
 | `nearest` | Hover and clicks pick the nearest branch crossing the pointer's depth, wherever the pointer is; with `midBranch`, a click near a branch also sets the depth sideways moves step at. Off by default. |
+| `activate` | A move down that can't go deeper runs the node, emitting `activate`: a leaf, or a zero-length leaf (the convention for actions in controls), which becomes the spine's end while the focus stays at its fork. Off by default. |
 | `label`, `branchLabel`, `draw` | Tip and branch labels; what to draw (lines, lanes, axis, markers, margins) and how heavily (`weight`). |
 | `scheme`, `theme`, `colourClades` | Light, dark or system colours, overrides (also CSS custom properties `--cladoscope-*`), clade colouring. |
 | `keyboard`, `pointer`, `wheel`, `duration` | Input and animation. |
 
-Events (`view.on(type, fn)`, returning an unsubscribe function): `change` (focus or spine), `focuschange`, `spinechange`, `proposalchange`, `hover`.
+Events (`view.on(type, fn)`, returning an unsubscribe function): `change` (focus or spine), `focuschange`, `spinechange`, `proposalchange`, `hover`, `activate`.
 
 ## Lower layers
 

@@ -169,6 +169,63 @@ describe('keys and wheel', () => {
   });
 });
 
+describe('activate', () => {
+  //        r
+  //      /   \
+  //    go     d
+  //   /  \
+  //  x:0  y:0
+  const actions = fromHierarchy<N>(
+    { name: 'r', children: [{ name: 'go', children: [{ name: 'x', length: 0 }, { name: 'y', length: 0 }] }, { name: 'd' }] },
+    { key: (n) => n.name, length: (n) => n.length ?? 1 },
+  );
+  const at = (k: string) => actions.indexOf(k), name = (i: number) => (i < 0 ? null : actions.key(i));
+  const make = (options = {}) => {
+    const v = makeView(actions, { order: 'insertion', activate: true, ...options });
+    const ran: unknown[] = [];
+    v.view.on('activate', (e) => ran.push(name(e.node)));
+    return { ...v, ran };
+  };
+
+  it('runs a zero-length leaf on down, keeping the focus at its fork and the spine on the leaf', () => {
+    const { view, ran } = make();
+    view.focusOn(at('go'));
+    view.move('next');
+    expect(view.move('child')).toBe(true);
+    expect([name(view.focus), name(view.spine), ran]).toEqual(['go', 'y', ['y']]);
+    // Down again follows the spine to the same leaf, and runs it again.
+    view.move('child');
+    expect([name(view.focus), ran]).toEqual(['go', ['y', 'y']]);
+  });
+
+  it('runs a leaf from the leaf itself, where down has nowhere to go', () => {
+    const { view, ran } = make();
+    view.focusOn(at('d'));
+    expect(view.move('child')).toBe(true);
+    expect([name(view.focus), ran]).toEqual(['d', ['d']]);
+  });
+
+  it('runs a zero-length leaf on a click', async () => {
+    const { view, canvas, ran } = make({ nearest: true, orientation: 'right' });
+    view.focusOn(at('go'));
+    await settle();
+    const l = view.lane(at('y'))!;
+    pointer.click(canvas, [l.end[0], l.end[1]]);
+    expect([name(view.focus), name(view.spine), ran]).toEqual(['go', 'y', ['y']]);
+  });
+
+  it('does nothing of the kind when off: down lands on the leaf, and focusing never runs', () => {
+    const { view, ran } = make({ activate: false });
+    view.focusOn(at('go'));
+    view.move('next');
+    view.move('child');
+    expect([name(view.focus), ran]).toEqual(['y', []]);
+    const on = make();
+    on.view.focusOn(at('x'));
+    expect(on.ran).toEqual([]);
+  });
+});
+
 describe('ghost', () => {
   it('lays out the spine a click would make, without choosing it, and drops it when the pointer leaves', async () => {
     const memory = new Memory();

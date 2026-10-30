@@ -61,7 +61,12 @@ export function interestLevels<T>(ordering: Ordering<T>, focus: number, opts: { 
     }
     away[i] = onPath[p] ? 0 : away[p]! + 1;
     const len = tree.length(i);
-    out[i] = unit > 0 && len > 0 ? 6 * Math.log2(len / unit) - falloff * away[i]! + (gain ? gain(i) : 0) : -Infinity;
+    // A zero-length branch adds nothing past its fork, so it shows wherever the fork does.
+    if (len === 0) {
+      out[i] = out[p]!;
+      continue;
+    }
+    out[i] = unit > 0 ? 6 * Math.log2(len / unit) - falloff * away[i]! + (gain ? gain(i) : 0) : -Infinity;
   }
   return out;
 }

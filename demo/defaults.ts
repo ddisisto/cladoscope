@@ -22,6 +22,7 @@ export const DEFAULTS: [string, string][] = [
   ['panel/input/ghost', 'panel/input/ghost/true'],
   ['panel/input/nearest', 'panel/input/nearest/true'],
   ['panel/input/wheel', 'panel/input/wheel/navigate'],
+  ['panel/input/activate', 'panel/input/activate/true'],
   ['panel/lens/depth', 'panel/lens/depth/1.5'],
   ['panel/lens/shape', 'panel/lens/shape/smooth'],
   ['panel/lens/centre', 'panel/lens/centre/pointer'],

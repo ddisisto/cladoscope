@@ -39,7 +39,8 @@ export interface CladoscopeOptions<T> {
    * Fold away detail far from the focus: each node's level in dB, from its
    * branch length and how far it is from the focus's path (see
    * `interestLevels`), is cut below `volume`, again whenever the focus moves.
-   * The focus's path, children and siblings always stay. A folded fork shows
+   * The path through the focus to the spine's end, and the nearest siblings
+   * of the focus and the end, always stay. A folded fork shows
    * what it hides as a haze, denser the more it hides. Off when left out or
    * at a volume of -Infinity.
    */
@@ -78,6 +79,14 @@ export interface CladoscopeOptions<T> {
    * at. Off by default.
    */
   nearest?: boolean;
+  /**
+   * A move down that can't go deeper runs the node instead, emitting
+   * `activate`: from a leaf, the leaf; at a fork whose down target (or a
+   * click) is a zero-length leaf, that leaf, which becomes the spine's end
+   * while the focus stays at the fork. For controls, where zero-length
+   * leaves are actions. Off by default.
+   */
+  activate?: boolean;
   /** Magnify around the focus along either axis or both, keeping the rest in view. Off by default. */
   lens?: Lens;
   /** Let the focus sit partway up a branch (see `NavigatorOptions.midBranch`). Off by default: every move lands on a node. */
@@ -228,6 +237,11 @@ export interface ProposalChangeEvent {
   previous: number;
 }
 
+export interface ActivateEvent {
+  /** The leaf run (see `activate`). */
+  node: number;
+}
+
 export interface HoverEvent {
   /** The node under the pointer, or -1 when it leaves. */
   node: number;
@@ -245,6 +259,8 @@ export interface CladoscopeEvents {
   proposalchange: ProposalChangeEvent;
   /** The node under the pointer changed. */
   hover: HoverEvent;
+  /** A move down had nowhere deeper to go, and ran a leaf (see `activate`). */
+  activate: ActivateEvent;
 }
 
 type Listeners = { [K in keyof CladoscopeEvents]: Set<(e: CladoscopeEvents[K]) => void> };
@@ -279,7 +295,7 @@ export class Cladoscope<T = unknown> {
   readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
   private readonly resizeObserver: ResizeObserver;
-  private readonly listeners: Listeners = { change: new Set(), focuschange: new Set(), spinechange: new Set(), proposalchange: new Set(), hover: new Set() };
+  private readonly listeners: Listeners = { change: new Set(), focuschange: new Set(), spinechange: new Set(), proposalchange: new Set(), hover: new Set(), activate: new Set() };
   private opts: CladoscopeOptions<T>;
   private theme: Theme;
   private duration: number;
@@ -499,8 +515,29 @@ export class Cladoscope<T = unknown> {
   move(direction: Direction): boolean {
     const n = this.nav;
     const changed = { parent: () => n.toParent(), child: () => n.toChild(), prev: () => n.toPrev(), next: () => n.toNext(), root: () => n.toRoot() }[direction]();
+    if (direction === 'child' && this.opts.activate) return this.activated(changed);
     if (changed) this.navigated();
     return changed;
+  }
+
+  // After a move down with `activate`: landing on a zero-length leaf runs it, and the focus goes
+  // back to its fork, there being no depth to move into; finding nowhere to go from a leaf runs that.
+  private activated(moved: boolean): boolean {
+    const n = this.nav, s = this.simplified_, f = n.focus;
+    let node = -1;
+    if (moved && this.zeroLength(f)) {
+      node = f;
+      n.focusOn(s.effParent[f]!);
+    } else if (!moved && f >= 0 && this.tree_.isLeaf(f) && n.focusDistance >= s.y[f]!) node = f;
+    if (moved) this.navigated();
+    if (node >= 0) this.emit('activate', { node });
+    return moved || node >= 0;
+  }
+
+  // A leaf at its fork's depth.
+  private zeroLength(i: number): boolean {
+    const s = this.simplified_, p = i >= 0 ? s.effParent[i]! : -1;
+    return p >= 0 && this.tree_.isLeaf(i) && s.y[i] === s.y[p];
   }
 
   focusOn(node: number, opts: FocusOptions = {}): boolean {
@@ -629,7 +666,9 @@ export class Cladoscope<T = unknown> {
       },
       clicked: (x, y) => {
         const hit = this.hitAt(x, y);
-        if (hit) this.focusOn(hit.node, { at: hit.at });
+        if (!hit) return;
+        if (this.opts.activate && this.zeroLength(hit.node)) this.activated(this.nav.focusOn(hit.node) || this.nav.focus === hit.node);
+        else this.focusOn(hit.node, { at: hit.at });
       },
     }, signal);
     // Follow the page between light and dark, unless the scheme is fixed.

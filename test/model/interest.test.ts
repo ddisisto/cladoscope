@@ -61,6 +61,26 @@ describe('interestLevels', () => {
   });
 });
 
+describe('zero-length branches', () => {
+  it('take their fork\'s level, showing wherever it does', () => {
+    // r ─┬ a:1
+    //    ├ b:0.25 ─┬ x:0
+    //    │         └ y:0
+    //    └ c:1 ─── z:1
+    const t = fromHierarchy<N>(
+      { k: 'r', children: [{ k: 'a' }, { k: 'b', len: 0.25, children: [{ k: 'x', len: 0 }, { k: 'y', len: 0 }] }, { k: 'c', children: [{ k: 'z' }] }] },
+      { key: (d) => d.k, length: (d) => d.len ?? 1 },
+    );
+    const o = orderTree(t, 'insertion'), at = (k: string) => t.indexOf(k);
+    const away = interestLevels(o, at('z'), { falloff: 6 });
+    expect(away[at('b')]).toBe(-12);
+    expect([away[at('x')], away[at('y')]]).toEqual([-12, -12]);
+    // On the path, its fork is always kept, and so are they.
+    const there = interestLevels(o, at('b'), { falloff: 6 });
+    expect([there[at('x')], there[at('y')]]).toEqual([Infinity, Infinity]);
+  });
+});
+
 describe('hiddenLevels', () => {
   it('sums what is hidden below each node as power', () => {
     const L = interestLevels(ord, ix('r')), s = simplify(ord, { prune: interestPrune(ord, ix('r'), { volume: -6 }) });

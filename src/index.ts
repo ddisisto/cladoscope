@@ -25,7 +25,7 @@ export type { FocusOptions, NavigatorOptions, SidewaysMode } from './nav/navigat
 export { Memory } from './nav/memory.js';
 export type { MemoryChangeEvent } from './nav/memory.js';
 export { Cladoscope } from './view/cladoscope.js';
-export type { ChangeEvent, CladoscopeEvents, CladoscopeOptions, Direction, FocusChangeEvent, HoverEvent, ProposalChangeEvent, SpineChangeEvent } from './view/cladoscope.js';
+export type { ActivateEvent, ChangeEvent, CladoscopeEvents, CladoscopeOptions, Direction, FocusChangeEvent, HoverEvent, ProposalChangeEvent, SpineChangeEvent } from './view/cladoscope.js';
 export { laneOf } from './view/lane.js';
 export type { Lane } from './view/lane.js';
 export { cladeSpans, lensGain, lensWarps } from './view/lens.js';
