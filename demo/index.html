@@ -14,32 +14,35 @@
       }
       html, body { height: 100%; margin: 0; }
       body { background: var(--bg); color: var(--ink); font-size: 14px; }
-      #stages { display: flex; gap: 10px; min-height: 260px; }
-      #stages > div { flex: 2; min-width: 0; }
-      #stages > #opts { flex: 1; align-self: flex-start; max-height: 100%; }
-      #twin, #opts { --cladoscope-background: var(--panel); position: relative; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
-      #twin:focus-within, #opts:focus-within { border-color: var(--muted); }
-      .app { height: 100%; display: grid; grid-template-rows: auto 1fr auto; gap: 10px; padding: 12px 16px; box-sizing: border-box; }
-      header { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; }
-      h1 { margin: 0 auto 0 0; font-size: 17px; font-weight: 600; }
-      .ctl { display: flex; flex-direction: column; gap: 3px; }
-      .ctl label { font-size: 10.5px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
-      .ctl .check { display: flex; align-items: center; gap: 6px; font-size: 13px; text-transform: none; letter-spacing: 0; color: var(--ink); margin-top: 5px; }
-      .val { font-family: ui-monospace, monospace; text-transform: none; color: var(--ink); margin-left: 4px; }
+      /* Title over the column, main filling the rest; the title shows or hides the column. */
+      .app { height: 100%; display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto;
+        grid-template-areas: "title main" "column main" "footer footer"; gap: 10px 14px; padding: 12px 16px; box-sizing: border-box; }
+      .app.collapsed { grid-template-columns: minmax(0, 1fr); grid-template-areas: "main" "main" "footer"; }
+      .app.collapsed #column { display: none; }
+      .app.collapsed #title { position: absolute; z-index: 1; margin: 8px 10px; }
+      #title { grid-area: title; justify-self: start; font: inherit; font-size: 17px; font-weight: 600; color: var(--ink); background: none; border: none; padding: 2px 4px; border-radius: 5px; cursor: pointer; }
+      #title:hover, #title:focus-visible { background: var(--panel); }
+      #column { grid-area: column; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding-right: 2px; }
+      section { display: flex; flex-direction: column; gap: 6px; }
+      h2 { margin: 0; font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+      .row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+      .check { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+      .val { font-family: ui-monospace, monospace; text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--ink); margin-left: 4px; }
       select, button { font: inherit; font-size: 13px; color: var(--ink); background: var(--panel); border: 1px solid var(--rule); border-radius: 5px; padding: 5px 9px; }
       button { cursor: pointer; }
-      input[type=range] { accent-color: var(--accent); width: 120px; margin: 6px 0; }
-      /* The view reads --cladoscope-* properties from its container. */
-      #stage { --cladoscope-background: var(--panel);
-        position: relative; min-height: 260px; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
-      #stage:focus-within { border-color: var(--muted); }
+      /* The views read --cladoscope-* properties from their containers. */
+      .view { --cladoscope-background: var(--panel); position: relative; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
+      .view:focus-within { border-color: var(--muted); }
+      /* Small views take their natural height, up to a cap. */
+      #page { max-height: 120px; }
+      #opts { max-height: 70vh; }
+      #stage { grid-area: main; min-height: 260px; }
       /* A Cladoscope as a control: the bend setting of the options tree, the chosen value in the spine band. */
       /* It turns under its window (see `dial`), which needs a size and a position. */
       .dial-wrap { position: relative; width: 152px; height: 62px; }
-      #dialWindow { --cladoscope-background: var(--panel); position: relative; width: 150px; height: 60px; border: 1px solid var(--rule); border-radius: 6px; }
-      #dialWindow:focus-within { border-color: var(--muted); }
+      #dialWindow { position: relative; width: 150px; height: 60px; overflow: visible; }
       /* Two rows that never wrap, so changing readouts can't change the stage's height. */
-      footer { display: grid; gap: 6px; color: var(--muted); font-size: 12.5px; }
+      footer { grid-area: footer; display: grid; gap: 6px; color: var(--muted); font-size: 12.5px; }
       footer > div { display: flex; gap: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       footer > div.help { display: block; }
       footer b { color: var(--ink); font-family: ui-monospace, monospace; font-weight: 500; }
@@ -50,37 +53,46 @@
   </head>
   <body>
     <div class="app">
-      <header>
-        <h1>Cladoscope</h1>
-        <div class="ctl"><label for="shape">Tree shape</label>
-          <select id="shape">
-            <option value="bd" selected>Birth–death</option>
-            <option value="rates">Uneven rates</option>
-            <option value="random">Random lengths</option>
-            <option value="burst">Bursts</option>
-            <option value="comb">Comb</option>
-            <option value="ultra">Clustering</option>
-            <option value="coal">Coalescent</option>
-            <option value="nary">Wide forks</option>
-            <option value="chains">Token trie</option>
-            <option value="flat">Directory</option>
-          </select></div>
-        <div class="ctl"><label for="size">Leaves</label>
-          <select id="size"><option>30</option><option selected>120</option><option>500</option><option>2000</option><option>10000</option></select></div>
-        <div class="ctl"><label>Bend dial</label><div class="dial-wrap"><div id="dialWindow"></div></div></div>
-        <div class="ctl"><label for="panelFor">Panel shows</label>
-          <select id="panelFor"><option value="main" selected>Main view</option><option value="panel">The panel itself</option><option value="dial">Bend dial</option></select></div>
-        <div class="ctl"><label>Settings <span class="val" id="settingsV"></span></label>
-          <div style="display:flex;gap:6px"><button id="resetPanel" type="button" title="Ctrl+Shift+Backspace">Reset panel</button><button id="resetAll" type="button">Reset all</button><button id="copyDefaults" type="button">Copy defaults</button></div></div>
-        <div class="ctl"><label for="twinOn">Twin</label>
-          <label class="check"><input type="checkbox" id="twinOn" /> second view, shared memory</label>
-          <button id="twinRoot" type="button" disabled>Twin shows focus subtree</button></div>
-        <div class="ctl"><label for="branchLabels">Branches</label>
-          <label class="check"><input type="checkbox" id="branchLabels" /> labels in lanes</label></div>
-        <div class="ctl"><label>&nbsp;</label>
-          <div style="display:flex;gap:6px"><button id="reseed" type="button">New tree</button><button id="fitFocus" type="button">Fit focus</button><button id="fitAll" type="button">Fit all</button></div></div>
-      </header>
-      <div id="stages"><div id="opts"></div><div id="stage"></div><div id="twin" hidden></div></div>
+      <button id="title" type="button" aria-expanded="true" aria-controls="column" title="Show or hide the column">Cladoscope</button>
+      <div id="column">
+        <section>
+          <h2>Page <span class="val" id="settingsV"></span></h2>
+          <div id="page" class="view"></div>
+        </section>
+        <section>
+          <h2>Dataset</h2>
+          <div class="row">
+            <select id="shape" aria-label="Tree shape">
+              <option value="bd" selected>Birth–death</option>
+              <option value="rates">Uneven rates</option>
+              <option value="random">Random lengths</option>
+              <option value="burst">Bursts</option>
+              <option value="comb">Comb</option>
+              <option value="ultra">Clustering</option>
+              <option value="coal">Coalescent</option>
+              <option value="nary">Wide forks</option>
+              <option value="chains">Token trie</option>
+              <option value="flat">Directory</option>
+            </select>
+            <select id="size" aria-label="Leaves"><option>30</option><option selected>120</option><option>500</option><option>2000</option><option>10000</option></select>
+            <button id="reseed" type="button">New tree</button>
+          </div>
+        </section>
+        <section>
+          <h2>Toolbox</h2>
+          <div class="row">
+            <div class="dial-wrap" title="Bend"><div id="dialWindow" class="view"></div></div>
+            <button id="fitFocus" type="button">Fit focus</button><button id="fitAll" type="button">Fit all</button>
+          </div>
+          <label class="check"><input type="checkbox" id="branchLabels" /> branch labels in lanes</label>
+        </section>
+        <section>
+          <h2>Options</h2>
+          <select id="panelFor" aria-label="Options for"><option value="main" selected>Main view</option><option value="panel">The options panel</option><option value="dial">Bend dial</option></select>
+          <div id="opts" class="view"></div>
+        </section>
+      </div>
+      <div id="stage" class="view"></div>
       <footer>
         <div>
           <span>Focus <b id="r-focus">–</b></span>

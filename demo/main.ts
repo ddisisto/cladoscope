@@ -1,6 +1,6 @@
 // Bare demo for the view, built on the public API.
 import { Cladoscope, Memory, fromHierarchy, type NodeKey, type Tree } from '../src/index.js';
-import { bindOptions, dial as makeDial, navList, optionDefaults, optionsHierarchy, type OptionNode } from '../src/ui/index.js';
+import { bindOptions, dial as makeDial, navList, optionDefaults, optionLabel, optionsTree, type OptionNode } from '../src/ui/index.js';
 import { DEFAULTS } from './defaults.js';
 import { generate, type GenNode, type Shape } from '../test/fixtures/generators.js';
 
@@ -21,15 +21,7 @@ const memory = () => {
 // saved last time is applied over them.
 const elements = ['main', 'panel', 'dial'] as const;
 type Element = (typeof elements)[number];
-// Each tree ends with the demo's own actions, as zero-length leaves the panel runs (see `activate`).
-const ACTIONS = [['reset-panel', 'Reset panel'], ['reset-all', 'Reset all'], ['copy-defaults', 'Copy defaults']] as const;
-type Action = (typeof ACTIONS)[number][0];
-const withActions = (id: Element): OptionNode => {
-  const h = optionsHierarchy(id);
-  const group: OptionNode = { key: `${id}/settings`, label: 'Settings', children: ACTIONS.map(([k, label]) => ({ key: `${id}/settings/${k}`, label, length: 0 })) };
-  return { ...h, children: [...(h.children ?? []), group] };
-};
-const trees = Object.fromEntries(elements.map((id) => [id, fromHierarchy(withActions(id), { key: (d) => d.key, length: (d) => d.length ?? 1 })])) as Record<Element, Tree<OptionNode>>;
+const trees = Object.fromEntries(elements.map((id) => [id, optionsTree(id)])) as Record<Element, Tree<OptionNode>>;
 const libraryDefaults = new Map(elements.flatMap((id) => optionDefaults(trees[id])));
 const defaultsFor = (id: Element): [NodeKey, NodeKey][] => {
   const m = new Map(optionDefaults(trees[id]));
@@ -75,13 +67,11 @@ $('panelFor').addEventListener('change', (e) => {
   panelBinding.apply();
 });
 
-// Escapes that don't depend on the panel, in case its settings make it unusable.
 const reset = (ids: readonly Element[]) => {
   settings.restore(ids.flatMap(defaultsFor));
   status(ids.length > 1 ? 'all reset' : `${ids[0]} reset`);
 };
-$('resetPanel').addEventListener('click', () => run('reset-panel'));
-$('resetAll').addEventListener('click', () => run('reset-all'));
+// An escape that doesn't depend on the panel, in case its settings make it unusable.
 document.addEventListener('keydown', (e) => {
   if (e.ctrlKey && e.shiftKey && e.key === 'Backspace') {
     e.preventDefault();
@@ -95,7 +85,6 @@ const DEFAULTS_HEAD = [
   '// the clipboard.',
   '',
 ].join('\n');
-$('copyDefaults').addEventListener('click', () => run('copy-defaults'));
 function copyDefaults() {
   const rows: string[] = [];
   for (const id of elements) {
@@ -113,13 +102,18 @@ function copyDefaults() {
     () => status('see console'),
   );
 }
-function run(action: Action) {
-  ({ 'reset-panel': () => reset(['panel']), 'reset-all': () => reset(elements), 'copy-defaults': copyDefaults })[action]();
-}
-opts.on('activate', (e) => {
-  const key = String(opts.tree.key(e.node)), action = ACTIONS.find(([k]) => key.endsWith(`/settings/${k}`));
-  if (action) run(action[0]);
+
+// The page's actions: a button group, zero-length leaves run on a click or a move down (see `activate`).
+const ACTIONS = { 'reset-panel': ['Reset panel', () => reset(['panel'])], 'reset-all': ['Reset all', () => reset(elements)], 'copy-defaults': ['Copy defaults', copyDefaults] } as const;
+const pageTree = fromHierarchy<OptionNode>(
+  { key: 'page', label: 'Page', children: Object.entries(ACTIONS).map(([k, [label]]) => ({ key: `page/${k}`, label, length: 0 })) },
+  { key: (d) => d.key, length: (d) => d.length ?? 1 },
+);
+const page = new Cladoscope<OptionNode>($('page'), pageTree, {
+  label: optionLabel, orientation: 'right', order: 'insertion', size: 'natural', anchor: 'still', follow: false, pan: false,
+  activate: true, nearest: true, draw: { axis: false, cut: false, markers: false, weight: 2 },
 });
+page.on('activate', (e) => ACTIONS[String(pageTree.key(e.node)).slice('page/'.length) as keyof typeof ACTIONS]?.[1]());
 let statusTimer = 0;
 function status(text: string) {
   $('settingsV').textContent = text;
@@ -138,34 +132,17 @@ function readout() {
   $('r-simp').textContent = s.combs.length ? `${s.combs.reduce((a, c) => a + c.absorbed.length, 0)} forks folded` : 'off';
 }
 // Handy from the console.
-Object.assign(window, { view, opts, settings });
+Object.assign(window, { view, opts, page, settings });
 view.on('change', readout);
 view.on('hover', (e) => ($('r-hover').textContent = e.node < 0 ? '–' : `n${e.node} at ${e.at.toFixed(3)}`));
 readout();
 
 const reload = () => {
   view.setTree(newTree(), { memory: memory() });
-  twin?.setTree(view.tree, { memory: memory() });
   // Settings measured in tree distance follow the new tree's depth.
   mainBinding.apply();
   readout();
 };
-// A second view of the same tree and memory: each keeps its own focus, and follows the other's choices.
-let twin: Cladoscope<GenNode> | null = null;
-$('twinOn').addEventListener('change', (e) => {
-  const on = (e.target as HTMLInputElement).checked;
-  $('twin').hidden = !on;
-  twin?.destroy();
-  twin = on ? new Cladoscope<GenNode>($('twin'), view.tree, { label: (i) => 'n' + i, wheel: 'navigate', memory: view.navigator.memory }) : null;
-  Object.assign(window, { twin });
-  $<HTMLButtonElement>('twinRoot').disabled = !on;
-});
-// Root the twin at the main view's focus (its fork, from a terminal), or back at the whole tree.
-$('twinRoot').addEventListener('click', () => {
-  if (!twin) return;
-  const s = view.simplified, f = view.focus, root = s.terminal[f] && s.effParent[f]! >= 0 ? s.effParent[f]! : f;
-  twin.setOptions({ root: root === s.root || root === twin.simplified.root ? undefined : root });
-});
 $('shape').addEventListener('change', reload);
 $('size').addEventListener('change', reload);
 $('reseed').addEventListener('click', () => {
@@ -185,5 +162,14 @@ $('branchLabels').addEventListener('change', (e) => {
 });
 $('fitFocus').addEventListener('click', () => view.fitFocus());
 $('fitAll').addEventListener('click', () => view.fitAll());
+
+// The title shows or hides the column; a narrow window starts without it.
+const app = document.querySelector<HTMLElement>('.app')!;
+const showColumn = (on: boolean) => {
+  app.classList.toggle('collapsed', !on);
+  $('title').setAttribute('aria-expanded', String(on));
+};
+showColumn(window.innerWidth >= 760);
+$('title').addEventListener('click', () => showColumn(app.classList.contains('collapsed')));
 
 view.canvas.focus();

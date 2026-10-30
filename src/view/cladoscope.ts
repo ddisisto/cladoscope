@@ -284,18 +284,19 @@ const DEPTH_PX = 40;
  * their side of a strip, for tip labels reaching `labels` past the tips,
  * unless set.
  */
-function margins(o: Orientation, strip: boolean, set: boolean | number = true, labels = 0) {
+function margins(o: Orientation, strip: boolean, set: boolean | number = true, labels = 0, axis = true) {
   if (set !== true) {
     const m = set === false ? 8 : Math.max(0, set);
     return { left: m, right: m, top: m, bottom: m };
   }
   if (!strip) return { left: 72, right: 72, top: 72, bottom: 72 };
-  const tips = Math.max(14, labels);
+  // Without the axis, its side needs no more room than the far side.
+  const tips = Math.max(14, labels), ticks = (px: number) => (axis ? px : 14);
   switch (o) {
-    case 'down': return { left: 52, right: 22, top: 30, bottom: tips };
-    case 'up': return { left: 52, right: 22, top: tips, bottom: 30 };
-    case 'right': return { left: 28, right: tips, top: 36, bottom: 14 };
-    case 'left': return { left: tips, right: 28, top: 36, bottom: 14 };
+    case 'down': return { left: ticks(52), right: 22, top: 30, bottom: tips };
+    case 'up': return { left: ticks(52), right: 22, top: tips, bottom: 30 };
+    case 'right': return { left: 28, right: tips, top: ticks(36), bottom: 14 };
+    case 'left': return { left: tips, right: 28, top: ticks(36), bottom: 14 };
   }
 }
 
@@ -508,7 +509,7 @@ export class Cladoscope<T = unknown> {
     if ('wrap' in next && !!next.wrap !== !!prev.wrap) this.nav.setWrap(!!next.wrap);
     // A new orientation turns the whole picture, and a new anchor changes what the camera means,
     // so start again from fitting everything.
-    const refit = (['orientation', 'depthAxis', 'anchor', 'spineAt', 'root'] as const).some((k) => k in next && next[k] !== prev[k]) || ('draw' in next && (next.draw?.margins !== prev.draw?.margins || next.draw?.tipLabels !== prev.draw?.tipLabels));
+    const refit = (['orientation', 'depthAxis', 'anchor', 'spineAt', 'root'] as const).some((k) => k in next && next[k] !== prev[k]) || ('draw' in next && (next.draw?.margins !== prev.draw?.margins || next.draw?.tipLabels !== prev.draw?.tipLabels || next.draw?.axis !== prev.draw?.axis));
     if (refit) this.atFit = true;
     // The grid spacing only changes the drawing, unless forks snap to it.
     const resnap = this.snapSpacing(prev) !== this.snapSpacing(this.opts);
@@ -961,7 +962,7 @@ export class Cladoscope<T = unknown> {
 
   private margins(bend = this.scTo.bend) {
     const strip = bend < STRIP;
-    return margins(this.opts.orientation ?? 'down', strip, this.opts.draw?.margins, strip ? this.labelReach() : 0);
+    return margins(this.opts.orientation ?? 'down', strip, this.opts.draw?.margins, strip ? this.labelReach() : 0, this.opts.draw?.axis !== false);
   }
 
   private natural(bend = this.scTo.bend): boolean {

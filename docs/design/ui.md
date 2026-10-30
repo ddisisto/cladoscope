@@ -33,7 +33,7 @@ Three views worth keeping as starting points. Their settings live in the demo's 
 
 ## The demo's settings
 
-One settings memory holds every element's settings under its own prefix (`main/`, `panel/`, `dial/`). Defaults: the library's, then `demo/defaults.ts` over them, then what was saved in `localStorage`. Demo tabs share settings live through `storage` events. Each element's tree ends with a Settings group of actions the panel runs (Reset panel, Reset all, Copy defaults), as well as the buttons beside it. Reset panel (also Ctrl+Shift+Backspace) and Reset all are the escapes; Copy defaults puts the settings that differ from the library's on the clipboard as the contents of `demo/defaults.ts`.
+One settings memory holds every element's settings under its own prefix (`main/`, `panel/`, `dial/`). Defaults: the library's, then `demo/defaults.ts` over them, then what was saved in `localStorage`. Demo tabs share settings live through `storage` events. The page's button group runs Reset panel, Reset all and Copy defaults. Reset panel (also Ctrl+Shift+Backspace) and Reset all are the escapes; Copy defaults puts the settings that differ from the library's on the clipboard as the contents of `demo/defaults.ts`.
 
 ## Actions
 
@@ -66,16 +66,15 @@ column  |
  ...    |
 ```
 
-- **Title:** top-left, the project's name (a logo later), as a one-leaf element. Activating it shows or hides the column, so there is always a way back to it.
+- **Title:** top-left, the project's name (a logo later). Activating it shows or hides the column, so there is always a way back to it; with the column hidden it sits in main's corner, and a narrow window starts that way. An HTML button for now: a one-leaf view needs per-node label styling to read as a title.
 - **Main:** all the remaining width and height. Everything about it lives on it, quietly (see view chrome).
 - **Column:** a maximum width; split into sections, each a heading and one or more elements; hidden on a narrow viewport or by the title.
-  - **Page:** a button group of page-level actions (Reset all, Copy defaults; later templates and store defaults).
+  - **Page:** a button group of page-level actions, a view of zero-length leaves with `activate` at its natural height (Reset panel, Reset all, Copy defaults; later templates and store defaults).
   - **Dataset:** the recipe as a tree: shape (radio), leaves (slider), New tree and Reseed (actions); later loading (Newick, JSON hierarchy and CSV rows, by paste, upload or drop, errors with line and column, a choice of which fields become labels). The data the recipe makes is always a distinct tree, shown in main; pasted text stays HTML.
-  - **Toolbox:** tools for the main view, the bend dial first; the rest to be decided.
-  - **Options** (until the context menu): the nav list, as now.
+  - **Toolbox:** tools for the main view: the bend dial, and for now Fit focus, Fit all and branch labels as HTML; the rest to be decided.
+  - **Options** (until the context menu): which element's options, and the nav list at its natural height, capped.
 - **Context menu** on any element: a pop-up beside its target, dimming everything else until dismissed (Esc or a click outside), built from zero-length buttons: *edit* (the options panel for that element, in the pop-up), *reset this*, *copy config*, *paste config*; later *save / save as / load* templates. Fit focus and fit all go in main's.
 - **Titles and labels:** section headings and control labels are plain HTML for now. Main is titled for the data it shows, which scales to tabs later.
 - **View chrome** on main: its title in a corner, a dim "?" holding the help text, and optionally the hover info in a small box in a corner; the status bar goes.
 - **Natural size:** each small view takes the height its shown tree needs (item count and label widths; see [geometry](geometry.md#camera)), so sections stack without clipping; the column sets the width, and scrolls when the sections overflow it.
 - **Escapes:** Esc and a click outside dismiss a pop-up; Ctrl+Shift+Backspace resets the panel; the title brings the column back.
-- The twin view and its controls go: they spiked shared memory and subtree views, which have landed.
