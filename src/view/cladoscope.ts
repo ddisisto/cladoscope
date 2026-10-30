@@ -333,9 +333,10 @@ export class Cladoscope<T = unknown> {
   private dipStart = -1;
   private dipSpan = 0;
   private span = 0;
-  // The last spine, fading after a change.
+  // The last spine, fading after a change; and the last button run, pulsing.
   private fadeSpine = -1;
   private fadeStart = -1;
+  private pulse: { node: number; start: number } | null = null;
   // The spine end the pointer proposes, or -1 (see `ghost`), and when running transitions land, until which it waits.
   private ghostEnd = -1;
   private busyUntil = 0;
@@ -530,7 +531,11 @@ export class Cladoscope<T = unknown> {
       n.focusOn(s.effParent[f]!);
     } else if (!moved && f >= 0 && this.tree_.isLeaf(f) && n.focusDistance >= s.y[f]!) node = f;
     if (moved) this.navigated();
-    if (node >= 0) this.emit('activate', { node });
+    if (node >= 0) {
+      if (this.duration > 0) this.pulse = { node, start: performance.now() };
+      this.kick();
+      this.emit('activate', { node });
+    }
     return moved || node >= 0;
   }
 
@@ -1050,6 +1055,10 @@ export class Cladoscope<T = unknown> {
       if (now - this.fadeStart < this.duration) more = true;
       else this.fadeSpine = -1;
     }
+    if (this.pulse) {
+      if (now - this.pulse.start < this.duration) more = true;
+      else this.pulse = null;
+    }
     this.draw();
     // Once a move has landed, look under the pointer again.
     if (!more && this.busyUntil > 0) {
@@ -1083,6 +1092,8 @@ export class Cladoscope<T = unknown> {
       haze: this.cut.haze,
       ...(this.opts.interest ? { volume: this.opts.interest.volume } : {}),
       fading: this.fadeSpine >= 0 && this.fadeSpine < tree.size ? { spine: this.fadeSpine, alpha: 1 - Math.min(1, (performance.now() - this.fadeStart) / this.duration) } : null,
+      button: this.opts.activate ? (i) => this.zeroLength(i) : null,
+      pulse: this.pulse && this.pulse.node < tree.size ? { node: this.pulse.node, t: Math.min(1, (performance.now() - this.pulse.start) / this.duration) } : null,
       label: label ? (i) => label(i, tree) : (i) => String(tree.key(i)),
       branchLabel: branchLabel ? (i) => branchLabel(i, tree) : null,
       slotStart: this.layout_.slotStart,

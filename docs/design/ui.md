@@ -37,7 +37,7 @@ One settings memory holds every element's settings under its own prefix (`main/`
 
 ## Actions
 
-A control's actions are zero-length leaves with `activate` on: the zero length is the convention that makes a leaf look and act like a button (its label sits at the fork, and a down or a click runs it without moving the focus). The last one used keeps the spine, like a choice. Values and actions don't share a fork, since running an action would replace the fork's remembered value. A flat fork of actions is a button group; an action that needs confirming can be a fork with its confirm below. Truly destructive actions should confirm outside the tree. Decoration (a border) only where it proves needed.
+A control's actions are zero-length leaves with `activate` on: the zero length is the convention that makes a leaf look and act like a button (its label sits at the fork, and a down or a click runs it without moving the focus). The last one used keeps the spine, like a choice. Values and actions don't share a fork, since running an action would replace the fork's remembered value. A flat fork of actions is a button group; an action that needs confirming can be a fork with its confirm below. Truly destructive actions should confirm outside the tree. With no run of their own, actions already read apart from settings; they're drawn as buttons, edged, glowing under the pointer (with or without `ghost`) and pulsing in the spine colour when run. Context menus will be built the same way.
 
 ## Option groups
 

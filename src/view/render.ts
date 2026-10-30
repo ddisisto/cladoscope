@@ -38,6 +38,10 @@ export interface Scene<T> {
   volume?: number;
   /** The last spine, fading out after a change. */
   fading?: { spine: number; alpha: number } | null;
+  /** Leaves drawn as buttons (actions, see `activate`), or null for none. */
+  button?: ((i: number) => boolean) | null;
+  /** The button last run, and how far its pulse has gone, 0 to 1. */
+  pulse?: { node: number; t: number } | null;
   label: (i: number) => string;
   /** Text along a node's branch, or null for none. */
   branchLabel: ((i: number) => string | null | undefined) | null;
@@ -554,7 +558,9 @@ function drawLabels<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
       c.rotate(a);
       c.textAlign = 'left';
     }
-    c.fillText(sc.label(i), 0, 0);
+    const text = sc.label(i);
+    if (sc.button?.(i)) drawButton(c, sc, i, text);
+    c.fillText(text, 0, 0);
     c.restore();
   };
   c.save();
@@ -581,6 +587,36 @@ function drawLabels<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
     label(nav.spine);
   }
   c.restore();
+}
+
+// A button's edge round its label (drawn at the origin, aligned as the context says): a glow under the
+// pointer, and a pulse spreading from it after it runs.
+function drawButton<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, text: string): void {
+  const th = sc.theme, w = c.measureText(text).width, padX = 5, h = 17, r = 4;
+  const x0 = (c.textAlign === 'right' ? -w : 0) - padX, box = new Path2D();
+  box.roundRect(x0, -h / 2, w + 2 * padX, h, r);
+  const ink = c.fillStyle, spine = i === sc.nav.spine;
+  c.save();
+  c.lineJoin = 'round';
+  if (i === sc.hover) {
+    c.strokeStyle = th.ink;
+    c.globalAlpha = 0.22;
+    c.lineWidth = 6;
+    c.stroke(box);
+  }
+  const pulse = sc.pulse;
+  if (pulse && pulse.node === i && pulse.t < 1) {
+    c.strokeStyle = th.spine;
+    c.globalAlpha = 0.5 * (1 - pulse.t);
+    c.lineWidth = 2 + 14 * pulse.t;
+    c.stroke(box);
+  }
+  c.globalAlpha = 1;
+  c.strokeStyle = spine ? th.spine : th.edge;
+  c.lineWidth = spine ? 1.4 : 1;
+  c.stroke(box);
+  c.restore();
+  c.fillStyle = ink;
 }
 
 // Depth axis: ticks in the margin for a strip, rings labelled along the spine when bent.

@@ -55,6 +55,7 @@ A **lane** is a node's own rectangle: its slots across, its branch along depth (
 - **Band interior is for content:** with an open band, every line and mark stops at its near edge; the focus is marked on both edges.
 - **What's in play stands out:** lanes and edges are strongest below the focus, or, from a depth tip, across its fork out to the focus's depth (where sideways steps go); the rest is dimmer.
 - **Branch labels** (`branchLabel`): beside the line where the lane has room, clipped with an ellipsis at the fork. Spine segments draw theirs centred in the visible part of the band, bold, sized to it.
+- **Buttons:** with `activate`, zero-length leaves' labels are edged as buttons, glow under the pointer, and pulse in the spine colour when run; the last one run is edged in the spine colour.
 - **Markers:** parent and child as rings in the spine colour, sideways neighbours in the cut colour.
 - **Haze:** folded forks show what the interest cut hides (see `interest.md`).
 - **Theme** (`resolveTheme`, `cssTheme`): the light or dark default for `scheme` (`auto` follows the page), then `--cladoscope-*` custom properties on the container, then the `theme` object; `refreshTheme()` re-reads.
