@@ -42,6 +42,8 @@ export interface Scene<T> {
   button?: ((i: number) => boolean) | null;
   /** The button last run, and how far its pulse has gone, 0 to 1. */
   pulse?: { node: number; t: number } | null;
+  /** Filled with each button drawn and its box on screen, for hit-testing. */
+  buttonBoxes?: ButtonBox[];
   label: (i: number) => string;
   /** Text along a node's branch, or null for none. */
   branchLabel: ((i: number) => string | null | undefined) | null;
@@ -559,7 +561,11 @@ function drawLabels<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
       c.textAlign = 'left';
     }
     const text = sc.label(i);
-    if (sc.button?.(i)) drawButton(c, sc, i, text);
+    if (sc.button?.(i)) {
+      c.restore();
+      drawButton(c, sc, i, text, pt, o);
+      return;
+    }
     c.fillText(text, 0, 0);
     c.restore();
   };
@@ -589,12 +595,37 @@ function drawLabels<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
   c.restore();
 }
 
-// A button's edge round its label (drawn at the origin, aligned as the context says): a glow under the
-// pointer, and a pulse spreading from it after it runs.
-function drawButton<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, text: string): void {
-  const th = sc.theme, w = c.measureText(text).width, padX = 5, h = 17, r = 4;
-  const x0 = (c.textAlign === 'right' ? -w : 0) - padX, box = new Path2D();
-  box.roundRect(x0, -h / 2, w + 2 * padX, h, r);
+/** A button drawn, and its box on screen. */
+export interface ButtonBox {
+  node: number;
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+const BUTTON_LINE = 13;
+const BUTTON_PAD_X = 5;
+const BUTTON_PAD_Y = 2;
+
+/** A button's size for its label, whose lines break at newlines, in the font the context has. */
+export function buttonSize(c: CanvasRenderingContext2D, text: string): { width: number; height: number; lines: string[] } {
+  const lines = text.split('\n');
+  let w = 0;
+  for (const l of lines) w = Math.max(w, c.measureText(l).width);
+  return { width: w + 2 * BUTTON_PAD_X, height: lines.length * BUTTON_LINE + 2 * BUTTON_PAD_Y, lines };
+}
+
+// A button: its label upright in an edged box just outward from its tip at `pt`, whatever the
+// orientation, so a row of them reads across; a glow under the pointer, and a pulse spreading from
+// it after it runs.
+function drawButton<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, text: string, pt: readonly [number, number], o: readonly [number, number]): void {
+  const th = sc.theme, r = 4, { width: w, height: h, lines } = buttonSize(c, text);
+  // The box's near edge sits 7 px outward from the tip.
+  const out = 7 + Math.abs(o[0]) * (w / 2) + Math.abs(o[1]) * (h / 2), cx = pt[0] + o[0] * out, cy = pt[1] + o[1] * out;
+  const box = new Path2D();
+  box.roundRect(cx - w / 2, cy - h / 2, w, h, r);
+  sc.buttonBoxes?.push({ node: i, x0: cx - w / 2, y0: cy - h / 2, x1: cx + w / 2, y1: cy + h / 2 });
   const ink = c.fillStyle, spine = i === sc.nav.spine;
   c.save();
   c.lineJoin = 'round';
@@ -615,8 +646,10 @@ function drawButton<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, tex
   c.strokeStyle = spine ? th.spine : th.edge;
   c.lineWidth = spine ? 1.4 : 1;
   c.stroke(box);
-  c.restore();
   c.fillStyle = ink;
+  c.textAlign = 'center';
+  lines.forEach((l, k) => c.fillText(l, cx, cy - h / 2 + BUTTON_PAD_Y + BUTTON_LINE * (k + 0.5)));
+  c.restore();
 }
 
 // Depth axis: ticks in the margin for a strip, rings labelled along the spine when bent.

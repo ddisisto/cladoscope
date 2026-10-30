@@ -26,7 +26,7 @@ import { listen } from './input.js';
 import { laneAt, laneOf, type Lane } from './lane.js';
 import { lensWarps, NO_LENS, type Lens, type LensWarps } from './lens.js';
 import { blendWarps, composeWarps, logWarp, type Warp } from '../layout/warp.js';
-import { drawScene } from './render.js';
+import { buttonSize, drawScene, type ButtonBox } from './render.js';
 import { Tween } from './tween.js';
 import { resolveTheme, type Scheme, type Theme } from './theme.js';
 
@@ -368,7 +368,9 @@ export class Cladoscope<T = unknown> {
   private shortest: { of: unknown; length: number } = { of: null, length: Infinity };
   // Measured label widths by text, and the widest tip label of a simplified tree.
   private readonly textWidths = new Map<string, number>();
-  private widest: { of: unknown; px: number } = { of: null, px: 0 };
+  private widest: { of: unknown; px: number; buttonW: number; buttonH: number } = { of: null, px: 0, buttonW: 0, buttonH: 0 };
+  // The buttons the last frame drew, for hit-testing.
+  private buttonBoxes: ButtonBox[] = [];
   // A natural size: the container's height, easing, whether the view has set it, and the height the page caps it at.
   private readonly heightTween = new Tween<number>(0, (a, b, e) => a + (b - a) * e);
   private sized = false;
@@ -760,6 +762,8 @@ export class Cladoscope<T = unknown> {
 
   private hitAt(x: number, y: number) {
     if (!this.tree_.size) return null;
+    // A button is hit anywhere in its box.
+    for (const b of this.buttonBoxes) if (x >= b.x0 - 2 && x <= b.x1 + 2 && y >= b.y0 - 2 && y <= b.y1 + 2 && b.node < this.tree_.size) return { node: b.node, at: this.simplified_.y[b.node]! };
     // With lanes drawn, the whole lane is the target; picking the nearest, anywhere is.
     const nearest = this.opts.nearest === true;
     if (nearest || (this.opts.draw?.lanes ?? 'none') !== 'none') {
@@ -983,6 +987,9 @@ export class Cladoscope<T = unknown> {
   private naturalPlot(): number {
     const o = this.opts.orientation ?? 'down';
     if (o === 'right' || o === 'left') return this.scTo.width * SLOT_PX + this.spineGap();
+    // A tree of zero-length branches has no depth to give room to: a row of buttons is all labels.
+    const s = this.simplified_;
+    if (!s || !(s.visDeepest[s.root]! > 0)) return 0;
     const t = this.tree_;
     if (this.longest.of !== t || this.longest.size !== t.size) {
       let m = 0;
@@ -1014,7 +1021,8 @@ export class Cladoscope<T = unknown> {
   }
 
   // How far tip labels reach past their tips: the widest shown, measured in the spine's bold
-  // font, with room for a button's edge, capped at half the view along the depth axis.
+  // font, or a button's box (upright, so its height along a vertical depth axis), capped at half
+  // the view along the depth axis.
   private labelReach(): number {
     if (this.opts.draw?.tipLabels === false) return 0;
     const s = this.laidOut ?? this.simplified_;
@@ -1026,24 +1034,31 @@ export class Cladoscope<T = unknown> {
       if (seen.size > 50_000) seen.clear();
       c.save();
       c.font = `600 11px ${this.theme.monoFont}`;
-      let px = 0;
+      let px = 0, buttonW = 0, buttonH = 0;
       for (const i of s.terminals) {
         const text = label ? label(i, tree) : String(tree.key(i));
+        if (this.opts.activate && this.zeroLength(i)) {
+          const b = buttonSize(c, text);
+          buttonW = Math.max(buttonW, b.width);
+          buttonH = Math.max(buttonH, b.height);
+          continue;
+        }
         let w = seen.get(text);
         if (w === undefined) seen.set(text, (w = c.measureText(text).width));
         px = Math.max(px, w);
       }
       c.restore();
-      this.widest = { of: s, px };
+      this.widest = { of: s, px, buttonW, buttonH };
     }
     // A natural height grows to fit the labels below, up to its cap.
-    const o = this.opts.orientation ?? 'down', across = o === 'down' || o === 'up' ? (this.natural() ? this.maxHeight : this.height) : this.width;
-    return Math.min(7 + this.widest.px + (this.opts.activate ? 5 : 0) + 6, across / 2);
+    const o = this.opts.orientation ?? 'down', vertical = o === 'down' || o === 'up', across = vertical ? (this.natural() ? this.maxHeight : this.height) : this.width;
+    const w = this.widest, reach = Math.max(w.px, vertical ? w.buttonH : w.buttonW);
+    return Math.min(7 + reach + 6, across / 2);
   }
 
   private forgetLabels(): void {
     this.textWidths.clear();
-    this.widest = { of: null, px: 0 };
+    this.widest = { of: null, px: 0, buttonW: 0, buttonH: 0 };
   }
 
   private animateCamera(to: Camera, animate = true): void {
@@ -1266,6 +1281,7 @@ export class Cladoscope<T = unknown> {
       ...(this.interested() ? { volume: this.cut.volume } : {}),
       fading: this.fadeSpine >= 0 && this.fadeSpine < tree.size ? { spine: this.fadeSpine, alpha: 1 - Math.min(1, (performance.now() - this.fadeStart) / this.duration) } : null,
       button: this.opts.activate ? (i) => this.zeroLength(i) : null,
+      buttonBoxes: (this.buttonBoxes = []),
       pulse: this.pulse && this.pulse.node < tree.size ? { node: this.pulse.node, t: Math.min(1, (performance.now() - this.pulse.start) / this.duration) } : null,
       label: label ? (i) => label(i, tree) : (i) => String(tree.key(i)),
       branchLabel: branchLabel ? (i) => branchLabel(i, tree) : null,

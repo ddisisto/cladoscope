@@ -103,15 +103,16 @@ function copyDefaults() {
   );
 }
 
-// The page's actions: a button group, zero-length leaves run on a click or a move down (see `activate`).
-const ACTIONS = { 'reset-panel': ['Reset panel', () => reset(['panel'])], 'reset-all': ['Reset all', () => reset(elements)], 'copy-defaults': ['Copy defaults', copyDefaults] } as const;
+// The page's actions: a row of buttons, zero-length leaves run on a click or a move down (see
+// `activate`), on the page itself rather than in a box.
+const ACTIONS = { 'reset-panel': ['Reset\npanel', () => reset(['panel'])], 'reset-all': ['Reset\nall', () => reset(elements)], 'copy-defaults': ['Copy\ndefaults', copyDefaults] } as const;
 const pageTree = fromHierarchy<OptionNode>(
   { key: 'page', label: 'Page', children: Object.entries(ACTIONS).map(([k, [label]]) => ({ key: `page/${k}`, label, length: 0 })) },
   { key: (d) => d.key, length: (d) => d.length ?? 1 },
 );
 const page = new Cladoscope<OptionNode>($('page'), pageTree, {
-  label: optionLabel, orientation: 'right', order: 'insertion', size: 'natural', anchor: 'still', follow: false, pan: false,
-  activate: true, nearest: true, draw: { axis: false, cut: false, markers: false, weight: 2 },
+  label: optionLabel, orientation: 'down', order: 'insertion', size: 'natural', anchor: 'still', follow: false, pan: false,
+  activate: true, draw: { axis: false, cut: false, markers: false, weight: 2 },
 });
 page.on('activate', (e) => ACTIONS[String(pageTree.key(e.node)).slice('page/'.length) as keyof typeof ACTIONS]?.[1]());
 let statusTimer = 0;

@@ -34,7 +34,7 @@
       .view { --cladoscope-background: var(--panel); position: relative; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
       .view:focus-within { border-color: var(--muted); }
       /* Small views take their natural height, up to a cap. */
-      #page { max-height: 120px; }
+      #page { --cladoscope-background: var(--bg); position: relative; max-height: 120px; }
       #opts { max-height: 70vh; }
       #stage { grid-area: main; min-height: 260px; }
       /* A Cladoscope as a control: the bend setting of the options tree, the chosen value in the spine band. */
@@ -57,7 +57,7 @@
       <div id="column">
         <section>
           <h2>Page <span class="val" id="settingsV"></span></h2>
-          <div id="page" class="view"></div>
+          <div id="page"></div>
         </section>
         <section>
           <h2>Dataset</h2>

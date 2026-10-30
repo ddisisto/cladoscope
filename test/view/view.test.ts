@@ -187,6 +187,22 @@ describe('activate', () => {
     return { ...v, ran };
   };
 
+  it('draws buttons upright below a downward row, each a target over its whole box', async () => {
+    const row = fromHierarchy<N>({ name: 'p', children: [{ name: 'a', length: 0 }, { name: 'b', length: 0 }, { name: 'c', length: 0 }] }, { key: (n) => n.name, length: (n) => n.length ?? 1 });
+    const { view, host, canvas } = makeView(row, { orientation: 'down', order: 'insertion', activate: true, size: 'natural', duration: 0, draw: { axis: false }, label: (i) => `${row.key(i)}\nrun` });
+    const ran: unknown[] = [];
+    view.on('activate', (e) => ran.push(row.key(e.node)));
+    await settle();
+    // Two lines of 13 px and 2 px padding, 7 px out from the tips, and 6 px to spare: no depth to show.
+    expect(host.style.height).toBe(`${30 + 7 + 30 + 6}px`);
+    const [x, y] = onBranch(view, row.indexOf('b'));
+    // Low in the box, well past where the tip itself is a target.
+    pointer.click(canvas, [x + 4, y + 7 + 27]);
+    expect(ran).toEqual(['b']);
+    pointer.click(canvas, [x, y + 7 + 34]);
+    expect(ran).toEqual(['b']);
+  });
+
   it('runs a zero-length leaf on down, keeping the focus at its fork and the spine on the leaf', () => {
     const { view, ran } = make();
     view.focusOn(at('go'));
