@@ -7,12 +7,13 @@ What's next, in order. One line per item, linking to the design docs for detail.
 The page as a tree ([ui](design/ui.md#the-page)):
 
 1. **Page layout:** title, collapsible column with section headings, main filling the rest; the Page section's buttons replace the HTML ones; the twin view goes.
-2. **Dataset section:** the recipe as a tree, replacing the selects and buttons.
-3. **Toolbox:** the bend dial moves in.
-4. **Context menu:** a dimmed pop-up beside its target, with the options panel as *edit*; the Options section goes.
-5. **View chrome:** main's title, a "?" for help, an optional hover box; the status bar goes.
+2. **Fit volume:** `interest.fit` raises the volume until the shown tree fits its box at a readable scale, so capped sections stay readable ([interest](design/interest.md#fitting-the-volume)).
+3. **Dataset section:** the recipe as a tree, replacing the selects and buttons.
+4. **Toolbox:** the bend dial moves in.
+5. **Context menu:** a dimmed pop-up beside its target, with the options panel as *edit*; the Options section goes.
+6. **View chrome:** main's title, a "?" for help, an optional hover box; the status bar goes.
 
-Return to the parent fork (controls rework) may slot in after 2, once there are many small controls.
+Return to the parent fork (controls rework) may slot in after 3, once there are many small controls.
 
 ## Next
 
@@ -30,6 +31,7 @@ Return to the parent fork (controls rework) may slot in after 2, once there are 
 - **Size constraints:** text size, pixels per slot and similar as options the layout and camera respect, rather than everything scaling to fit; zoom snapping to the natural scale; natural size for bent views, and under the lens, so the item pointed at is larger than those at the edge.
 - **A depth lens centred on the focus** lurches the picture when a click lands deep along a branch; the log axis sidesteps it for dials.
 - **Tuning by eye:** the haze's look; volumes.
+- **Volume following the pointer:** a fitted volume that tracks the pointer live rather than settling when it leaves; likely disorienting, but worth trying, and a benchmark for large trees.
 - **Camera:** geometric blending of fit-scale changes; two-finger touch pinch.
 - **Benchmarks** beyond 10k nodes; index neighbour lists and hit-tests if profiling asks.
 - **Pointer-depth wheel:** the pointer's depth sets the level the wheel steps at, so scrolling over a list's sections moves between them and only over values changes them. Easy, but not wanted yet: nearest-pick covers most of it.

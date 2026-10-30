@@ -16,6 +16,17 @@ The cut that folds away detail far from the focus, with one control: a volume in
 
 `interest: { volume }` on the view. Nodes below the volume are pruned (`interestPrune`); `-Infinity` or unset turns it off. The view recuts when the focus (or its depth along a branch), the spine's remembered end, or the memory changes; `focusOn` a folded node cuts around it first, so the focus can land on it.
 
+## Fitting the volume
+
+`interest: { volume, fit: true }`: the volume is a floor, the most detail allowed, and the view raises it until the shown tree fits its box at the readable scale (20 px a slot, natural size's; see [geometry](geometry.md#camera)).
+
+- For each cut, the slots a volume would leave only grow as it falls, so a search over the distinct levels finds the lowest volume that fits: one sort per recut, O(N log N). Counted without the lens, which shares out the same room rather than adding to it.
+- The kept nodes always show; if they alone don't fit, the view fits its box as usual.
+- The room is the box the page gives: a natural size's cap, or the container. With natural size and no cap everything fits, so the volume is as set.
+- While the pointer is over the view, the fitted volume only falls (more detail) where it still fits, and never rises, so nothing folds away under the pointer; it settles when the pointer leaves, as natural size does.
+- `fittedVolume` reports the volume in use.
+- Strips only; a bent view uses its volume as set.
+
 ## Haze
 
 `hiddenLevels` sums what a cut hides below each shown node as power (10^(level/10)), so many faint nodes add up to a loud one. Folded forks draw it as a soft haze in the clade colour, faint 30 dB below the volume and solid at it.
