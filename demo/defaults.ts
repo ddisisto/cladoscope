@@ -14,6 +14,7 @@ export const DEFAULTS: [string, string][] = [
   ['main/draw/margins', 'main/draw/margins/false'],
   ['panel/layout/orientation', 'panel/layout/orientation/right'],
   ['panel/layout/order', 'panel/layout/order/insertion'],
+  ['panel/layout/size', 'panel/layout/size/natural'],
   ['panel/camera/anchor', 'panel/camera/anchor/still'],
   ['panel/camera/follow', 'panel/camera/follow/false'],
   ['panel/camera/pan', 'panel/camera/pan/false'],

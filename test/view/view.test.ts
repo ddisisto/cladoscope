@@ -384,13 +384,39 @@ describe('size', () => {
   // The fake canvas measures 6 px a letter.
   const tipEnd = (view: { lane(i: number): { end: [number, number] } | null }, k: string) => view.lane(ix(k))!.end[0];
 
-  it('leaves room past the tips for the widest label, up to a third of the view', async () => {
+  it('leaves room past the tips for the widest label, up to half the view', async () => {
     const { view } = makeView(tree, { orientation: 'right', duration: 0, label: (i) => (tree.key(i) === 'd' ? 'x'.repeat(12) : 'b') });
     await settle();
     expect(tipEnd(view, 'd') + 7 + 72).toBeLessThanOrEqual(400);
     expect(tipEnd(view, 'd') + 7 + 72).toBeGreaterThan(380);
     view.setOptions({ label: (i) => (tree.key(i) === 'd' ? 'x'.repeat(60) : 'b') });
     await settle();
-    expect(tipEnd(view, 'd')).toBeCloseTo((400 * 2) / 3, 0);
+    expect(tipEnd(view, 'd')).toBeCloseTo(400 / 2, 0);
+  });
+
+  it('takes the height its shown tree needs at the natural scale, whatever the zoom', async () => {
+    const { view, host } = makeView(tree, { orientation: 'right', size: 'natural', duration: 0 });
+    await settle();
+    // Three slots of 20 px, and the top and bottom margins.
+    expect(host.style.height).toBe(`${3 * 20 + 36 + 14}px`);
+    const pitch = () => Math.abs(view.lane(ix('c'))!.end[1] - view.lane(ix('b'))!.end[1]);
+    expect(pitch()).toBeCloseTo(20, 6);
+    view.zoomBy(2);
+    await settle();
+    expect(host.style.height).toBe('110px');
+    view.setOptions({ size: 'container' });
+    expect(host.style.height).toBe('');
+  });
+
+  it('only grows while the pointer is over it, and fits again when it leaves', async () => {
+    const { view, host, canvas } = makeView(tree, { orientation: 'right', size: 'natural', duration: 0 });
+    await settle();
+    pointer.move(canvas, [200, 50]);
+    view.setOptions({ root: ix('a') });
+    await settle();
+    expect(host.style.height).toBe('110px');
+    pointer.leave(canvas);
+    await settle();
+    expect(host.style.height).toBe(`${2 * 20 + 50}px`);
   });
 });

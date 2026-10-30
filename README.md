@@ -64,6 +64,7 @@ All can be changed later with `view.setOptions({...})`. From `cladoscope/ui`, `o
 | `orientation` | `down` (default), `up`, `left`, `right`: which way depth grows. |
 | `bend` | 0 is a straight strip, 1 a closed circle. |
 | `depthAxis` | `linear` (default) or `log`, which gives short branches room beside long ones without changing their lengths. |
+| `size` | `container` (default): fill the container. `natural`: set the container's height to what the shown tree needs (20 px a slot, 40 px per longest branch along depth), capped by a `max-height` or the page's layout; strips only. |
 | `anchor`, `spineAt`, `spineWidth` | Keep the spine fixed on screen (`spine`, the default), in the middle but moving out near the tree's ends so the view stays full (`fill`), let a strip's content stay put (`free`), or keep the picture `still`; where a fixed spine sits; widen it into a band. |
 | `follow`, `pan`, `panAcross` | Pan to keep the focus in view after a move; let drag, scroll and pinch move the camera; let a fixed spine be panned across. |
 | `order` | Sibling order: `deepest-first` (default), `deepest-last`, `largest-first`, `insertion`, or a comparator. |

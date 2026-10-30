@@ -129,6 +129,15 @@ export interface CladoscopeOptions<T> {
    * branch labels draw inside it. Defaults to 0, a plain line.
    */
   spineWidth?: number;
+  /**
+   * `container` (the default): the view fills its container, whatever its
+   * size. `natural`: the view sets its container's height to what the shown
+   * tree needs at a natural scale (20 px a slot along the leaf axis, 40 px
+   * per longest branch along depth), leaving the width to the page; a
+   * `max-height`, or the page's layout, caps it. While the pointer is over the view it only grows.
+   * Strips only: a bent view fills its container.
+   */
+  size?: 'container' | 'natural';
   /** Where the fixed spine sits, as a fraction of the plot along the leaf axis. Defaults to 0.5. */
   spineAt?: number;
   /**
@@ -265,6 +274,10 @@ export interface CladoscopeEvents {
 
 type Listeners = { [K in keyof CladoscopeEvents]: Set<(e: CladoscopeEvents[K]) => void> };
 
+// The natural scale (see `size`): pixels a slot, and per longest branch.
+const SLOT_PX = 20;
+const DEPTH_PX = 40;
+
 /**
  * Margins around the plot, in CSS pixels, leaving room for the axis and, on
  * their side of a strip, for tip labels reaching `labels` past the tips,
@@ -350,6 +363,12 @@ export class Cladoscope<T = unknown> {
   // Measured label widths by text, and the widest tip label of a simplified tree.
   private readonly textWidths = new Map<string, number>();
   private widest: { of: unknown; px: number } = { of: null, px: 0 };
+  // A natural size: the container's height, easing, whether the view has set it, and the height the page caps it at.
+  private readonly heightTween = new Tween<number>(0, (a, b, e) => a + (b - a) * e);
+  private sized = false;
+  private maxHeight = Infinity;
+  // The longest branch in the tree, and the tree's size when it was found.
+  private longest: { of: unknown; size: number; length: number } = { of: null, size: 0, length: 1 };
   // The simplified tree the layout was made for.
   private laidOut: Simplified<T> | null = null;
   /** Pointer position over the canvas, or null when it is away; a pointer-centred lens follows it. */
@@ -501,6 +520,7 @@ export class Cladoscope<T = unknown> {
       const now = this.focusScreen()!;
       this.animateCamera({ ...this.camTo, x: this.camTo.x + pinned[0] - now[0], y: this.camTo.y + pinned[1] - now[1] });
     }
+    if ('size' in next || 'label' in next || 'draw' in next) this.sizeBox(true);
     this.afterChange();
   }
 
@@ -680,6 +700,7 @@ export class Cladoscope<T = unknown> {
         this.setGhost(-1);
         this.pointer = null;
         if (this.followsPointer()) this.retargetLens(true);
+        this.sizeBox(true);
       },
       clicked: (x, y) => {
         const hit = this.hitAt(x, y);
@@ -793,6 +814,7 @@ export class Cladoscope<T = unknown> {
     if (this.atFit) this.animateCamera(this.fitAllCamera(), animate);
     // A filling spine moves with the layout.
     else if (this.opts.anchor === 'fill') this.animateCamera(this.camTo, animate);
+    this.sizeBox(animate);
     this.kick();
   }
 
@@ -920,12 +942,57 @@ export class Cladoscope<T = unknown> {
   }
 
   private frame(bend = this.scTo.bend): Frame {
-    const strip = bend < STRIP, m = margins(this.opts.orientation ?? 'down', strip, this.opts.draw?.margins, strip ? this.labelReach() : 0);
-    return { left: m.left, top: m.top, width: Math.max(1, this.width - m.left - m.right), height: Math.max(1, this.height - m.top - m.bottom) };
+    const m = this.margins(bend);
+    // A natural size fits the plot's natural height, however tall the box is while it eases.
+    const height = this.natural(bend) ? Math.min(this.naturalPlot(), this.maxHeight - m.top - m.bottom) : this.height - m.top - m.bottom;
+    return { left: m.left, top: m.top, width: Math.max(1, this.width - m.left - m.right), height: Math.max(1, height) };
+  }
+
+  private margins(bend = this.scTo.bend) {
+    const strip = bend < STRIP;
+    return margins(this.opts.orientation ?? 'down', strip, this.opts.draw?.margins, strip ? this.labelReach() : 0);
+  }
+
+  private natural(bend = this.scTo.bend): boolean {
+    return this.opts.size === 'natural' && bend < STRIP;
+  }
+
+  // The plot's height at the natural scale: the slots stacked, or the depth, whichever runs down.
+  private naturalPlot(): number {
+    const o = this.opts.orientation ?? 'down';
+    if (o === 'right' || o === 'left') return this.scTo.width * SLOT_PX + this.spineGap();
+    const t = this.tree_;
+    if (this.longest.of !== t || this.longest.size !== t.size) {
+      let m = 0;
+      for (let i = 0; i < t.size; i++) if (i !== t.root) m = Math.max(m, t.length(i));
+      this.longest = { of: t, size: t.size, length: m > 0 ? m : 1 };
+    }
+    return (this.scTo.depth / this.longest.length) * DEPTH_PX;
+  }
+
+  // Ease the container to the natural height; while the pointer is over the view, only grow.
+  private sizeBox(animate: boolean): void {
+    if (!this.natural()) {
+      if (this.sized) this.container.style.height = '';
+      this.sized = false;
+      return;
+    }
+    const m = this.margins(), want = Math.ceil(this.naturalPlot() + m.top + m.bottom);
+    const to = this.pointer && this.sized ? Math.max(want, this.heightTween.target) : want;
+    if (this.sized && to === this.heightTween.target) return;
+    this.heightTween.to(to, performance.now(), this.sized ? this.spanFor(animate) : 0);
+    this.sized = true;
+    this.applyHeight();
+    this.kick();
+  }
+
+  private applyHeight(): void {
+    const h = `${Math.round(this.heightTween.value)}px`;
+    if (this.sized && this.container.style.height !== h) this.container.style.height = h;
   }
 
   // How far tip labels reach past their tips: the widest shown, measured in the spine's bold
-  // font, with room for a button's edge, capped at a third of the view along the depth axis.
+  // font, with room for a button's edge, capped at half the view along the depth axis.
   private labelReach(): number {
     if (this.opts.draw?.tipLabels === false) return 0;
     const s = this.laidOut ?? this.simplified_;
@@ -945,8 +1012,9 @@ export class Cladoscope<T = unknown> {
       c.restore();
       this.widest = { of: s, px };
     }
-    const o = this.opts.orientation ?? 'down', across = o === 'down' || o === 'up' ? this.height : this.width;
-    return Math.min(7 + this.widest.px + (this.opts.activate ? 5 : 0) + 6, across / 3);
+    // A natural height grows to fit the labels below, up to its cap.
+    const o = this.opts.orientation ?? 'down', across = o === 'down' || o === 'up' ? (this.natural() ? this.maxHeight : this.height) : this.width;
+    return Math.min(7 + this.widest.px + (this.opts.activate ? 5 : 0) + 6, across / 2);
   }
 
   private forgetLabels(): void {
@@ -1073,6 +1141,8 @@ export class Cladoscope<T = unknown> {
     const r = this.container.getBoundingClientRect();
     this.dpr = window.devicePixelRatio || 1;
     const before = this.frame();
+    // A natural height the page doesn't give in full (a max-height, or its layout) is capped there.
+    this.maxHeight = this.sized && r.height < parseFloat(this.container.style.height) - 0.5 ? r.height : Infinity;
     this.width = Math.max(1, r.width);
     this.height = Math.max(1, r.height);
     this.canvas.width = Math.round(this.width * this.dpr);
@@ -1081,6 +1151,7 @@ export class Cladoscope<T = unknown> {
     // A frame that hasn't changed keeps the camera's transition running.
     const after = this.frame();
     if (this.atFit && (['left', 'top', 'width', 'height'] as const).some((k) => before[k] !== after[k])) this.animateCamera(this.fitAllCamera(), false);
+    this.sizeBox(false);
     // Resizing the canvas clears it; draw now, so no blank frame shows.
     this.draw();
     this.kick();
@@ -1094,6 +1165,8 @@ export class Cladoscope<T = unknown> {
     this.raf = 0;
     let more = false;
     for (const tween of [this.layoutTween, this.lensTween, this.camTween]) if (tween.tick(now)) more = true;
+    if (this.heightTween.tick(now)) more = true;
+    this.applyHeight();
     if (this.dipStart >= 0) {
       if (now - this.dipStart < this.dipSpan) more = true;
       else this.dipStart = -1;
