@@ -8,7 +8,7 @@ describe('options tree', () => {
   it('groups settings of value leaves under path keys', () => {
     const t = optionsTree('main');
     const root = optionsHierarchy('main');
-    expect(root.children!.map((g) => g.key)).toEqual(['main/layout', 'main/camera', 'main/navigation', 'main/lens', 'main/interest', 'main/draw', 'main/grid', 'main/appearance', 'main/input']);
+    expect(root.children!.map((g) => g.key)).toEqual(['main/layout', 'main/camera', 'main/navigation', 'main/input', 'main/lens', 'main/interest', 'main/draw', 'main/grid', 'main/appearance']);
     const lines = t.datum(t.indexOf('main/draw/lines'))!;
     expect([lines.option, lines.control, lines.children!.map((c) => c.key)]).toEqual(['draw.lines', 'radio', ['main/draw/lines/branches', 'main/draw/lines/gutter', 'main/draw/lines/none']]);
     expect(t.datum(t.indexOf('main/layout/spineWidth/0'))!.label).toBe('line');

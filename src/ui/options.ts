@@ -81,12 +81,12 @@ const GROUPS = [
   ['layout', 'Layout'],
   ['camera', 'Camera'],
   ['navigation', 'Navigation'],
+  ['input', 'Input'],
   ['lens', 'Lens'],
   ['interest', 'Interest'],
   ['draw', 'Draw'],
   ['grid', 'Depth grid'],
   ['appearance', 'Appearance'],
-  ['input', 'Input'],
 ] as const;
 type Group = (typeof GROUPS)[number][0];
 
@@ -100,9 +100,11 @@ const TOP: { [K in keyof Top]-?: (Spec<Top>[K] & { group: Group }) | null } = {
   wrap: { group: 'navigation', ...toggle('Wrap round', false) },
   sideways: { group: 'navigation', ...radio('Sideways by', ['cut', 'depth'], 'cut') },
   trace: { group: 'navigation', ...toggle("Where you've been", true) },
-  ghost: { group: 'navigation', ...toggle('Ghost spine on hover', false) },
-  nearest: { group: 'navigation', ...toggle('Pick nearest branch', false) },
-  wheel: { group: 'navigation', ...radio('Wheel', ['scroll', 'navigate'], 'scroll') },
+  keyboard: { group: 'input', ...toggle('Keyboard', true) },
+  pointer: { group: 'input', ...toggle('Pointer', true) },
+  wheel: { group: 'input', ...radio('Wheel', ['scroll', 'navigate'], 'scroll') },
+  nearest: { group: 'input', ...toggle('Pick nearest branch', false) },
+  ghost: { group: 'input', ...toggle('Ghost spine on hover', false) },
   anchor: { group: 'camera', ...radio('Anchor', ['spine', 'fill', 'free', 'still'], 'spine') },
   follow: { group: 'camera', ...toggle('Follow focus', true) },
   pan: { group: 'camera', ...toggle('Pan and zoom', true) },
@@ -111,8 +113,6 @@ const TOP: { [K in keyof Top]-?: (Spec<Top>[K] & { group: Group }) | null } = {
   snap: { group: 'grid', ...toggle('Snap forks', false) },
   scheme: { group: 'appearance', ...radio('Scheme', ['auto', 'light', 'dark'], 'auto') },
   colourClades: { group: 'appearance', ...toggle('Colour clades', true) },
-  keyboard: { group: 'input', ...toggle('Keyboard', true) },
-  pointer: { group: 'input', ...toggle('Pointer', true) },
   // The page's business: data-dependent, functions, objects, or page layout.
   spineAt: null,
   simplify: null,
