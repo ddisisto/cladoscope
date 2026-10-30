@@ -66,7 +66,7 @@ column  |
  ...    |
 ```
 
-- **Title:** top-left, the project's name (a logo later). Activating it shows or hides the column, so there is always a way back to it; with the column hidden it sits in main's corner, and a narrow window starts that way. An HTML button for now: a one-leaf view needs per-node label styling to read as a title.
+- **Title:** top-left, the project's name (a logo later): a view of one zero-length action, on a transparent background. Running it shows or hides the column, so there is always a way back to it; with the column hidden it sits over main's corner, and a narrow window starts that way. It reads as a button until per-node label styling gives it a title's size.
 - **Main:** all the remaining width and height. Everything about it lives on it, quietly (see view chrome).
 - **Column:** a maximum width; split into sections, each a heading and one or more elements; hidden on a narrow viewport or by the title.
   - **Page:** a row of page-level actions, a view of zero-length leaves with `activate` opening downward at its natural height, two-line labels, on the page's own background with no border: page controls, not data (Reset panel, Reset all, Copy defaults; later templates and store defaults).

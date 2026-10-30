@@ -20,7 +20,7 @@ Return to the parent fork (controls rework) may slot in after 1, once there are 
   - a WASD key option, and Enter and Space as down;
   - a wheel mode that zooms, to the pointer or to the focus, beside `scroll` and `navigate`;
   - touch: the ghost while pressed, act on release, cancel by dragging off.
-- **Library needs for controls:** labels on internal nodes and per-node label styling; transparent background; an accessible DOM mirror (`role="tree"` or the control's role, `aria-activedescendant` following the focus; the role's standard keys win).
+- **Library needs for controls:** labels on internal nodes and per-node label styling (a title-sized label first); an accessible DOM mirror (`role="tree"` or the control's role, `aria-activedescendant` following the focus; the role's standard keys win).
 - **Options tidy:** regroup as options grow (Navigation and Input split, [ui](design/ui.md#option-groups)); templates saved, saved as and loaded from the context menu; store defaults; paste config needs the reverse of `readOptions` (options to memory entries).
 
 ## Later

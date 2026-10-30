@@ -2,15 +2,13 @@
 // prefix per element. "Copy defaults" in the demo puts this file, for the current settings, on
 // the clipboard.
 export const DEFAULTS: [string, string][] = [
-  ['main/layout/bend', 'main/layout/bend/0.95'],
+  ['main/layout/bend', 'main/layout/bend/0.9'],
   ['main/layout/order', 'main/layout/order/insertion'],
   ['main/navigation/midBranch', 'main/navigation/midBranch/true'],
+  ['main/navigation/trace', 'main/navigation/trace/false'],
   ['main/input/wheel', 'main/input/wheel/navigate'],
   ['main/input/ghost', 'main/input/ghost/true'],
-  ['main/lens/depth', 'main/lens/depth/3'],
-  ['main/lens/leaf', 'main/lens/leaf/2'],
   ['main/lens/shape', 'main/lens/shape/smooth'],
-  ['main/lens/centre', 'main/lens/centre/pointer'],
   ['main/draw/reach', 'main/draw/reach/tip'],
   ['main/draw/margins', 'main/draw/margins/false'],
   ['panel/layout/orientation', 'panel/layout/orientation/right'],

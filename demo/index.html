@@ -20,8 +20,9 @@
       .app.collapsed { grid-template-columns: minmax(0, 1fr); grid-template-areas: "main" "main" "footer"; }
       .app.collapsed #column { display: none; }
       .app.collapsed #title { position: absolute; z-index: 1; margin: 8px 10px; }
-      #title { grid-area: title; justify-self: start; font: inherit; font-size: 17px; font-weight: 600; color: var(--ink); background: none; border: none; padding: 2px 4px; border-radius: 5px; cursor: pointer; }
-      #title:hover, #title:focus-visible { background: var(--panel); }
+      /* Page controls sit on the page: no box, and a transparent background. */
+      #title, #page { --cladoscope-background: transparent; position: relative; }
+      #title { grid-area: title; width: 160px; }
       #column { grid-area: column; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding-right: 2px; }
       section { display: flex; flex-direction: column; gap: 6px; }
       h2 { margin: 0; font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
@@ -34,7 +35,7 @@
       .view { --cladoscope-background: var(--panel); position: relative; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
       .view:focus-within { border-color: var(--muted); }
       /* Small views take their natural height, up to a cap. */
-      #page { --cladoscope-background: var(--bg); position: relative; max-height: 120px; }
+      #page { max-height: 120px; }
       #opts { max-height: 70vh; }
       #stage { grid-area: main; min-height: 260px; }
       /* A Cladoscope as a control: the bend setting of the options tree, the chosen value in the spine band. */
@@ -53,7 +54,7 @@
   </head>
   <body>
     <div class="app">
-      <button id="title" type="button" aria-expanded="true" aria-controls="column" title="Show or hide the column">Cladoscope</button>
+      <div id="title" title="Show or hide the column"></div>
       <div id="column">
         <section>
           <h2>Page <span class="val" id="settingsV"></span></h2>

@@ -62,6 +62,8 @@ const LABEL_MIN_PX = 11;
 export function drawScene<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
   const { simplified: s, nav, x, projection: P, theme: th } = sc;
   const t = s.tree, strip = P.bend < STRIP;
+  // Cleared first, so a transparent background shows the page behind.
+  c.clearRect(0, 0, sc.canvasWidth, sc.canvasHeight);
   c.fillStyle = th.background;
   c.fillRect(0, 0, sc.canvasWidth, sc.canvasHeight);
   if (!t.size) return;

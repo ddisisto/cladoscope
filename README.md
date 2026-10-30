@@ -77,7 +77,7 @@ All can be changed later with `view.setOptions({...})`. From `cladoscope/ui`, `o
 | `nearest` | Hover and clicks pick the nearest branch crossing the pointer's depth, wherever the pointer is; with `midBranch`, a click near a branch also sets the depth sideways moves step at. Off by default. |
 | `activate` | A move down that can't go deeper runs the node, emitting `activate`: a leaf, or a zero-length leaf (the convention for actions in controls), which becomes the spine's end while the focus stays at its fork. Off by default. |
 | `label`, `branchLabel`, `draw` | Tip and branch labels; what to draw (lines, lanes, axis, markers, margins) and how heavily (`weight`). |
-| `scheme`, `theme`, `colourClades` | Light, dark or system colours, overrides (also CSS custom properties `--cladoscope-*`), clade colouring. |
+| `scheme`, `theme`, `colourClades` | Light, dark or system colours, overrides (also CSS custom properties `--cladoscope-*`; a `transparent` background shows the page), clade colouring. |
 | `keyboard`, `pointer`, `wheel`, `duration` | Input and animation. |
 
 Events (`view.on(type, fn)`, returning an unsubscribe function): `change` (focus or spine), `focuschange`, `spinechange`, `proposalchange`, `hover`, `activate`.

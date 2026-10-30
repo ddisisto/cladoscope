@@ -60,6 +60,6 @@ A **lane** is a node's own rectangle: its slots across, its branch along depth (
 - **Buttons:** with `activate`, zero-length leaves' labels are drawn as buttons: upright in every orientation, in an edged box just outward from the tip (so a downward row reads across), lines broken at `\n`, glowing under the pointer and pulsing in the spine colour when run; the last one run is edged in the spine colour. The whole box is a click target, and margins make room for it. A natural height for a tree of only zero-length branches has no depth to show, just the buttons.
 - **Markers:** parent and child as rings in the spine colour, sideways neighbours in the cut colour.
 - **Haze:** folded forks show what the interest cut hides (see `interest.md`).
-- **Theme** (`resolveTheme`, `cssTheme`): the light or dark default for `scheme` (`auto` follows the page), then `--cladoscope-*` custom properties on the container, then the `theme` object; `refreshTheme()` re-reads.
+- **Theme** (`resolveTheme`, `cssTheme`): the canvas is cleared each frame, so a `transparent` background shows the page behind; the light or dark default for `scheme` (`auto` follows the page), then `--cladoscope-*` custom properties on the container, then the `theme` object; `refreshTheme()` re-reads.
 - **Input is scoped to the instance:** no window listeners, no font loading.
 - **Performance:** 10k leaves animate at 60 fps; boxes cost about 10 ms a frame in a strip, 20 ms bent. In Chrome `Path2D.closePath` slows as a path grows (10k boxes: 367 ms against 2 ms), so boxes close with a line.

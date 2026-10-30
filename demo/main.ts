@@ -1,5 +1,5 @@
 // Bare demo for the view, built on the public API.
-import { Cladoscope, Memory, fromHierarchy, type NodeKey, type Tree } from '../src/index.js';
+import { Cladoscope, Memory, fromHierarchy, type CladoscopeOptions, type NodeKey, type Tree } from '../src/index.js';
 import { bindOptions, dial as makeDial, navList, optionDefaults, optionLabel, optionsTree, type OptionNode } from '../src/ui/index.js';
 import { DEFAULTS } from './defaults.js';
 import { generate, type GenNode, type Shape } from '../test/fixtures/generators.js';
@@ -110,10 +110,12 @@ const pageTree = fromHierarchy<OptionNode>(
   { key: 'page', label: 'Page', children: Object.entries(ACTIONS).map(([k, [label]]) => ({ key: `page/${k}`, label, length: 0 })) },
   { key: (d) => d.key, length: (d) => d.length ?? 1 },
 );
-const page = new Cladoscope<OptionNode>($('page'), pageTree, {
-  label: optionLabel, orientation: 'down', order: 'insertion', size: 'natural', anchor: 'still', follow: false, pan: false,
+// Controls that live on the page: buttons at their natural size, still, with nothing but the tree drawn.
+const PAGE_CONTROL: CladoscopeOptions<OptionNode> = {
+  label: optionLabel, order: 'insertion', size: 'natural', anchor: 'still', follow: false, pan: false,
   activate: true, draw: { axis: false, cut: false, markers: false, weight: 2 },
-});
+};
+const page = new Cladoscope<OptionNode>($('page'), pageTree, { ...PAGE_CONTROL, orientation: 'down' });
 page.on('activate', (e) => ACTIONS[String(pageTree.key(e.node)).slice('page/'.length) as keyof typeof ACTIONS]?.[1]());
 let statusTimer = 0;
 function status(text: string) {
@@ -164,13 +166,13 @@ $('branchLabels').addEventListener('change', (e) => {
 $('fitFocus').addEventListener('click', () => view.fitFocus());
 $('fitAll').addEventListener('click', () => view.fitAll());
 
-// The title shows or hides the column; a narrow window starts without it.
+// The title: one action, which shows or hides the column; a narrow window starts without it.
 const app = document.querySelector<HTMLElement>('.app')!;
-const showColumn = (on: boolean) => {
-  app.classList.toggle('collapsed', !on);
-  $('title').setAttribute('aria-expanded', String(on));
-};
+const showColumn = (on: boolean) => app.classList.toggle('collapsed', !on);
 showColumn(window.innerWidth >= 760);
-$('title').addEventListener('click', () => showColumn(app.classList.contains('collapsed')));
+const titleTree = fromHierarchy<OptionNode>({ key: 'title', label: '', children: [{ key: 'title/column', label: 'Cladoscope', length: 0 }] }, { key: (d) => d.key, length: (d) => d.length ?? 1 });
+const title = new Cladoscope<OptionNode>($('title'), titleTree, { ...PAGE_CONTROL, orientation: 'right' });
+title.canvas.setAttribute('aria-label', 'Cladoscope: show or hide the column');
+title.on('activate', () => showColumn(app.classList.contains('collapsed')));
 
 view.canvas.focus();
