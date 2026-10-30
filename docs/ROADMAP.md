@@ -12,7 +12,6 @@ Nothing yet: take the next item from Next, with the user.
 - **Control panel** with two modes: individual dials and controls, or the full options panel.
 - **Data tree** across the top: loading and choosing data (Newick, JSON, CSV; paste, upload, drop; errors with line and column).
 - **Controls rework** ([navigation](design/navigation.md#moves), [ui](design/ui.md#actions)):
-  - **activate** and zero-length action leaves, shown first as the demo panel's Reset and Copy buttons;
   - return to the parent fork after choosing a value, so a choice can't turn into scanning across the values; it should never sit beside dense sets of values;
   - a WASD key option, and Enter and Space as down;
   - a wheel mode that zooms, to the pointer or to the focus, beside `scroll` and `navigate`;
