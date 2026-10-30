@@ -6,7 +6,7 @@ What's next, in order. One line per item, linking to the design docs for detail.
 
 The page as a tree ([ui](design/ui.md#the-page)):
 
-1. **Dataset section:** the recipe as a tree, replacing the selects and buttons.
+1. **Dataset section:** the recipe as a tree in a pop-out, replacing the selects and buttons; the dial's open and close become the shared `popOut` template ([ui](design/ui.md#templates)).
 2. **Templates:** save, save as and load an element's settings as a named template; the good looks we have now become the first ones (design to discuss: where they live before the context menu).
 3. **Toolbox:** the rest of the tools as views (fits and branch labels are HTML for now); the dial boxed only while popped out.
 4. **Context menu:** a dimmed pop-up beside its target, with the options panel as *edit*; the Options section goes.

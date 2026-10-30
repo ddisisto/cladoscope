@@ -30,6 +30,12 @@ Three views worth keeping as starting points. Their settings live in the demo's 
   - Click to set, with `nearest` and `midBranch`: a click near any branch lands on it and sets the depth the wheel steps at, so ticks stay coarse after a click on a long limb and fine after one further in. Scanning the pointer along the fork's edge reveals every increment as a ghost.
   - Turns under a window: the view is `extent` (5) times the window's height, spine anchored so the value stays centred. When the value moves, the clip opens to the whole dial, usable, until the pointer leaves (or `linger`, 700 ms, if it isn't on it).
   - Log depth axis, heavier lines, the value as text centred in the visible band.
+  - Its window is a pop-out (below), revealing.
+- **Pop-out** (`popOut`): a view in a slot of the page, opening over its neighbours while engaged (pointer over it, or keyboard focus in it; `linger` after a change made elsewhere; Esc closes). Boxed while out (border, the panel's background), blending into the page at rest (no border, transparent). Two ways to open:
+  - **reveal:** the view is always its full size and the slot clips it, opening the clip (the dial: resizing would refit the camera and lurch the value).
+  - **grow:** the view's box grows, its natural height's cap raised from the slot's to the open one, so fit volume shows more (the dataset section).
+  - Opens downward by default, or about its slot (the dial), clamped to the viewport.
+  - Rough edges to watch, since many controls will use it: a raised cap must reach the view even when its box doesn't resize (the view reads `max-height` only on resize, so the template tells it); closing must lower the cap before the refit that leaving starts, or the view refits twice; switching the background between transparent and boxed must refresh the theme; and touch has no pointer leave, so it closes on a tap outside.
 
 ## The demo's settings
 
@@ -70,7 +76,7 @@ column  |
 - **Main:** all the remaining width and height. Everything about it lives on it, quietly (see view chrome).
 - **Column:** a maximum width; split into sections, each a heading and one or more elements; hidden on a narrow viewport or by the title.
   - **Page:** a row of page-level actions, a view of zero-length leaves with `activate` opening downward at its natural height, two-line labels, on the page's own background with no border: page controls, not data (Reset panel, Reset all, Copy defaults; later templates and store defaults).
-  - **Dataset:** the recipe as a tree: shape (radio), leaves (slider), New tree and Reseed (actions); later loading (Newick, JSON hierarchy and CSV rows, by paste, upload or drop, errors with line and column, a choice of which fields become labels). The data the recipe makes is always a distinct tree, shown in main; pasted text stays HTML.
+  - **Dataset:** the recipe as a tree, `dataset/` in the settings memory (so it's saved with the rest): **Shape** (a radio: Birth–death, Uneven rates, Bursts, Comb, Wide forks, Directory; the tests keep every generator), **Leaves** (a log slider of 19 values from 10 to 10k, tiered like the options tree: 10, 100, 1k, 10k full length; 20, 50, 200, 500, 2k, 5k a tier shorter; 15, 30, 70, 150, 300, 700, 1.5k, 3k, 7k shorter again; free input later), and **New tree** (an action, a new seed). One view in a pop-out (see Templates): 3–4 lanes at rest, natural height with fit volume, growing over the sections below while engaged. Later loading (Newick, JSON hierarchy and CSV rows, by paste, upload or drop, errors with line and column, a choice of which fields become labels). The data the recipe makes is always a distinct tree, shown in main; pasted text stays HTML.
   - **Toolbox:** tools for the main view: the bend dial, and for now Fit focus, Fit all and branch labels as HTML; the rest to be decided.
   - **Options** (until the context menu): which element's options, and the nav list at its natural height, capped.
 - **Context menu** on any element: a pop-up beside its target, dimming everything else until dismissed (Esc or a click outside), built from zero-length buttons: *edit* (the options panel for that element, in the pop-up), *reset this*, *copy config*, *paste config*; later *save / save as / load* templates. Fit focus and fit all go in main's.
