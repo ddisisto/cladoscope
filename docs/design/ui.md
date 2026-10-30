@@ -35,6 +35,14 @@ Three views worth keeping as starting points. Their settings live in the demo's 
 
 One settings memory holds every element's settings under its own prefix (`main/`, `panel/`, `dial/`). Defaults: the library's, then `demo/defaults.ts` over them, then what was saved in `localStorage`. Demo tabs share settings live through `storage` events. Reset panel (also Ctrl+Shift+Backspace) and Reset all are the escapes; Copy defaults puts the settings that differ from the library's on the clipboard as the contents of `demo/defaults.ts`.
 
+## Actions
+
+A control's actions are zero-length leaves with `activate` on: the zero length is the convention that makes a leaf look and act like a button (its label sits at the fork, and a down or a click runs it without moving the focus). The last one used keeps the spine, like a choice. Values and actions don't share a fork, since running an action would replace the fork's remembered value. A flat fork of actions is a button group; an action that needs confirming can be a fork with its confirm below. Truly destructive actions should confirm outside the tree. Decoration (a border) only where it proves needed.
+
+## Option groups
+
+Each group answers one question. **Navigation:** where moves go and what's remembered (`midBranch`, `wrap`, `sideways`, `trace`). **Input:** what the hand does (`keyboard`, `pointer`, `wheel`, `nearest`, `ghost`, `activate`). Input stays apart from "controls", which means the dials and the control panel.
+
 ## Control shapes
 
 | Control | Tree shape | Shown as |
@@ -43,6 +51,7 @@ One settings memory holds every element's settings under its own prefix (`main/`
 | Radio group | one fork, n leaves | the run to the chosen leaf |
 | Dial or slider | one dense fork of discrete values, tiered by length | the value in the spine band |
 | Menu or nav | an indexed list, optionally nested, items linked to places or functions | the spine as breadcrumb |
+| Button group | one fork of zero-length action leaves | the labels at the fork |
 | 2D grid | swept with Shift as well | |
 
 ## Spec in progress

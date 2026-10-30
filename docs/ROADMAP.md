@@ -11,12 +11,14 @@ Nothing yet: take the next item from Next, with the user.
 - **Context menu** on any view: edit (point the options panel at it), copy config, paste config ([ui](design/ui.md#spec-in-progress)).
 - **Control panel** with two modes: individual dials and controls, or the full options panel.
 - **Data tree** across the top: loading and choosing data (Newick, JSON, CSV; paste, upload, drop; errors with line and column).
-- **Controls rework:**
-  - a WASD key option;
+- **Controls rework** ([navigation](design/navigation.md#moves), [ui](design/ui.md#actions)):
+  - **activate** and zero-length action leaves, shown first as the demo panel's Reset and Copy buttons;
+  - return to the parent fork after choosing a value, so a choice can't turn into scanning across the values; it should never sit beside dense sets of values;
+  - a WASD key option, and Enter and Space as down;
   - a wheel mode that zooms, to the pointer or to the focus, beside `scroll` and `navigate`;
-  - return to the parent fork after choosing a value, so a choice can't turn into scanning across the values, while simple keyboard and mouse navigation still works. This replaces the `activate` event idea. Perhaps a zero-length branch has a part to play. It should never sit beside dense sets of values: the semantic zoom always shows at least a few stacked.
+  - touch: the ghost while pressed, act on release, cancel by dragging off.
 - **Library needs for controls:** labels on internal nodes and per-node label styling; transparent background and a natural size from item count and label widths; an accessible DOM mirror (`role="tree"` or the control's role, `aria-activedescendant` following the focus; the role's standard keys win).
-- **Options tidy:** regroup as options grow; templates saved, saved as and loaded from the context menu; store defaults.
+- **Options tidy:** regroup as options grow (Navigation and Input split, [ui](design/ui.md#option-groups)); templates saved, saved as and loaded from the context menu; store defaults.
 
 ## Later
 

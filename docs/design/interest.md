@@ -6,7 +6,7 @@ The cut that folds away detail far from the focus, with one control: a volume in
 
 `interestLevels(ordering, focus, { spine, falloff, gain })` gives every node a level in dB:
 
-- **Length:** 6 dB down per halving of its branch length from the longest branch (`6·log2(len/unit)`), so lengths in powers of two land on whole 6 dB steps.
+- **Length:** 6 dB down per halving of its branch length from the longest branch (`6·log2(len/unit)`), so lengths in powers of two land on whole 6 dB steps. A zero-length branch counts as the shortest non-zero one, so actions (see `ui.md`) can be brought into view like any short branch.
 - **Distance:** `falloff` dB (6) down per fork between the node and the path.
 - **Room:** plus `gain`, normally `lensGain`: the view's lens laid over the whole uncut tree, 6 dB per doubling of the room it gives a node, rounded to whole 6 dB steps, so the cut follows the lens in steps. A smooth lens centres across on the spine's end and along on the focus's depth (partway up its branch if it's there).
 - **Always kept** (level Infinity): the path from the root through the focus to the spine's remembered end, so the current choice shows at a glance, and the nearest siblings of the focus and of the end, so there's always a step to take. The end is read from memory, so a choice made elsewhere, or hidden by an earlier cut, still shows.
