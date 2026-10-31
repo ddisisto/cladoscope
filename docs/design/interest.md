@@ -31,6 +31,10 @@ The cut that folds away detail far from the focus, with one control: a volume in
 
 `hiddenLevels` sums what a cut hides below each shown node as power (10^(level/10)), so many faint nodes add up to a loud one. Folded forks draw it as a soft haze in the clade colour, faint 30 dB below the volume and solid at it.
 
+## Roll-up
+
+A folded fork's label rolls up the path down to its remembered end, so a cut panel still reads as its settings (`Camera ∘ anchor • still`); see [geometry](geometry.md#drawing).
+
 ## Salience in the options tree
 
 The options tree uses lengths as salience: dense settings keep their values in one fork, each finer tier of steps 2^-1.5 the length of the one before (9 dB). With the cut, a control shows the coarse steps at a glance and the fine ones near its value; a log depth axis gives the short ones room to read and aim at. See `ui.md`.
