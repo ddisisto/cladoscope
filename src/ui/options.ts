@@ -104,7 +104,7 @@ const TOP: { [K in keyof Top]-?: (Spec<Top>[K] & { group: Group }) | null } = {
   keyboard: { group: 'input', ...toggle('Keyboard', true) },
   keys: { group: 'input', ...radio('Keys', ['arrows', 'wasd'], 'arrows') },
   pointer: { group: 'input', ...toggle('Pointer', true) },
-  wheel: { group: 'input', ...radio('Wheel', ['scroll', 'navigate'], 'scroll') },
+  wheel: { group: 'input', ...radio('Wheel', ['scroll', 'navigate', 'zoom'], 'scroll') },
   nearest: { group: 'input', ...toggle('Pick nearest branch', false) },
   ghost: { group: 'input', ...toggle('Ghost spine on hover', false) },
   activate: { group: 'input', ...toggle('Down runs actions', false) },

@@ -169,9 +169,10 @@ export interface CladoscopeOptions<T> {
    * What the wheel does. `scroll` (the default) pans along the depth axis,
    * or across with Shift. `navigate` moves one step per wheel tick in the
    * screen direction of the wheel: down or up, or right or left with Shift,
-   * whichever move that is in this orientation. Ctrl+wheel zooms either way.
+   * whichever move that is in this orientation. `zoom` zooms, as Ctrl+wheel
+   * does in every mode.
    */
-  wheel?: 'scroll' | 'navigate';
+  wheel?: 'scroll' | 'navigate' | 'zoom';
   /** Text for a terminal's label. Defaults to its key. A button's label (see `activate`) breaks lines at `\n`. */
   label?: (i: number, tree: Tree<T>) => string;
   /**

@@ -272,6 +272,19 @@ describe('keys and wheel', () => {
     }
   });
 
+  it('zooms with the wheel in zoom mode, as Ctrl+wheel does in any', async () => {
+    const pitch = (v: { lane(i: number): { end: readonly [number, number] } | null }) => Math.abs(v.lane(ix('c'))!.end[0] - v.lane(ix('b'))!.end[0]);
+    for (const [opts, mods] of [[{ wheel: 'zoom' as const }, {}], [{}, { ctrlKey: true }]] as const) {
+      const { view, canvas } = makeView(tree, { order: 'insertion', duration: 0, ...opts });
+      await settle();
+      const before = pitch(view);
+      canvas.dispatch('wheel', { deltaY: -50, deltaX: 0, deltaMode: 0, clientX: 200, clientY: 150, ...mods });
+      await settle();
+      expect(pitch(view)).toBeGreaterThan(before * 1.2);
+      expect(key(view.focus)).toBe('r');
+    }
+  });
+
   it('steps through the tree with the wheel, gathering small travel into whole steps', () => {
     const { view, canvas } = makeView(tree, { order: 'insertion', wheel: 'navigate' });
     const wheel = (deltaY: number, mods = {}) => canvas.dispatch('wheel', { deltaY, deltaX: 0, deltaMode: 0, ...mods });

@@ -128,7 +128,7 @@ export function listen(t: InputTarget, signal: AbortSignal): void {
     e.preventDefault();
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? cv.getBoundingClientRect().height : 1;
     const dy = e.deltaY * unit, dx = e.deltaX * unit;
-    if (e.ctrlKey) {
+    if (e.ctrlKey || o.wheel === 'zoom') {
       if (o.pan === false) return;
       // Trackpad pinches arrive as Ctrl+wheel with small deltas; a mouse wheel's are large, so cap them.
       t.zoomBy(Math.exp(-Math.max(-50, Math.min(50, dy)) * 0.006), local(e));
