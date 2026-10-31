@@ -35,7 +35,7 @@ The **focus** is always a node: the root, a fork, or a leaf. The spine runs from
 - **Clicks** land on the node at or below the click.
 - **Dragging the focus** moves it along the spine, or onto another thread with the ghost showing where it will go; release commits, and leaving the view or Esc cancels. A press held still anywhere lifts the focus there, with the ghost, and drags it from there.
 
-Keyboard: arrow keys (following the orientation), Home for the root, F to fit the focus, 0 to fit everything. The wheel scrolls, or with `wheel: 'navigate'` steps through the tree. Drag pans, Ctrl+wheel and pinch zoom.
+Keyboard: arrow keys (following the orientation), Home for the root, F to fit the focus, 0 to fit everything. The wheel scrolls, or with `wheel: 'navigate'` steps through the tree; a touch swipe does what the wheel does, a step per slot of travel. Drag pans, Ctrl+wheel and pinch zoom.
 
 From code: `view.move('parent' | 'child' | 'prev' | 'next' | 'root')`, `view.focusOn(node)`, `view.setSpine(node)`. Options `wrap` (sideways round the edge of the tree) and `midBranch` (the focus can sit partway up a branch, and sideways walks along a depth line) change the moves.
 

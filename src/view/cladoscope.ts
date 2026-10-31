@@ -748,6 +748,10 @@ export class Cladoscope<T = unknown> {
       },
       clicked: (x, y) => this.clickAt(x, y),
       picks: (x, y) => !!this.hitAt(x, y),
+      slotPixels: () => {
+        const P = projectionFor(this.shown(), this.currentShape(), this.anchor()), f = this.nav.focus;
+        return f < 0 ? SLOT_PX : P.slotPixelsWarped(P.warpV.map(this.nav.focusDistance)) * P.warpU.slope(this.x[f] ?? 0);
+      },
       onFocus: (x, y) => this.onFocusRing(x, y),
       focusDrag: (x, y) => this.dragFocus(x, y),
       focusDragEnd: (at) => this.endFocusDrag(at),

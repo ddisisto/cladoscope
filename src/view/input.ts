@@ -25,6 +25,8 @@ export interface InputTarget {
   pointerLeft(): void;
   /** A click (a press and release without dragging) at this canvas point. */
   clicked(x: number, y: number): void;
+  /** Pixels per slot at the focus, as drawn now: a swipe steps once per slot's worth of travel. */
+  slotPixels(): number;
   /** Whether a click at this canvas point would pick anything: a hold there lifts the focus to it. */
   picks(x: number, y: number): boolean;
   /** Whether this canvas point is on the focus ring, where a press starts dragging the focus. */
@@ -71,7 +73,7 @@ export function listen(t: InputTarget, signal: AbortSignal): void {
     hold = null;
   };
   signal.addEventListener('abort', unhold);
-  const wheelTravel = { depth: 0, across: 0, time: 0 };
+  const wheelTravel = { depth: 0, across: 0, time: 0 }, swipeTravel = { depth: 0, across: 0, time: 0 };
 
   // Pointer position in CSS pixels relative to the canvas.
   const local = (e: MouseEvent): [number, number] => {
@@ -97,19 +99,19 @@ export function listen(t: InputTarget, signal: AbortSignal): void {
     e.preventDefault();
   };
 
-  // Gather wheel travel into whole steps: a mouse notch is one step, a trackpad swipe a few.
-  const wheelSteps = (depth: number, across: number, time: number): void => {
-    const w = wheelTravel;
+  // Gather wheel travel into whole steps: a mouse notch is one step, a trackpad swipe a few. A touch
+  // swipe gathers its own travel, a step per `step` pixels.
+  const wheelSteps = (depth: number, across: number, time: number, w = wheelTravel, step = WHEEL_STEP): void => {
     if (time - w.time > WHEEL_IDLE) w.depth = w.across = 0;
     w.time = time;
     // Turning back drops travel the other way, so a reversal answers at once.
     w.depth = Math.sign(depth) === -Math.sign(w.depth) ? depth : w.depth + depth;
     w.across = Math.sign(across) === -Math.sign(w.across) ? across : w.across + across;
-    if (Math.abs(w.depth) >= WHEEL_STEP) {
+    if (Math.abs(w.depth) >= step) {
       t.move(w.depth > 0 ? 'child' : 'parent');
       w.depth = 0;
     }
-    if (Math.abs(w.across) >= WHEEL_STEP) {
+    if (Math.abs(w.across) >= step) {
       t.move(w.across > 0 ? 'next' : 'prev');
       w.across = 0;
     }
@@ -178,7 +180,14 @@ export function listen(t: InputTarget, signal: AbortSignal): void {
         } else t.focusDrag(x, y);
         return;
       }
-      if (t.options.pan !== false) t.panBy(e.clientX - p.x, e.clientY - p.y);
+      const o = t.options;
+      if (e.pointerType === 'touch' && o.wheel === 'navigate') {
+        // A touch swipe does what the wheel does: the finger drags the tree, so moving it up steps
+        // as the wheel turning down would.
+        const or = o.orientation ?? 'down', [ax, ay] = depthDirection(or), [lx, ly] = leafDirection(or);
+        const dx = p.x - e.clientX, dy = p.y - e.clientY;
+        wheelSteps(dx * ax + dy * ay, dx * lx + dy * ly, e.timeStamp, swipeTravel, Math.max(8, t.slotPixels()));
+      } else if (o.pan !== false) t.panBy(e.clientX - p.x, e.clientY - p.y);
       p.x = e.clientX;
       p.y = e.clientY;
       t.dragging();

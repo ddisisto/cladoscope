@@ -187,6 +187,28 @@ describe('pointer', () => {
     });
   });
 
+  it('steps on a touch swipe with the wheel navigating, a step per slot of travel, the finger dragging the tree', async () => {
+    const { view, canvas } = makeView(tree, { order: 'insertion', wheel: 'navigate' });
+    await settle();
+    // Neighbouring leaves are a slot apart.
+    const slot = Math.abs(view.lane(ix('c'))!.end[0] - view.lane(ix('b'))!.end[0]);
+    const touch = (type: string, x: number) => canvas.dispatch(type, { clientX: x, clientY: 150, pointerId: 2, button: 0, pointerType: 'touch' });
+    const swipe = (from: number, to: number) => {
+      for (let x = from; Math.sign(to - from) * (to - x) >= 0; x += Math.sign(to - from) * 10) touch('pointermove', x);
+    };
+    touch('pointerdown', 380);
+    // The finger moves left, pulling later children in: a slot's worth steps once, as the wheel turning down would.
+    swipe(380, 380 - slot * 0.8);
+    expect(view.navigator.proposal).toBe(-1);
+    swipe(380 - slot * 0.8, 380 - slot * 1.5);
+    expect(key(view.navigator.proposal)).toBe('d');
+    // Back the other way, a slot's worth retraces it.
+    swipe(380 - slot * 1.5, 380 - slot * 0.4);
+    expect(view.navigator.proposal).toBe(-1);
+    touch('pointerup', 0);
+    expect(key(view.focus)).toBe('r');
+  });
+
   it("doesn't click at the end of a drag, and pans instead", async () => {
     const { view, canvas } = makeView(tree, { order: 'insertion' });
     await settle();
