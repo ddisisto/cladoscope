@@ -109,22 +109,25 @@ describe('dial', () => {
 describe('popOut', () => {
   // The options tree as a nav list at its natural height, with a fitted volume: a slot capped at
   // 100 px at rest, opening to 400.
-  const make = (opts: PopOutOptions = {}) => {
+  const make = (opts: PopOutOptions = { cap: 400 }) => {
     const settings = new Memory(optionDefaults(options)), slot = new FakeElement({ width: 200, height: 100 });
     slot.style.maxHeight = '100px';
-    const p = popOut(slot as unknown as HTMLElement, (host) => navList(host, options, settings, { order: 'insertion', orientation: 'right', size: 'natural', interest: { volume: -Infinity, fit: true } }), { cap: 400, ...opts });
+    const p = popOut(slot as unknown as HTMLElement, (host) => navList(host, options, settings, { order: 'insertion', orientation: 'right', size: 'natural', interest: { volume: -Infinity, fit: true } }), opts);
     const host = p.view.container as unknown as FakeElement;
     return { p, settings, slot, host, canvas: p.view.canvas as unknown as FakeElement };
   };
   const shown = (p: PopOut<OptionNode>) => p.view.simplified.termCount(p.view.simplified.root);
 
-  it('grows while engaged, showing more, and blends back at rest', async () => {
+  it('grows on a click, not the pointer arriving, showing more, and blends back at rest', async () => {
     const { p, host, canvas } = make();
     await settle();
     expect(host.style.maxHeight).toBe('100px');
     expect(host.hasAttribute('data-popout')).toBe(true);
     const before = shown(p);
     canvas.dispatch('pointerenter');
+    canvas.dispatch('focusin', { bubbles: true });
+    expect(p.isOpen).toBe(false);
+    canvas.dispatch('pointerup', { bubbles: true });
     expect(p.isOpen).toBe(true);
     expect(host.style.maxHeight).toBe('400px');
     await settle();
@@ -138,16 +141,25 @@ describe('popOut', () => {
 
   it('closes on Esc and on a press outside, but not on a touch leaving', () => {
     const { p, canvas } = make();
-    canvas.dispatch('pointerenter');
+    canvas.dispatch('wheel', { bubbles: true });
+    expect(p.isOpen).toBe(true);
     canvas.dispatch('keydown', { key: 'Escape', bubbles: true });
     expect(p.isOpen).toBe(false);
     canvas.dispatch('pointerenter', { pointerType: 'touch' });
+    canvas.dispatch('pointerup', { pointerType: 'touch', bubbles: true });
     canvas.dispatch('pointerleave', { pointerType: 'touch' });
     expect(p.isOpen).toBe(true);
     canvas.dispatch('pointerdown', { pointerType: 'touch' });
     expect(p.isOpen).toBe(true);
     (document as unknown as FakeElement).dispatch('pointerdown', { target: new FakeElement() });
     expect(p.isOpen).toBe(false);
+  });
+
+  it('opens to twice its resting cap unless told otherwise, and on keyboard focus', () => {
+    const { p, host, canvas } = make({});
+    canvas.dispatch('focusin', { bubbles: true });
+    expect(p.isOpen).toBe(true);
+    expect(host.style.maxHeight).toBe('200px');
   });
 
   it('opens for a moment after a change made elsewhere', async () => {

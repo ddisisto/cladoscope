@@ -35,16 +35,22 @@ export interface PopOutOptions {
    */
   mode?: 'grow' | 'reveal';
   /**
-   * What opens it besides a change of the view's spine, which always does: `engage` (the pointer
-   * over it, or keyboard focus in it; the default), or `change` alone.
+   * What opens it besides a change of the view's spine, which always does: `use` (a click or the
+   * wheel in it, or keyboard focus arriving; the default), or `change` alone. Never the pointer
+   * arriving, which may be aiming at something already shown.
    */
-  opens?: 'engage' | 'change';
-  /** Milliseconds it stays open after a change, unless it's engaged. Defaults to 700. */
+  opens?: 'use' | 'change';
+  /** Milliseconds it stays open after a change, unless the pointer or keyboard focus is in it. Defaults to 700. */
   linger?: number;
   /** `reveal`: the view's height as a multiple of the slot's. Defaults to 5. */
   extent?: number;
-  /** `grow`: the cap while open, in pixels. Defaults to the room from the slot's top down to the viewport's bottom edge, or a scrolling ancestor's. */
+  /**
+   * `grow`: the cap while open, in pixels. Defaults to `growth` times the resting cap, within the
+   * room from the slot's top down to the viewport's bottom edge, or a scrolling ancestor's.
+   */
   cap?: number;
+  /** `grow`: how much bigger it opens than at rest, unless `cap` is given. Defaults to 2: a bigger window on the tree, not all of it. */
+  growth?: number;
 }
 
 export interface PopOut<T> {
@@ -63,10 +69,10 @@ export interface PopOut<T> {
  * The host's `data-popout` attribute is `open` or `closed`, for the page to style: boxed while
  * open (a background and an edge, as `--cladoscope-background` and a shadow, say, since a border
  * would change the box) and transparent at rest. It closes when the pointer leaves, on Esc, on a
- * press outside (touch has no leave), and `linger` after a change unless engaged.
+ * press outside (touch has no leave), and `linger` after a change unless the pointer or focus is in it.
  */
 export function popOut<T>(slot: HTMLElement, make: (host: HTMLElement) => Cladoscope<T>, options: PopOutOptions = {}): PopOut<T> {
-  const { mode = 'grow', opens = 'engage', linger = 700, extent = 5 } = options;
+  const { mode = 'grow', opens = 'use', linger = 700, extent = 5, growth = 2 } = options;
   const host = document.createElement('div');
   const hs = host.style;
   hs.position = 'absolute';
@@ -91,7 +97,7 @@ export function popOut<T>(slot: HTMLElement, make: (host: HTMLElement) => Clados
     for (let el = slot.parentElement; el; el = el.parentElement) {
       if (getComputedStyle(el).getPropertyValue('overflow-y') !== 'visible') bottom = Math.min(bottom, el.getBoundingClientRect().bottom);
     }
-    return Math.max(rest(), bottom - slot.getBoundingClientRect().top - 8);
+    return Math.max(rest(), Math.min(rest() * growth, bottom - slot.getBoundingClientRect().top - 8));
   };
   const capPx = (v: number) => (Number.isFinite(v) ? `${v}px` : '');
   const hold = () => {
@@ -139,10 +145,7 @@ export function popOut<T>(slot: HTMLElement, make: (host: HTMLElement) => Clados
   const abort = new AbortController(), signal = abort.signal;
   let over = false, focused = false, timer: ReturnType<typeof setTimeout> | undefined;
   // Capturing, so the pop-out hears the view's own enter and leave first.
-  host.addEventListener('pointerenter', () => {
-    over = true;
-    if (opens === 'engage') set(true);
-  }, { signal, capture: true });
+  host.addEventListener('pointerenter', () => (over = true), { signal, capture: true });
   host.addEventListener('pointerleave', (e) => {
     if (!over || e.pointerType === 'touch') return;
     over = false;
@@ -150,13 +153,16 @@ export function popOut<T>(slot: HTMLElement, make: (host: HTMLElement) => Clados
   }, { signal, capture: true });
   host.addEventListener('focusin', () => {
     focused = true;
-    if (opens === 'engage') set(true);
+    // Keyboard focus; a click focuses too, but opens once it has landed.
+    if (opens === 'use' && !over) set(true);
   }, { signal });
   host.addEventListener('focusout', () => {
     focused = false;
     if (!over) set(false);
   }, { signal });
   host.addEventListener('keydown', (e) => e.key === 'Escape' && set(false), { signal });
+  // Bubbling, so a click or a wheel step lands on the tree as it was before it grows.
+  if (opens === 'use') for (const type of ['pointerup', 'wheel']) host.addEventListener(type, () => set(true), { signal });
   document.addEventListener('pointerdown', (e) => {
     if (!isOpen || host.contains(e.target as Node)) return;
     over = false;
@@ -164,7 +170,7 @@ export function popOut<T>(slot: HTMLElement, make: (host: HTMLElement) => Clados
   }, { signal, capture: true });
   const unspine = view.on('spinechange', () => {
     set(true);
-    timer = setTimeout(() => over || (opens === 'engage' && focused) || set(false), linger);
+    timer = setTimeout(() => over || focused || set(false), linger);
   });
 
   return {
