@@ -25,6 +25,8 @@ export interface InputTarget {
   pointerLeft(): void;
   /** A click (a press and release without dragging) at this canvas point. */
   clicked(x: number, y: number): void;
+  /** Whether a click at this canvas point would pick anything: a hold there lifts the focus to it. */
+  picks(x: number, y: number): boolean;
   /** Whether this canvas point is on the focus ring, where a press starts dragging the focus. */
   onFocus(x: number, y: number): boolean;
   /** The focus is being dragged to this canvas point. */
@@ -48,6 +50,9 @@ function depthDirection(o: Orientation): [number, number] {
 
 /** Pointer travel, in CSS pixels, before a press becomes a drag rather than a click. */
 const DRAG_SLOP = 4;
+/** A press held this long, in milliseconds, without moving further than `HOLD_SLOP` lifts the focus to it. */
+const HOLD_MS = 400;
+const HOLD_SLOP = 8;
 /** Wheel travel, in CSS pixels, per navigation step: about one mouse-wheel notch, or a short trackpad swipe. */
 const WHEEL_STEP = 50;
 /** A pause, in milliseconds, after which partial wheel travel is forgotten. */
@@ -59,6 +64,13 @@ export function listen(t: InputTarget, signal: AbortSignal): void {
   // A press: where it was last, whether it has become a drag, and whether it started on the focus
   // (dragging the focus rather than the camera) and is still live (not cancelled).
   let press: { id: number; x: number; y: number; dragged: boolean; focus: boolean; live: boolean } | null = null;
+  // A pending hold: where the press began, and its timer.
+  let hold: { x: number; y: number; timer: ReturnType<typeof setTimeout> } | null = null;
+  const unhold = (): void => {
+    if (hold) clearTimeout(hold.timer);
+    hold = null;
+  };
+  signal.addEventListener('abort', unhold);
   const wheelTravel = { depth: 0, across: 0, time: 0 };
 
   // Pointer position in CSS pixels relative to the canvas.
@@ -132,14 +144,29 @@ export function listen(t: InputTarget, signal: AbortSignal): void {
     if (t.options.pointer === false || e.button !== 0) return;
     cv.focus({ preventScroll: true });
     cv.setPointerCapture(e.pointerId);
-    press = { id: e.pointerId, x: e.clientX, y: e.clientY, dragged: false, focus: t.onFocus(...local(e)), live: true };
+    const at = local(e), p = { id: e.pointerId, x: e.clientX, y: e.clientY, dragged: false, focus: t.onFocus(...at), live: true };
+    press = p;
+    unhold();
+    if (p.focus) return;
+    // Held still, the press lifts the focus to where it is, and from there drags it.
+    hold = {
+      x: e.clientX, y: e.clientY,
+      timer: setTimeout(() => {
+        hold = null;
+        if (press !== p || p.dragged || !t.picks(...at)) return;
+        p.focus = p.dragged = true;
+        t.focusDrag(...at);
+      }, HOLD_MS),
+    };
   };
 
   const onPointerMove = (e: PointerEvent): void => {
     if (t.options.pointer === false) return;
     const p = press;
     if (p && p.id === e.pointerId) {
-      if (!p.dragged && Math.hypot(e.clientX - p.x, e.clientY - p.y) < DRAG_SLOP) return;
+      if (hold && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) >= HOLD_SLOP) unhold();
+      // Waiting to see whether this is a hold, small movements are neither drag nor pan.
+      if (!p.dragged && (hold || Math.hypot(e.clientX - p.x, e.clientY - p.y) < DRAG_SLOP)) return;
       p.dragged = true;
       if (p.focus) {
         if (!p.live) return;
@@ -164,6 +191,7 @@ export function listen(t: InputTarget, signal: AbortSignal): void {
     const p = press;
     if (!p || p.id !== e.pointerId) return;
     press = null;
+    unhold();
     if (p.focus && p.dragged) {
       if (p.live) t.focusDragEnd(local(e));
     } else if (!p.dragged) t.clicked(...local(e));
@@ -175,6 +203,7 @@ export function listen(t: InputTarget, signal: AbortSignal): void {
   cv.addEventListener('pointermove', onPointerMove, { signal });
   cv.addEventListener('pointerup', onPointerUp, { signal });
   cv.addEventListener('pointercancel', () => {
+    unhold();
     if (press?.focus && press.dragged && press.live) t.focusDragEnd(null);
     press = null;
   }, { signal });

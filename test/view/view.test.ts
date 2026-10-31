@@ -149,6 +149,29 @@ describe('pointer', () => {
       expect(state()).toEqual(['b', 'b', null]);
     });
 
+    it('lifts the focus to a press held still, with the ghost, then drags it from there', async () => {
+      const { view, canvas, state } = await start();
+      at(canvas, 'pointerup', view.lane(ix('c'))!.end);
+      // A press on another thread, held: nothing until the hold, then the ghost there.
+      at(canvas, 'pointerdown', onBranch(view, ix('b')));
+      vi.advanceTimersByTime(300);
+      expect(state()).toEqual(['c', 'c', null]);
+      vi.advanceTimersByTime(150);
+      expect(state()).toEqual(['c', 'c', 'b']);
+      // Dragged from there back onto the spine, the focus moves along it; released, it stays.
+      at(canvas, 'pointermove', onBranch(view, ix('a')));
+      expect(state()).toEqual(['a', 'c', null]);
+      at(canvas, 'pointerup', onBranch(view, ix('a')));
+      expect(state()).toEqual(['a', 'c', null]);
+      // A press that moves on before the hold is a pan, as before.
+      const [x, y] = onBranch(view, ix('b'));
+      at(canvas, 'pointerdown', [x, y]);
+      at(canvas, 'pointermove', [x + 30, y + 30]);
+      vi.advanceTimersByTime(500);
+      at(canvas, 'pointerup', [x + 30, y + 30]);
+      expect(state()).toEqual(['a', 'c', null]);
+    });
+
     it('cancels on leaving the box, or Esc, and the release then does nothing', async () => {
       for (const cancel of ['leave', 'esc']) {
         const { view, canvas, state } = await start();
