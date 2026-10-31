@@ -20,6 +20,7 @@ Return to the parent fork (controls rework) may slot in next, now there are seve
   - a WASD key option, and Enter and Space as down;
   - a wheel mode that zooms, to the pointer or to the focus, beside `scroll` and `navigate`;
   - touch: the ghost while pressed, act on release, cancel by dragging off.
+  - drag the focus: pressing on the focus ring and dragging moves it along the spine (with `midBranch`, to any depth); dragged onto another thread with `ghost` off, it shows the ghost there and commits on release (design to discuss: press target, release off the tree, pan when not on the ring).
 - **Library needs for controls:** labels on internal nodes and per-node label styling (a title-sized label first); an accessible DOM mirror (`role="tree"` or the control's role, `aria-activedescendant` following the focus; the role's standard keys win).
 - **Options tidy:** regroup as options grow (Navigation and Input split, [ui](design/ui.md#option-groups)); templates saved, saved as and loaded from the context menu; store defaults; paste config needs the reverse of `readOptions` (options to memory entries).
 
