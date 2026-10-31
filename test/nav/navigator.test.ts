@@ -592,3 +592,20 @@ describe('update after a cut', () => {
     expect(nav.spine).toBe(deep);
   });
 });
+
+describe('memoryPath', () => {
+  it('follows the memory below a node through hidden nodes to where it stops', () => {
+    const { t, nav, ix, key } = setup();
+    nav.focusOn(ix('c2y'));
+    const path = (k: string) => nav.memoryPath(ix(k)).map(key);
+    expect(path('r')).toEqual(['c', 'c2', 'c2y']);
+    expect(path('c')).toEqual(['c2', 'c2y']);
+    // Nothing remembered inside, or a leaf.
+    expect(path('a')).toEqual([]);
+    expect(path('c2y')).toEqual([]);
+    // Hidden by a cut, the path is the same: it's read from the whole tree.
+    const cut = simplify(orderTree(t, 'insertion'), { prune: (i) => i === ix('c2') || i === ix('c2x') || i === ix('c2y') });
+    const nav2 = new Navigator(cut, { memory: nav.memory });
+    expect(nav2.memoryPath(ix('c')).map(key)).toEqual(['c2', 'c2y']);
+  });
+});

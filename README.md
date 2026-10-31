@@ -76,7 +76,7 @@ All can be changed later with `view.setOptions({...})`. From `cladoscope/ui`, `o
 | `ghost` | While hovering, show the spine a click would make: the layout follows the pointer, the live spine dims, and the camera stays put until a click. Off by default. |
 | `nearest` | Hover and clicks pick the nearest branch crossing the pointer's depth, wherever the pointer is; with `midBranch`, a click near a branch also sets the depth sideways moves step at. Off by default. |
 | `activate` | A move down that can't go deeper runs the node, emitting `activate`: a leaf, or a zero-length leaf (the convention for actions in controls), which becomes the spine's end while the focus stays at its fork. Off by default. |
-| `label`, `branchLabel`, `draw` | Tip and branch labels; what to draw (lines, lanes, axis, markers, margins) and how heavily (`weight`). |
+| `label`, `branchLabel`, `draw` | Tip and branch labels; what to draw (lines, lanes, axis, markers, margins) and how heavily (`weight`). `draw.rollUp` (on by default) runs a folded fork's tip label on down the path to its remembered end, `Camera ∘ anchor • still`: a ring before a fork, a dot before a leaf. |
 | `scheme`, `theme`, `colourClades` | Light, dark or system colours, overrides (also CSS custom properties `--cladoscope-*`; a `transparent` background shows the page), clade colouring. |
 | `keyboard`, `pointer`, `wheel`, `duration` | Input and animation. |
 

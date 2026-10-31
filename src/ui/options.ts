@@ -157,6 +157,7 @@ const DRAW: Spec<DrawOptions> = {
   cut: toggle('Level line', true),
   markers: toggle('Markers', true),
   tipLabels: toggle('Tip labels', true),
+  rollUp: toggle('Roll-up', true),
   weight: { label: 'Line weight', control: 'slider', values: [0.5, 0.75, 1, 1.5, 2, 3], tier: byList([1, 2], [0.5, 1.5, 3]), default: 1, format: (v) => `${v}×` },
   margins: { label: 'Margins', control: 'toggle', values: [true, false], default: true, format: (v) => (v ? 'on' : 'off') },
 };

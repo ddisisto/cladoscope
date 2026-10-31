@@ -45,6 +45,10 @@ export interface Scene<T> {
   /** Filled with each button drawn and its box on screen, for hit-testing. */
   buttonBoxes?: ButtonBox[];
   label: (i: number) => string;
+  /** For a folded fork, the path down to its remembered end that its label runs on along (see `draw.rollUp`), or null for none. */
+  rollUp?: ((i: number) => readonly number[] | null) | null;
+  /** Pixels a tip label may take past its tip before it's cut short. */
+  labelRoom?: number;
   /** Text along a node's branch, or null for none. */
   branchLabel: ((i: number) => string | null | undefined) | null;
   /** Start of each terminal's slot by display position, and the total width, for the room in each lane. */
@@ -543,6 +547,84 @@ function fit(c: CanvasRenderingContext2D, text: string, room: number): string | 
   return null;
 }
 
+/** One piece of a rolled-up label: a name, or the mark before one (a ring before a fork, a dot before a leaf). */
+export interface RollUpPart {
+  kind: 'text' | 'ring' | 'dot';
+  /** The node the piece belongs to: a mark glows in its clade colour. */
+  node: number;
+  text: string;
+  width: number;
+  /** Names between the fork's own and the end are drawn dimmer. */
+  dim: boolean;
+}
+
+const MARK_W = 11;
+
+/**
+ * A folded fork's label run on down `path` to its remembered end, in the font the context has,
+ * cut short from the end with an ellipsis to fit `room` pixels. The fork's own name is never cut.
+ */
+export function rollUpParts(c: CanvasRenderingContext2D, label: (i: number) => string, isLeaf: (i: number) => boolean, i: number, path: readonly number[], room = Infinity): { parts: RollUpPart[]; width: number } {
+  const own = label(i), parts: RollUpPart[] = [{ kind: 'text', node: i, text: own, width: c.measureText(own).width, dim: false }];
+  let width = parts[0]!.width;
+  for (let k = 0; k < path.length; k++) {
+    const n = path[k]!, text = label(n), w = c.measureText(text).width, last = k === path.length - 1;
+    const mark: RollUpPart = { kind: isLeaf(n) ? 'dot' : 'ring', node: n, text: '', width: MARK_W, dim: false };
+    if (width + MARK_W + w <= room) {
+      parts.push(mark, { kind: 'text', node: n, text, width: w, dim: !last });
+      width += MARK_W + w;
+      continue;
+    }
+    // Out of room: as much of this name as fits after its mark, so the mark still says what it is.
+    const fitted = fit(c, text, room - width - MARK_W);
+    if (fitted) {
+      const fw = c.measureText(fitted).width;
+      parts.push(mark, { kind: 'text', node: n, text: fitted, width: fw, dim: !last });
+      width += MARK_W + fw;
+    } else {
+      const ew = c.measureText(' …').width;
+      if (width + ew <= room) {
+        parts.push({ kind: 'text', node: n, text: ' …', width: ew, dim: true });
+        width += ew;
+      }
+    }
+    break;
+  }
+  return { parts, width };
+}
+
+// Draws a rolled-up label left to right from x0 on the current baseline, in the current fill.
+function drawRollUp<T>(c: CanvasRenderingContext2D, sc: Scene<T>, parts: readonly RollUpPart[], x0: number): void {
+  const th = sc.theme, base = c.globalAlpha;
+  c.textAlign = 'left';
+  let x = x0;
+  for (const p of parts) {
+    if (p.kind === 'text') {
+      c.globalAlpha = base * (p.dim ? 0.6 : 1);
+      c.fillText(p.text, x, 0);
+    } else {
+      const clade = sc.clades[p.node] ?? -1, colour = clade >= 0 ? th.clades[clade % th.clades.length]! : th.muted;
+      c.save();
+      c.globalAlpha = base * 0.9;
+      c.shadowColor = colour;
+      c.shadowBlur = 4;
+      c.beginPath();
+      c.arc(x + MARK_W / 2, 0.5, p.kind === 'dot' ? 2 : 2.25, 0, Math.PI * 2);
+      if (p.kind === 'dot') {
+        c.fillStyle = colour;
+        c.fill();
+      } else {
+        c.strokeStyle = colour;
+        c.lineWidth = 1.25;
+        c.stroke();
+      }
+      c.restore();
+    }
+    x += p.width;
+  }
+  c.globalAlpha = base;
+}
+
 function drawLabels<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
   const { simplified: s, x, projection: P, theme: th, nav } = sc;
   const t = s.tree, pt: [number, number] = [0, 0], o: [number, number] = [0, 0];
@@ -561,6 +643,13 @@ function drawLabels<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
     } else {
       c.rotate(a);
       c.textAlign = 'left';
+    }
+    const path = sc.rollUp?.(i);
+    if (path?.length) {
+      const { parts, width } = rollUpParts(c, sc.label, (n) => t.isLeaf(n), i, path, sc.labelRoom);
+      drawRollUp(c, sc, parts, c.textAlign === 'right' ? -width : 0);
+      c.restore();
+      return;
     }
     const text = sc.label(i);
     if (sc.button?.(i)) {

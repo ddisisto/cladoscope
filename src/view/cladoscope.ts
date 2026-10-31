@@ -26,7 +26,7 @@ import { listen } from './input.js';
 import { laneAt, laneOf, type Lane } from './lane.js';
 import { lensWarps, NO_LENS, type Lens, type LensWarps } from './lens.js';
 import { blendWarps, composeWarps, logWarp, type Warp } from '../layout/warp.js';
-import { buttonSize, drawScene, type ButtonBox } from './render.js';
+import { buttonSize, drawScene, rollUpParts, type ButtonBox } from './render.js';
 import { Tween } from './tween.js';
 import { resolveTheme, type Scheme, type Theme } from './theme.js';
 
@@ -215,6 +215,11 @@ export interface DrawOptions {
   markers?: boolean;
   /** Labels at the tips. */
   tipLabels?: boolean;
+  /**
+   * A folded fork's tip label runs on down the path to its remembered end: `Camera ∘ anchor • still`,
+   * a ring before a fork, a dot before a leaf. Defaults to true.
+   */
+  rollUp?: boolean;
   /** Line widths for branches and the spine, as a multiple of their usual widths. Defaults to 1. */
   weight?: number;
   /**
@@ -368,7 +373,9 @@ export class Cladoscope<T = unknown> {
   private shortest: { of: unknown; length: number } = { of: null, length: Infinity };
   // Measured label widths by text, and the widest tip label of a simplified tree.
   private readonly textWidths = new Map<string, number>();
-  private widest: { of: unknown; px: number; buttonW: number; buttonH: number } = { of: null, px: 0, buttonW: 0, buttonH: 0 };
+  private widest: { of: unknown; memory: number; px: number; buttonW: number; buttonH: number } = { of: null, memory: 0, px: 0, buttonW: 0, buttonH: 0 };
+  // Counts memory changes, since roll-ups follow the memory.
+  private memoryVersion = 0;
   // The buttons the last frame drew, for hit-testing.
   private buttonBoxes: ButtonBox[] = [];
   // A natural size: the container's height, easing, whether the view has set it, and the height the page caps it at.
@@ -807,7 +814,10 @@ export class Cladoscope<T = unknown> {
     if (this.nav.memory !== this.watched) {
       this.unwatch();
       this.watched = this.nav.memory;
-      this.unwatch = this.watched.on('change', (e) => this.memoryChanged(e));
+      this.unwatch = this.watched.on('change', (e) => {
+        this.memoryVersion++;
+        this.memoryChanged(e);
+      });
     }
     this.relayout(animate);
   }
@@ -1030,7 +1040,7 @@ export class Cladoscope<T = unknown> {
     const s = this.laidOut ?? this.simplified_;
     // Nothing to measure until the first cut is made.
     if (!s) return 0;
-    if (this.widest.of !== s) {
+    if (this.widest.of !== s || this.widest.memory !== this.memoryVersion) {
       const c = this.ctx, tree = this.tree_, label = this.opts.label, seen = this.textWidths;
       // Text measured once is kept; a growing tree's labels shouldn't grow the cache without end.
       if (seen.size > 50_000) seen.clear();
@@ -1045,12 +1055,17 @@ export class Cladoscope<T = unknown> {
           buttonH = Math.max(buttonH, b.height);
           continue;
         }
+        const path = this.rollUpPath(s, i);
+        if (path?.length) {
+          px = Math.max(px, rollUpParts(c, (n) => (label ? label(n, tree) : String(tree.key(n))), (n) => tree.isLeaf(n), i, path).width);
+          continue;
+        }
         let w = seen.get(text);
         if (w === undefined) seen.set(text, (w = c.measureText(text).width));
         px = Math.max(px, w);
       }
       c.restore();
-      this.widest = { of: s, px, buttonW, buttonH };
+      this.widest = { of: s, memory: this.memoryVersion, px, buttonW, buttonH };
     }
     // A natural height grows to fit the labels below, up to its cap.
     const o = this.opts.orientation ?? 'down', vertical = o === 'down' || o === 'up', across = vertical ? (this.natural() ? this.maxHeight : this.height) : this.width;
@@ -1060,7 +1075,13 @@ export class Cladoscope<T = unknown> {
 
   private forgetLabels(): void {
     this.textWidths.clear();
-    this.widest = { of: null, px: 0, buttonW: 0, buttonH: 0 };
+    this.widest = { of: null, memory: 0, px: 0, buttonW: 0, buttonH: 0 };
+  }
+
+  // The path a folded fork's label runs on along (see `draw.rollUp`), or null.
+  private rollUpPath(s: Simplified<T>, i: number): number[] | null {
+    if (this.opts.draw?.rollUp === false || !s.terminal[i] || this.tree_.isLeaf(i)) return null;
+    return this.nav.memoryPath(i);
   }
 
   private animateCamera(to: Camera, animate = true): void {
@@ -1291,6 +1312,8 @@ export class Cladoscope<T = unknown> {
       buttonBoxes: (this.buttonBoxes = []),
       pulse: this.pulse && this.pulse.node < tree.size ? { node: this.pulse.node, t: Math.min(1, (performance.now() - this.pulse.start) / this.duration) } : null,
       label: label ? (i) => label(i, tree) : (i) => String(tree.key(i)),
+      rollUp: this.opts.draw?.rollUp === false ? null : (i) => this.rollUpPath(this.simplified_, i),
+      labelRoom: this.labelReach() - 13,
       branchLabel: branchLabel ? (i) => branchLabel(i, tree) : null,
       slotStart: this.layout_.slotStart,
       canvasWidth: this.width,

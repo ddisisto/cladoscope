@@ -181,6 +181,27 @@ export class Navigator<T = unknown> {
   }
 
   /**
+   * The path below node `n` in the whole tree, hidden nodes included, down
+   * to the last spine end inside it, following the memory to where it stops:
+   * the nodes after `n`, ending at that end. Empty if the spine has not ended
+   * inside it. A folded fork's label runs on along this path.
+   */
+  memoryPath(n: number): number[] {
+    const t = this.s.tree, ord = this.s.ordering;
+    if (!(n >= 0 && n < t.size)) return [];
+    let end = n;
+    for (;;) {
+      const k = this.mem.get(t.key(end));
+      const next = k === undefined ? -1 : t.indexOf(k);
+      if (next < 0 || next === end || !ord.contains(end, next)) break;
+      end = next;
+    }
+    const path: number[] = [];
+    for (let m = end; m !== n; m = t.parent(m)) path.push(m);
+    return path.reverse();
+  }
+
+  /**
    * The spine's end if the focus moved to `node`, without moving or
    * remembering anything: the current spine if it passes through the node,
    * else the node's remembered end, else the node itself. -1 for no node.
