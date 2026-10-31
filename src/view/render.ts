@@ -47,6 +47,8 @@ export interface Scene<T> {
   label: (i: number) => string;
   /** For a folded fork, the path down to its remembered end that its label runs on along (see `draw.rollUp`), or null for none. */
   rollUp?: ((i: number) => readonly number[] | null) | null;
+  /** Nodes the pointer has passed, oldest first, and how strongly each label still shows (see `trails`). */
+  trail?: readonly { node: number; alpha: number }[];
   /** Pixels a tip label may take past its tip before it's cut short. */
   labelRoom?: number;
   /** Text along a node's branch, or null for none. */
@@ -435,6 +437,7 @@ export function drawScene<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
 
   if (draw.tipLabels !== false) drawLabels(c, sc);
   if (sc.branchLabel) drawBranchLabels(c, sc, sc.branchLabel);
+  if (sc.trail?.length) drawTrail(c, sc, sc.trail);
 }
 
 const BRANCH_FONT_PX = 11;
@@ -594,13 +597,14 @@ export function rollUpParts(c: CanvasRenderingContext2D, label: (i: number) => s
 }
 
 // Draws a rolled-up label left to right from x0 on the current baseline, in the current fill.
-function drawRollUp<T>(c: CanvasRenderingContext2D, sc: Scene<T>, parts: readonly RollUpPart[], x0: number): void {
+function drawRollUp<T>(c: CanvasRenderingContext2D, sc: Scene<T>, parts: readonly RollUpPart[], x0: number, halo = false): void {
   const th = sc.theme, base = c.globalAlpha;
   c.textAlign = 'left';
   let x = x0;
   for (const p of parts) {
     if (p.kind === 'text') {
       c.globalAlpha = base * (p.dim ? 0.6 : 1);
+      if (halo) c.strokeText(p.text, x, 0);
       c.fillText(p.text, x, 0);
     } else {
       const clade = sc.clades[p.node] ?? -1, colour = clade >= 0 ? th.clades[clade % th.clades.length]! : th.muted;
@@ -625,50 +629,64 @@ function drawRollUp<T>(c: CanvasRenderingContext2D, sc: Scene<T>, parts: readonl
   c.globalAlpha = base;
 }
 
+// Draws node i's label at depth v, reading outward from the line, upright; `side` pixels to the
+// side of lower slots as well (for a label beside a branch rather than past a tip). With `halo`,
+// each name is edged in the background colour, so it reads over whatever is under it.
+function placeLabel<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, v: number, side = 0, halo = false): void {
+  const { simplified: s, x, projection: P } = sc;
+  const pt: [number, number] = [0, 0], o: [number, number] = [0, 0];
+  P.point(x[i]!, v, pt);
+  if (pt[0] < -80 || pt[0] > sc.canvasWidth + 80 || pt[1] < -80 || pt[1] > sc.canvasHeight + 80) return;
+  P.outward(x[i]!, o);
+  const a = Math.atan2(o[1], o[0]), across = side ? sideOf(P, x[i]!, v, pt) : [0, 0];
+  c.save();
+  c.translate(pt[0] + o[0] * (side ? 0 : 7) + across[0]! * side, pt[1] + o[1] * (side ? 0 : 7) + across[1]! * side);
+  // Keep text upright: flip anything that would read right to left.
+  if (Math.cos(a) < -1e-6) {
+    c.rotate(a + Math.PI);
+    c.textAlign = 'right';
+  } else {
+    c.rotate(a);
+    c.textAlign = 'left';
+  }
+  if (halo) {
+    c.strokeStyle = sc.theme.background;
+    c.lineWidth = 3;
+    c.lineJoin = 'round';
+  }
+  const path = s.terminal[i] ? sc.rollUp?.(i) : null;
+  if (path?.length) {
+    const { parts, width } = rollUpParts(c, sc.label, (n) => s.tree.isLeaf(n), i, path, sc.labelRoom);
+    drawRollUp(c, sc, parts, c.textAlign === 'right' ? -width : 0, halo);
+    c.restore();
+    return;
+  }
+  const text = s.terminal[i] ? sc.label(i) : (sc.branchLabel?.(i) ?? sc.label(i));
+  if (sc.button?.(i)) {
+    c.restore();
+    drawButton(c, sc, i, text, pt, o);
+    return;
+  }
+  if (halo) c.strokeText(text, 0, 0);
+  c.fillText(text, 0, 0);
+  c.restore();
+}
+
+// In a strip, keep labels inside the plot along the leaf axis; they may run into the margin past the tips.
+function clipLabels<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
+  const P = sc.projection;
+  if (P.bend >= STRIP) return;
+  const fr = sc.frame, vertical = P.orientation === 'down' || P.orientation === 'up';
+  c.beginPath();
+  if (vertical) c.rect(fr.left - 8, 0, fr.width + 16, sc.canvasHeight);
+  else c.rect(0, fr.top - 8, sc.canvasWidth, fr.height + 16);
+  c.clip();
+}
+
 function drawLabels<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
   const { simplified: s, x, projection: P, theme: th, nav } = sc;
-  const t = s.tree, pt: [number, number] = [0, 0], o: [number, number] = [0, 0];
-  const W = sc.canvasWidth, H = sc.canvasHeight;
-  const label = (i: number) => {
-    P.point(x[i]!, s.y[i]!, pt);
-    if (pt[0] < -80 || pt[0] > W + 80 || pt[1] < -80 || pt[1] > H + 80) return;
-    P.outward(x[i]!, o);
-    const a = Math.atan2(o[1], o[0]);
-    c.save();
-    c.translate(pt[0] + o[0] * 7, pt[1] + o[1] * 7);
-    // Keep text upright: flip anything that would read right to left.
-    if (Math.cos(a) < -1e-6) {
-      c.rotate(a + Math.PI);
-      c.textAlign = 'right';
-    } else {
-      c.rotate(a);
-      c.textAlign = 'left';
-    }
-    const path = sc.rollUp?.(i);
-    if (path?.length) {
-      const { parts, width } = rollUpParts(c, sc.label, (n) => t.isLeaf(n), i, path, sc.labelRoom);
-      drawRollUp(c, sc, parts, c.textAlign === 'right' ? -width : 0);
-      c.restore();
-      return;
-    }
-    const text = sc.label(i);
-    if (sc.button?.(i)) {
-      c.restore();
-      drawButton(c, sc, i, text, pt, o);
-      return;
-    }
-    c.fillText(text, 0, 0);
-    c.restore();
-  };
   c.save();
-  // In a strip, keep labels inside the plot along the leaf axis; they may run into the margin past the tips.
-  if (P.bend < STRIP) {
-    const fr = sc.frame, vertical = P.orientation === 'down' || P.orientation === 'up';
-    c.beginPath();
-    if (vertical) c.rect(fr.left - 8, 0, fr.width + 16, H);
-    else c.rect(0, fr.top - 8, W, fr.height + 16);
-    c.clip();
-  }
+  clipLabels(c, sc);
   c.textBaseline = 'middle';
   // Arc length is exact at the reference depth, so the slot scale there, times the lens's
   // magnification at the slot, is the room each label has.
@@ -676,12 +694,31 @@ function drawLabels<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
   if (room * P.warpU.maxSlope >= LABEL_MIN_PX) {
     c.font = `10.5px ${th.monoFont}`;
     c.fillStyle = th.muted;
-    for (const i of s.terminals) if (i !== nav.spine && room * P.warpU.slope(x[i]!) >= LABEL_MIN_PX) label(i);
+    for (const i of s.terminals) if (i !== nav.spine && room * P.warpU.slope(x[i]!) >= LABEL_MIN_PX) placeLabel(c, sc, i, s.y[i]!);
   }
   if (nav.spine >= 0 && s.terminal[nav.spine]) {
     c.font = `600 11px ${th.monoFont}`;
     c.fillStyle = th.spine;
-    label(nav.spine);
+    placeLabel(c, sc, nav.spine, s.y[nav.spine]!);
+  }
+  c.restore();
+}
+
+// The pointer's trail: each node pointed at shows its label, room or not, oldest first so the
+// newest is on top: past a terminal's tip, or beside a fork's branch, halfway along.
+function drawTrail<T>(c: CanvasRenderingContext2D, sc: Scene<T>, trail: readonly { node: number; alpha: number }[]): void {
+  const { simplified: s, theme: th } = sc, t = s.tree;
+  c.save();
+  clipLabels(c, sc);
+  c.textBaseline = 'middle';
+  c.font = `10.5px ${th.monoFont}`;
+  c.fillStyle = th.ink;
+  for (const { node: i, alpha } of trail) {
+    if (!(i >= 0 && i < t.size) || !s.navigable(i) || sc.button?.(i)) continue;
+    c.globalAlpha = alpha;
+    const ep = s.effParent[i]!;
+    if (s.terminal[i] || ep < 0) placeLabel(c, sc, i, s.y[i]!, 0, true);
+    else placeLabel(c, sc, i, (s.y[i]! + s.y[ep]!) / 2, 8, true);
   }
   c.restore();
 }

@@ -99,6 +99,31 @@ describe('pointer', () => {
     expect([key(view.focus), key(view.spine)]).toEqual(['b', 'b']);
   });
 
+  it('leaves a trail of labels where it passes, held while pointed at, then fading', async () => {
+    const { view, canvas } = makeView(tree, { order: 'insertion', trails: 250, label: (i) => String(key(i)) });
+    await settle();
+    // Trail labels are the only text drawn with a halo.
+    const haloed: string[] = [];
+    (view as unknown as { ctx: { strokeText: (t: string) => void } }).ctx.strokeText = (t) => haloed.push(t);
+    const drawn = () => {
+      haloed.length = 0;
+      vi.advanceTimersByTime(16);
+      return [...haloed];
+    };
+    pointer.move(canvas, onBranch(view, ix('d')));
+    pointer.move(canvas, onBranch(view, ix('b')));
+    expect(drawn()).toEqual(['d', 'b']);
+    // Still pointed at, b stays; d fades out, and frames stop once it has gone.
+    vi.advanceTimersByTime(300);
+    expect(drawn()).toEqual([]);
+    view.setOptions({ bend: 0 });
+    vi.advanceTimersByTime(16);
+    expect(haloed).toEqual(['b']);
+    pointer.leave(canvas);
+    vi.advanceTimersByTime(300);
+    expect(drawn()).toEqual([]);
+  });
+
   it("doesn't click at the end of a drag, and pans instead", async () => {
     const { view, canvas } = makeView(tree, { order: 'insertion' });
     await settle();

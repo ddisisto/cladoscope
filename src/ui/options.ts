@@ -115,6 +115,7 @@ const TOP: { [K in keyof Top]-?: (Spec<Top>[K] & { group: Group }) | null } = {
   snap: { group: 'grid', ...toggle('Snap forks', false) },
   scheme: { group: 'appearance', ...radio('Scheme', ['auto', 'light', 'dark'], 'auto') },
   colourClades: { group: 'appearance', ...toggle('Colour clades', true) },
+  trails: { group: 'appearance', label: 'Pointer trails', control: 'slider', values: [0, 25, 50, 125, 250, 500, 1000, 2000, 3000, 5000], tier: byList([0, 250, 1000, 5000], [25, 50, 125, 500, 2000, 3000]), default: 0, format: (v) => (v === 0 ? 'off' : v < 1000 ? `${v}ms` : `${v / 1000}s`) },
   // The page's business: data-dependent, functions, objects, or page layout.
   spineAt: null,
   simplify: null,

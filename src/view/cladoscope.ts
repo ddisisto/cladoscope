@@ -76,6 +76,13 @@ export interface CladoscopeOptions<T> {
    */
   ghost?: boolean;
   /**
+   * Pointer trails: every node the pointer passes shows its label, room or
+   * not (a terminal's tip label, or its roll-up; a fork's branch label beside
+   * its branch), held while pointed at and fading over this many
+   * milliseconds after, newest on top. 0, the default, is off.
+   */
+  trails?: number;
+  /**
    * Hover and clicks pick the nearest branch crossing the pointer's depth,
    * wherever the pointer is, rather than only what's under it: with
    * `midBranch`, a click near a branch sets the depth sideways moves step
@@ -401,6 +408,8 @@ export class Cladoscope<T = unknown> {
   private lastProposal = -1;
   private readonly abort = new AbortController();
   private hover = -1;
+  // Nodes the pointer has passed, oldest first, and when it left each (-1 while it's still there).
+  private trail: { node: number; left: number }[] = [];
 
   constructor(
     readonly container: HTMLElement,
@@ -783,6 +792,14 @@ export class Cladoscope<T = unknown> {
 
   private setHover(node: number, at = 0): void {
     if (node === this.hover) return;
+    if (this.opts.trails) {
+      const now = performance.now(), was = this.trail.find((e) => e.node === this.hover);
+      if (was) was.left = now;
+      if (node >= 0) {
+        this.trail = this.trail.filter((e) => e.node !== node);
+        this.trail.push({ node, left: -1 });
+      }
+    }
     this.hover = node;
     this.canvas.style.cursor = node >= 0 ? 'pointer' : '';
     this.kick();
@@ -1275,6 +1292,11 @@ export class Cladoscope<T = unknown> {
       if (now - this.pulse.start < this.duration) more = true;
       else this.pulse = null;
     }
+    if (this.trail.length) {
+      const span = this.opts.trails ?? 0;
+      this.trail = this.trail.filter((e) => e.left < 0 || now - e.left < span);
+      if (this.trail.some((e) => e.left >= 0)) more = true;
+    }
     this.draw();
     // Once a move has landed, look under the pointer again.
     if (!more && this.busyUntil > 0) {
@@ -1314,6 +1336,7 @@ export class Cladoscope<T = unknown> {
       label: label ? (i) => label(i, tree) : (i) => String(tree.key(i)),
       rollUp: this.opts.draw?.rollUp === false ? null : (i) => this.rollUpPath(this.simplified_, i),
       labelRoom: this.labelReach() - 13,
+      trail: this.trail.map((e) => ({ node: e.node, alpha: e.left < 0 ? 1 : Math.max(0, 1 - (performance.now() - e.left) / (this.opts.trails || 1)) })),
       branchLabel: branchLabel ? (i) => branchLabel(i, tree) : null,
       slotStart: this.layout_.slotStart,
       canvasWidth: this.width,
