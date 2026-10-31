@@ -81,4 +81,5 @@ column  |
 - **View chrome** on main: its title in a corner, a dim "?" holding the help text, and optionally the hover info in a small box in a corner; the status bar goes.
 - **Natural size:** each small view takes the height its shown tree needs (item count and label widths; see [geometry](geometry.md#camera)), so sections stack without clipping; the column sets the width, and scrolls when the sections overflow it.
 - **Pop-outs:** anything that opens out over the base layer (the dial, a section that grows on interaction, a pop-up) is boxed while it's out, so it's clear where it ends, and blends into the page at rest.
+- **No scrollbars where avoidable:** semantic zoom is better. Sequential sections, like the column's, compress into an accordion or tab group: each section's view at a volume that shows only its heading, expanding on use, collapsing others only when room runs out. To design with or after templates.
 - **Escapes:** Esc and a click outside dismiss a pop-up; Ctrl+Shift+Backspace resets the panel; the title brings the column back.

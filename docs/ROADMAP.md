@@ -4,23 +4,24 @@ What's next, in order. One line per item, linking to the design docs for detail.
 
 ## Now
 
+Controls ([navigation](design/navigation.md#moves)):
+
+1. **Drag the focus:** press on the focus ring and drag, along the spine in depth, onto another thread with the ghost; release commits, leaving the box or Esc cancels. Mouse, pen and touch alike.
+2. **Hold:** a still press anywhere lifts the focus there, with the ghost, then drags as in 1.
+3. **Swipe as the wheel:** a touch drag off the focus steps (`navigate`) or pans (`scroll`).
+4. **Keys:** a `keys: 'wasd'` option; Enter and Space as down.
+5. **Wheel zoom:** `wheel: 'zoom'`, zooming as Ctrl+wheel does.
+
 The page as a tree ([ui](design/ui.md#the-page)):
 
-1. **Templates:** save, save as and load an element's settings as a named template; the good looks we have now become the first ones (design to discuss: where they live before the context menu).
-2. **Toolbox:** the rest of the tools as views (fits and branch labels are HTML for now).
-3. **Context menu:** a dimmed pop-up beside its target, with the options panel as *edit*; the Options section goes.
-4. **View chrome:** main's title, a "?" for help, an optional hover box; the status bar goes.
-
-Return to the parent fork (controls rework) may slot in next, now there are several small controls.
+6. **Templates:** save, save as and load an element's settings as a named template; the good looks we have now become the first ones (design coming from the user, all at once).
+7. **Toolbox:** the rest of the tools as views (fits and branch labels are HTML for now).
+8. **Context menu:** a dimmed pop-up beside its target, with the options panel as *edit*; the Options section goes.
+9. **View chrome:** main's title, a "?" for help, an optional hover box; the status bar goes.
+10. **Accordion column:** sections collapse to their headings and expand on use, so the column never scrolls ([ui](design/ui.md#the-page)); with or after templates.
 
 ## Next
 
-- **Controls rework** ([navigation](design/navigation.md#moves), [ui](design/ui.md#actions)):
-  - return to the parent fork after choosing a value, so a choice can't turn into scanning across the values; it should never sit beside dense sets of values;
-  - a WASD key option, and Enter and Space as down;
-  - a wheel mode that zooms, to the pointer or to the focus, beside `scroll` and `navigate`;
-  - touch: the ghost while pressed, act on release, cancel by dragging off.
-  - drag the focus: pressing on the focus ring and dragging moves it along the spine (with `midBranch`, to any depth); dragged onto another thread with `ghost` off, it shows the ghost there and commits on release (design to discuss: press target, release off the tree, pan when not on the ring).
 - **Library needs for controls:** labels on internal nodes and per-node label styling (a title-sized label first); an accessible DOM mirror (`role="tree"` or the control's role, `aria-activedescendant` following the focus; the role's standard keys win).
 - **Options tidy:** regroup as options grow (Navigation and Input split, [ui](design/ui.md#option-groups)); templates saved, saved as and loaded from the context menu; store defaults; paste config needs the reverse of `readOptions` (options to memory entries).
 
