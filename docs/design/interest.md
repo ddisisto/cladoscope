@@ -29,7 +29,7 @@ The cut that folds away detail far from the focus, with one control: a volume in
 
 ## Haze
 
-`hiddenLevels` sums what a cut hides below each shown node as power (10^(level/10)), so many faint nodes add up to a loud one. Folded forks draw it as a soft haze in the clade colour, faint 30 dB below the volume and solid at it.
+`hiddenLevels` sums what a cut hides below each shown node as power (10^(level/10)), so many faint nodes add up to a loud one. Folded forks draw it as a soft haze in the clade colour, faint 30 dB below the volume and solid at it. Where the fork's tip label is shown, the haze is a glow on its name instead, as strong, so it says there's more without covering the text.
 
 ## Roll-up
 

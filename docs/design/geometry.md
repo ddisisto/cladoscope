@@ -59,7 +59,7 @@ A **lane** is a node's own rectangle: its slots across, its branch along depth (
 - **Branch labels** (`branchLabel`): beside the line where the lane has room, clipped with an ellipsis at the fork. Spine segments draw theirs centred in the visible part of the band, bold, sized to it.
 - **Buttons:** with `activate`, zero-length leaves' labels are drawn as buttons: upright in every orientation, in an edged box just outward from the tip (so a downward row reads across), lines broken at `\n`, glowing under the pointer and pulsing in the spine colour when run; the last one run is edged in the spine colour. The whole box is a click target, and margins make room for it. A natural height for a tree of only zero-length branches has no depth to show, just the buttons.
 - **Markers:** parent and child as rings in the spine colour, sideways neighbours in the cut colour.
-- **Haze:** folded forks show what the interest cut hides (see `interest.md`).
+- **Haze:** folded forks show what the interest cut hides (see `interest.md`): beyond the tip, or as a glow on the fork's name where its label is shown.
 - **Roll-up** (`draw.rollUp`, on by default): a folded fork with a remembered end inside it (any terminal the cut or simplification made of a fork) extends its tip label with the path down to that end: `Camera ∘ anchor • still`. With no remembered end (data never visited) it shows its own name, as before.
   - **Separators** are drawn marks, not text, so they can't be read as part of a label: a small hollow ring before a fork, a filled dot before a leaf, each softly glowing in the clade colour of the element after it.
   - **Shading:** the fork's own name and the leaf in the label colour; the names between, a little dimmer.

@@ -302,12 +302,14 @@ export function drawScene<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
   }
 
   // Folded forks: a haze growing out of the end, from faint 30 dB below the volume to solid at it.
+  const roomAt = labelRoomAt(sc);
   if (sc.haze && sc.volume !== undefined) {
     const o: [number, number] = [0, 0];
     for (const i of s.terminals) {
       const h = sc.haze[i]!;
-      if (!(h > -Infinity) || t.isLeaf(i)) continue;
-      const a = Math.min(1, Math.max(0, (h - sc.volume + HAZE_RANGE) / HAZE_RANGE));
+      // A label shown carries the haze as a glow instead (see `placeLabel`).
+      if (!(h > -Infinity) || t.isLeaf(i) || labelShown(sc, i, roomAt)) continue;
+      const a = hazeStrength(sc, i);
       P.point(x[i]!, s.y[i]!, pt);
       P.outward(x[i]!, o);
       const r = 4 + 10 * a, cx = pt[0] + o[0] * r * 0.6, cy = pt[1] + o[1] * r * 0.6;
@@ -605,7 +607,9 @@ function drawRollUp<T>(c: CanvasRenderingContext2D, sc: Scene<T>, parts: readonl
     if (p.kind === 'text') {
       c.globalAlpha = base * (p.dim ? 0.6 : 1);
       if (halo) c.strokeText(p.text, x, 0);
-      c.fillText(p.text, x, 0);
+      // The fork's own name carries its haze.
+      if (p === parts[0]) glowText(c, sc, p.node, p.text, x);
+      else c.fillText(p.text, x, 0);
     } else {
       const clade = sc.clades[p.node] ?? -1, colour = clade >= 0 ? th.clades[clade % th.clades.length]! : th.muted;
       c.save();
@@ -627,6 +631,41 @@ function drawRollUp<T>(c: CanvasRenderingContext2D, sc: Scene<T>, parts: readonl
     x += p.width;
   }
   c.globalAlpha = base;
+}
+
+// The pixels each tip label has, by slot: arc length is exact at the reference depth, so the slot
+// scale there, times the lens's magnification at the slot.
+function labelRoomAt<T>(sc: Scene<T>): number {
+  const P = sc.projection;
+  return P.slotPixelsWarped(P.warpV.map(sc.depth));
+}
+
+// Whether terminal i's tip label is drawn: the spine's always, others where their slot has room.
+function labelShown<T>(sc: Scene<T>, i: number, room = labelRoomAt(sc)): boolean {
+  if (sc.draw.tipLabels === false || !sc.simplified.terminal[i]) return false;
+  return i === sc.nav.spine || room * sc.projection.warpU.slope(sc.x[i]!) >= LABEL_MIN_PX;
+}
+
+// How strongly folded fork i's haze shows: 0 at 30 dB below the volume, 1 at it; -1 for none.
+function hazeStrength<T>(sc: Scene<T>, i: number): number {
+  const h = sc.haze?.[i];
+  if (h === undefined || !(h > -Infinity) || sc.volume === undefined || sc.simplified.tree.isLeaf(i)) return -1;
+  return Math.min(1, Math.max(0, (h - sc.volume + HAZE_RANGE) / HAZE_RANGE));
+}
+
+// Draws text with a glow in a folded fork's clade colour, as strong as its haze, then the text over it.
+function glowText<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, text: string, x: number): void {
+  const a = hazeStrength(sc, i);
+  if (a >= 0) {
+    const clade = sc.clades[i]!, th = sc.theme;
+    c.save();
+    c.shadowColor = clade >= 0 ? th.clades[clade % th.clades.length]! : th.edge;
+    c.shadowBlur = 4 + 6 * a;
+    c.globalAlpha *= 0.4 + 0.6 * a;
+    c.fillText(text, x, 0);
+    c.restore();
+  }
+  c.fillText(text, x, 0);
 }
 
 // Draws node i's label at depth v, reading outward from the line, upright; `side` pixels to the
@@ -668,7 +707,7 @@ function placeLabel<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, v: 
     return;
   }
   if (halo) c.strokeText(text, 0, 0);
-  c.fillText(text, 0, 0);
+  glowText(c, sc, i, text, 0);
   c.restore();
 }
 
@@ -684,17 +723,15 @@ function clipLabels<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
 }
 
 function drawLabels<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
-  const { simplified: s, x, projection: P, theme: th, nav } = sc;
+  const { simplified: s, projection: P, theme: th, nav } = sc;
   c.save();
   clipLabels(c, sc);
   c.textBaseline = 'middle';
-  // Arc length is exact at the reference depth, so the slot scale there, times the lens's
-  // magnification at the slot, is the room each label has.
-  const room = P.slotPixelsWarped(P.warpV.map(sc.depth));
+  const room = labelRoomAt(sc);
   if (room * P.warpU.maxSlope >= LABEL_MIN_PX) {
     c.font = `10.5px ${th.monoFont}`;
     c.fillStyle = th.muted;
-    for (const i of s.terminals) if (i !== nav.spine && room * P.warpU.slope(x[i]!) >= LABEL_MIN_PX) placeLabel(c, sc, i, s.y[i]!);
+    for (const i of s.terminals) if (i !== nav.spine && labelShown(sc, i, room)) placeLabel(c, sc, i, s.y[i]!);
   }
   if (nav.spine >= 0 && s.terminal[nav.spine]) {
     c.font = `600 11px ${th.monoFont}`;
