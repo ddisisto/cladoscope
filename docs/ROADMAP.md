@@ -6,15 +6,14 @@ What's next, in order. One line per item, linking to the design docs for detail.
 
 The page as a tree ([ui](design/ui.md#the-page)):
 
-1. **Click sets the depth, everywhere:** `midBranch` on in the dataset's look and the panel's defaults, so every control steps the depth a click set ([navigation](design/navigation.md#moves)).
-2. **Label roll-up** (`draw.rollUp`, on by default): a folded fork's label runs on down the path to its remembered end, rings before forks and dots before leaves ([geometry](design/geometry.md#drawing)).
-3. **Pointer trails** (`trails`): labels shown where the pointer passes, fading after; one dial in the options ([geometry](design/geometry.md#drawing)).
-4. **Templates:** save, save as and load an element's settings as a named template; the good looks we have now become the first ones (design to discuss: where they live before the context menu).
-5. **Toolbox:** the rest of the tools as views (fits and branch labels are HTML for now).
-6. **Context menu:** a dimmed pop-up beside its target, with the options panel as *edit*; the Options section goes.
-7. **View chrome:** main's title, a "?" for help, an optional hover box; the status bar goes.
+1. **Label roll-up** (`draw.rollUp`, on by default): a folded fork's label runs on down the path to its remembered end, rings before forks and dots before leaves ([geometry](design/geometry.md#drawing)).
+2. **Pointer trails** (`trails`): labels shown where the pointer passes, fading after; one dial in the options ([geometry](design/geometry.md#drawing)).
+3. **Templates:** save, save as and load an element's settings as a named template; the good looks we have now become the first ones (design to discuss: where they live before the context menu).
+4. **Toolbox:** the rest of the tools as views (fits and branch labels are HTML for now).
+5. **Context menu:** a dimmed pop-up beside its target, with the options panel as *edit*; the Options section goes.
+6. **View chrome:** main's title, a "?" for help, an optional hover box; the status bar goes.
 
-Return to the parent fork (controls rework) may slot in after 3, now there are several small controls.
+Return to the parent fork (controls rework) may slot in after 2, now there are several small controls.
 
 ## Next
 

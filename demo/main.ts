@@ -171,7 +171,7 @@ const reload = () => {
 // The dataset section: the recipe in a pop-out that grows over the sections below while in use.
 // It looks like the options panel, but with no floor to the fitted volume, so growing shows more.
 const dataset = popOut($('dataset'), (host) => navList(host, datasetTree, settings, {
-  ...PAGE_CONTROL, orientation: 'right', wheel: 'navigate', nearest: true,
+  ...PAGE_CONTROL, orientation: 'right', wheel: 'navigate', nearest: true, midBranch: true,
   lens: { depth: 1.5, leaf: 1.25, shape: 'smooth', centre: 'pointer' }, interest: { volume: -Infinity, fit: true },
 }));
 let made = [recipe().shape, recipe().leaves].join();

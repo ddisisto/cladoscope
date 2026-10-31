@@ -17,6 +17,7 @@ export const DEFAULTS: [string, string][] = [
   ['panel/camera/anchor', 'panel/camera/anchor/still'],
   ['panel/camera/follow', 'panel/camera/follow/false'],
   ['panel/camera/pan', 'panel/camera/pan/false'],
+  ['panel/navigation/midBranch', 'panel/navigation/midBranch/true'],
   ['panel/input/wheel', 'panel/input/wheel/navigate'],
   ['panel/input/nearest', 'panel/input/nearest/true'],
   ['panel/input/activate', 'panel/input/activate/true'],
