@@ -124,6 +124,46 @@ describe('pointer', () => {
     expect(drawn()).toEqual([]);
   });
 
+  describe('dragging the focus', () => {
+    const at = (c: FakeElement, type: string, [x, y]: readonly [number, number]) => c.dispatch(type, { clientX: x, clientY: y, pointerId: 1, button: 0 });
+    async function start() {
+      const { view, canvas } = makeView(tree, { order: 'insertion', midBranch: true });
+      view.focusOn(ix('c'));
+      await settle();
+      const ghost = () => key((view as unknown as { ghostEnd: number }).ghostEnd);
+      const state = () => [key(view.focus), key(view.spine), ghost()];
+      // The focus ring is at c's own end.
+      at(canvas, 'pointerdown', view.lane(ix('c'))!.end);
+      return { view, canvas, state };
+    }
+
+    it('moves along the spine, ghosts another thread, and commits on release', async () => {
+      const { view, canvas, state } = await start();
+      at(canvas, 'pointermove', onBranch(view, ix('a')));
+      expect(state()).toEqual(['a', 'c', null]);
+      expect(view.navigator.focusDistance).toBeCloseTo(0.5, 1);
+      // Off the spine the focus waits where it began, and the ghost shows where a release goes.
+      at(canvas, 'pointermove', onBranch(view, ix('b')));
+      expect(state()).toEqual(['c', 'c', 'b']);
+      at(canvas, 'pointerup', onBranch(view, ix('b')));
+      expect(state()).toEqual(['b', 'b', null]);
+    });
+
+    it('cancels on leaving the box, or Esc, and the release then does nothing', async () => {
+      for (const cancel of ['leave', 'esc']) {
+        const { view, canvas, state } = await start();
+        at(canvas, 'pointermove', onBranch(view, ix('a')));
+        at(canvas, 'pointermove', onBranch(view, ix('b')));
+        if (cancel === 'leave') at(canvas, 'pointermove', [-20, 50]);
+        else canvas.dispatch('keydown', { key: 'Escape' });
+        expect(state()).toEqual(['c', 'c', null]);
+        at(canvas, 'pointermove', onBranch(view, ix('b')));
+        at(canvas, 'pointerup', onBranch(view, ix('b')));
+        expect(state()).toEqual(['c', 'c', null]);
+      }
+    });
+  });
+
   it("doesn't click at the end of a drag, and pans instead", async () => {
     const { view, canvas } = makeView(tree, { order: 'insertion' });
     await settle();

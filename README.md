@@ -33,6 +33,7 @@ The **focus** is always a node: the root, a fork, or a leaf. The spine runs from
 - **Sideways at a leaf** goes to its siblings, then on to the next fork.
 - **The opposite direction retraces** a run of sideways moves exactly.
 - **Clicks** land on the node at or below the click.
+- **Dragging the focus** moves it along the spine, or onto another thread with the ghost showing where it will go; release commits, and leaving the view or Esc cancels.
 
 Keyboard: arrow keys (following the orientation), Home for the root, F to fit the focus, 0 to fit everything. The wheel scrolls, or with `wheel: 'navigate'` steps through the tree. Drag pans, Ctrl+wheel and pinch zoom.
 

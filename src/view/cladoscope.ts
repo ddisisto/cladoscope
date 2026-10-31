@@ -291,6 +291,8 @@ type Listeners = { [K in keyof CladoscopeEvents]: Set<(e: CladoscopeEvents[K]) =
 
 // The natural scale (see `size`): pixels a slot, and per longest branch.
 const SLOT_PX = 20;
+/** How near the focus ring, in CSS pixels, a press starts dragging the focus. */
+const FOCUS_GRAB_PX = 14;
 const DEPTH_PX = 40;
 
 /**
@@ -373,6 +375,8 @@ export class Cladoscope<T = unknown> {
   private pulse: { node: number; start: number } | null = null;
   // The spine end the pointer proposes, or -1 (see `ghost`), and when running transitions land, until which it waits.
   private ghostEnd = -1;
+  // Where the focus was when a drag of it began, while it lasts.
+  private dragFrom: { focus: number; at: number } | null = null;
   private busyUntil = 0;
   private readonly cut = new InterestCut();
   // With a cut, the tree simplified without it, where navigation's next steps are found.
@@ -742,17 +746,59 @@ export class Cladoscope<T = unknown> {
         if (this.opts.interest?.fit) this.refit();
         this.sizeBox(true);
       },
-      clicked: (x, y) => {
-        const hit = this.hitAt(x, y);
-        if (!hit) return;
-        if (this.opts.activate && this.zeroLength(hit.node)) this.activated(this.nav.focusOn(hit.node) || this.nav.focus === hit.node);
-        else this.focusOn(hit.node, { at: hit.at });
-      },
+      clicked: (x, y) => this.clickAt(x, y),
+      onFocus: (x, y) => this.onFocusRing(x, y),
+      focusDrag: (x, y) => this.dragFocus(x, y),
+      focusDragEnd: (at) => this.endFocusDrag(at),
     }, signal);
     // Follow the page between light and dark, unless the scheme is fixed.
     if (typeof matchMedia === 'function') {
       matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => (this.opts.scheme ?? 'auto') === 'auto' && this.refreshTheme(), { signal });
     }
+  }
+
+  private clickAt(x: number, y: number): void {
+    const hit = this.hitAt(x, y);
+    if (!hit) return;
+    if (this.opts.activate && this.zeroLength(hit.node)) this.activated(this.nav.focusOn(hit.node) || this.nav.focus === hit.node);
+    else this.focusOn(hit.node, { at: hit.at });
+  }
+
+  // Whether a canvas point is on the focus ring (or the band's width of it, where the band is drawn).
+  private onFocusRing(x: number, y: number): boolean {
+    const f = this.nav.focus;
+    if (f < 0 || f >= this.x.length) return false;
+    const [px, py] = projectionFor(this.shown(), this.currentShape(), this.anchor()).point(this.x[f]!, this.nav.focusDistance);
+    return Math.hypot(x - px, y - py) <= Math.max(FOCUS_GRAB_PX, this.spineGap() / 2 + 8);
+  }
+
+  // Dragging the focus: along the spine it moves there; onto another thread the ghost shows where a
+  // release would go, and the focus waits where the drag began. The camera holds still meanwhile.
+  private dragFocus(x: number, y: number): void {
+    const n = this.nav;
+    this.dragFrom ??= { focus: n.focus, at: n.focusDistance };
+    const hit = this.hitAt(x, y);
+    this.setHover(hit?.node ?? -1, hit?.at ?? 0);
+    if (!hit) return this.setGhost(-1, true);
+    if (n.spine >= 0 && this.ordering_.contains(hit.node, n.spine)) {
+      this.setGhost(-1, true);
+      this.focusOn(hit.node, { at: hit.at });
+      return;
+    }
+    if (n.focus !== this.dragFrom.focus || n.focusDistance !== this.dragFrom.at) this.focusOn(this.dragFrom.focus, { at: this.dragFrom.at });
+    this.setGhost(n.spineFor(hit.node), true);
+  }
+
+  // A release commits the drag as a click there; a cancel puts the focus back where it began.
+  private endFocusDrag(at: [number, number] | null): void {
+    const from = this.dragFrom;
+    this.dragFrom = null;
+    if (at && this.hitAt(at[0], at[1])) this.clickAt(at[0], at[1]);
+    else {
+      this.setGhost(-1);
+      if (from) this.focusOn(from.focus, { at: from.at });
+    }
+    if (!this.atFit) this.follow();
   }
 
   // Hover, and the ghost, for what is under the pointer now.
@@ -770,9 +816,11 @@ export class Cladoscope<T = unknown> {
   }
 
   // Lay out the tree for the spine the pointer proposes (-1 for none); the camera stays put.
-  private setGhost(end: number): void {
+  // A drag of the focus shows the ghost whether or not `ghost` is on (`force`).
+  private setGhost(end: number, force = false): void {
     if (end < 0 && this.ghostEnd < 0) return;
-    if (this.opts.ghost !== true || end === this.nav.spine) end = -1;
+    if (!force && this.dragFrom) return;
+    if ((this.opts.ghost !== true && !force) || end === this.nav.spine) end = -1;
     if (end === this.ghostEnd) return;
     this.ghostEnd = end;
     this.relayout(true);
@@ -1139,7 +1187,8 @@ export class Cladoscope<T = unknown> {
     this.recut();
     if (this.laidOut !== this.simplified_ || ghosted || this.nav.spine !== this.layout_.spine || this.nav.proposal !== this.layout_.proposed) this.relayout(true);
     else this.retargetLens(true);
-    if (!this.atFit) this.follow();
+    // The camera holds still under a dragged focus, so the pointer stays where it points.
+    if (!this.atFit && !this.dragFrom) this.follow();
     this.busy(this.span || this.duration);
     this.span = 0;
     this.afterChange();

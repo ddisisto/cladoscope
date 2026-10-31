@@ -25,6 +25,12 @@ export interface InputTarget {
   pointerLeft(): void;
   /** A click (a press and release without dragging) at this canvas point. */
   clicked(x: number, y: number): void;
+  /** Whether this canvas point is on the focus ring, where a press starts dragging the focus. */
+  onFocus(x: number, y: number): boolean;
+  /** The focus is being dragged to this canvas point. */
+  focusDrag(x: number, y: number): void;
+  /** The focus drag ended: released at this canvas point, or cancelled (null). */
+  focusDragEnd(at: [number, number] | null): void;
 }
 
 // Arrow keys follow the orientation: along the depth axis is parent/child, across it is sideways.
@@ -50,7 +56,9 @@ const WHEEL_IDLE = 250;
 /** Listen for input on the target's canvas until the signal aborts. */
 export function listen(t: InputTarget, signal: AbortSignal): void {
   const cv = t.canvas;
-  let press: { id: number; x: number; y: number; dragged: boolean } | null = null;
+  // A press: where it was last, whether it has become a drag, and whether it started on the focus
+  // (dragging the focus rather than the camera) and is still live (not cancelled).
+  let press: { id: number; x: number; y: number; dragged: boolean; focus: boolean; live: boolean } | null = null;
   const wheelTravel = { depth: 0, across: 0, time: 0 };
 
   // Pointer position in CSS pixels relative to the canvas.
@@ -61,6 +69,12 @@ export function listen(t: InputTarget, signal: AbortSignal): void {
 
   const onKey = (e: KeyboardEvent): void => {
     const o = t.options;
+    if (e.key === 'Escape' && press?.focus && press.live) {
+      press.live = false;
+      t.focusDragEnd(null);
+      e.preventDefault();
+      return;
+    }
     if (o.keyboard === false || e.metaKey || e.ctrlKey || e.altKey) return;
     const dir = KEYS[o.orientation ?? 'down'][e.key];
     if (dir) t.move(dir);
@@ -118,7 +132,7 @@ export function listen(t: InputTarget, signal: AbortSignal): void {
     if (t.options.pointer === false || e.button !== 0) return;
     cv.focus({ preventScroll: true });
     cv.setPointerCapture(e.pointerId);
-    press = { id: e.pointerId, x: e.clientX, y: e.clientY, dragged: false };
+    press = { id: e.pointerId, x: e.clientX, y: e.clientY, dragged: false, focus: t.onFocus(...local(e)), live: true };
   };
 
   const onPointerMove = (e: PointerEvent): void => {
@@ -127,6 +141,16 @@ export function listen(t: InputTarget, signal: AbortSignal): void {
     if (p && p.id === e.pointerId) {
       if (!p.dragged && Math.hypot(e.clientX - p.x, e.clientY - p.y) < DRAG_SLOP) return;
       p.dragged = true;
+      if (p.focus) {
+        if (!p.live) return;
+        const [x, y] = local(e), r = cv.getBoundingClientRect();
+        // Leaving the view's box cancels, and the drag stays cancelled until the release.
+        if (x < 0 || y < 0 || x > r.width || y > r.height) {
+          p.live = false;
+          t.focusDragEnd(null);
+        } else t.focusDrag(x, y);
+        return;
+      }
       if (t.options.pan !== false) t.panBy(e.clientX - p.x, e.clientY - p.y);
       p.x = e.clientX;
       p.y = e.clientY;
@@ -140,7 +164,9 @@ export function listen(t: InputTarget, signal: AbortSignal): void {
     const p = press;
     if (!p || p.id !== e.pointerId) return;
     press = null;
-    if (!p.dragged) t.clicked(...local(e));
+    if (p.focus && p.dragged) {
+      if (p.live) t.focusDragEnd(local(e));
+    } else if (!p.dragged) t.clicked(...local(e));
   };
 
   cv.addEventListener('keydown', onKey, { signal });
@@ -148,6 +174,9 @@ export function listen(t: InputTarget, signal: AbortSignal): void {
   cv.addEventListener('pointerdown', onPointerDown, { signal });
   cv.addEventListener('pointermove', onPointerMove, { signal });
   cv.addEventListener('pointerup', onPointerUp, { signal });
-  cv.addEventListener('pointercancel', () => (press = null), { signal });
+  cv.addEventListener('pointercancel', () => {
+    if (press?.focus && press.dragged && press.live) t.focusDragEnd(null);
+    press = null;
+  }, { signal });
   cv.addEventListener('pointerleave', () => t.pointerLeft(), { signal });
 }

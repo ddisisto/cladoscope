@@ -6,19 +6,18 @@ What's next, in order. One line per item, linking to the design docs for detail.
 
 Controls ([navigation](design/navigation.md#moves)):
 
-1. **Drag the focus:** press on the focus ring and drag, along the spine in depth, onto another thread with the ghost; release commits, leaving the box or Esc cancels. Mouse, pen and touch alike.
-2. **Hold:** a still press anywhere lifts the focus there, with the ghost, then drags as in 1.
-3. **Swipe as the wheel:** a touch drag off the focus steps (`navigate`) or pans (`scroll`).
-4. **Keys:** a `keys: 'wasd'` option; Enter and Space as down.
-5. **Wheel zoom:** `wheel: 'zoom'`, zooming as Ctrl+wheel does.
+1. **Hold:** a still press anywhere lifts the focus there, with the ghost, then drags as the focus does ([navigation](design/navigation.md#moves)).
+2. **Swipe as the wheel:** a touch drag off the focus steps (`navigate`) or pans (`scroll`).
+3. **Keys:** a `keys: 'wasd'` option; Enter and Space as down.
+4. **Wheel zoom:** `wheel: 'zoom'`, zooming as Ctrl+wheel does.
 
 The page as a tree ([ui](design/ui.md#the-page)):
 
-6. **Templates:** save, save as and load an element's settings as a named template; the good looks we have now become the first ones (design coming from the user, all at once).
-7. **Toolbox:** the rest of the tools as views (fits and branch labels are HTML for now).
-8. **Context menu:** a dimmed pop-up beside its target, with the options panel as *edit*; the Options section goes.
-9. **View chrome:** main's title, a "?" for help, an optional hover box; the status bar goes.
-10. **Accordion column:** sections collapse to their headings and expand on use, so the column never scrolls ([ui](design/ui.md#the-page)); with or after templates.
+5. **Templates:** save, save as and load an element's settings as a named template; the good looks we have now become the first ones (design coming from the user, all at once).
+6. **Toolbox:** the rest of the tools as views (fits and branch labels are HTML for now).
+7. **Context menu:** a dimmed pop-up beside its target, with the options panel as *edit*; the Options section goes.
+8. **View chrome:** main's title, a "?" for help, an optional hover box; the status bar goes.
+9. **Accordion column:** sections collapse to their headings and expand on use, so the column never scrolls ([ui](design/ui.md#the-page)); with or after templates.
 
 ## Next
 
