@@ -44,7 +44,7 @@ A control's actions are zero-length leaves with `activate` on: the zero length i
 
 ## Option groups
 
-Each group answers one question. **Navigation:** where moves go and what's remembered (`midBranch`, `wrap`, `sideways`, `trace`). **Input:** what the hand does (`keyboard`, `pointer`, `wheel`, `nearest`, `ghost`, `activate`). Input stays apart from "controls", which means the dials and the control panel.
+Each group answers one question. **Navigation:** where moves go and what's remembered (`midBranch`, `wrap`, `sideways`, `trace`). **Input:** what the hand does (`keyboard`, `keys`, `pointer`, `wheel`, `nearest`, `ghost`, `activate`). Input stays apart from "controls", which means the dials and the control panel.
 
 ## Control shapes
 

@@ -256,6 +256,22 @@ describe('keys and wheel', () => {
     expect(key(view.focus)).toBe('r');
   });
 
+  it('takes W, A, S and D as the arrows with keys: wasd, and Enter or Space as down', () => {
+    const { view, canvas } = makeView(tree, { order: 'insertion', orientation: 'right' });
+    expect(key$(canvas, 's')).toBe(false);
+    view.setOptions({ keys: 'wasd' });
+    key$(canvas, 'S');
+    key$(canvas, 'd');
+    expect(key(view.focus)).toBe('d');
+    // Down follows the spine back from the root, by Space or Enter.
+    for (const k of [' ', 'Enter']) {
+      key$(canvas, 'a');
+      expect(key(view.focus)).toBe('r');
+      key$(canvas, k);
+      expect(key(view.focus)).toBe('d');
+    }
+  });
+
   it('steps through the tree with the wheel, gathering small travel into whole steps', () => {
     const { view, canvas } = makeView(tree, { order: 'insertion', wheel: 'navigate' });
     const wheel = (deltaY: number, mods = {}) => canvas.dispatch('wheel', { deltaY, deltaX: 0, deltaMode: 0, ...mods });

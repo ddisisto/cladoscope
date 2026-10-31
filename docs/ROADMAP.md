@@ -6,16 +6,15 @@ What's next, in order. One line per item, linking to the design docs for detail.
 
 Controls ([navigation](design/navigation.md#moves)):
 
-1. **Keys:** a `keys: 'wasd'` option; Enter and Space as down ([navigation](design/navigation.md#moves)).
-2. **Wheel zoom:** `wheel: 'zoom'`, zooming as Ctrl+wheel does.
+1. **Wheel zoom:** `wheel: 'zoom'`, zooming as Ctrl+wheel does ([navigation](design/navigation.md#moves)).
 
 The page as a tree ([ui](design/ui.md#the-page)):
 
-3. **Templates:** save, save as and load an element's settings as a named template; the good looks we have now become the first ones (design coming from the user, all at once).
-4. **Toolbox:** the rest of the tools as views (fits and branch labels are HTML for now).
-5. **Context menu:** a dimmed pop-up beside its target, with the options panel as *edit*; the Options section goes.
-6. **View chrome:** main's title, a "?" for help, an optional hover box; the status bar goes.
-7. **Accordion column:** sections collapse to their headings and expand on use, so the column never scrolls ([ui](design/ui.md#the-page)); with or after templates.
+2. **Templates:** save, save as and load an element's settings as a named template; the good looks we have now become the first ones (design coming from the user, all at once).
+3. **Toolbox:** the rest of the tools as views (fits and branch labels are HTML for now).
+4. **Context menu:** a dimmed pop-up beside its target, with the options panel as *edit*; the Options section goes.
+5. **View chrome:** main's title, a "?" for help, an optional hover box; the status bar goes.
+6. **Accordion column:** sections collapse to their headings and expand on use, so the column never scrolls ([ui](design/ui.md#the-page)); with or after templates.
 
 ## Next
 

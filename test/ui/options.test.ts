@@ -48,7 +48,7 @@ describe('options tree', () => {
       lens: { depth: 1, leaf: 1, shape: 'clade', centre: 'focus' },
       interest: { volume: -Infinity, fit: false },
       draw: { lines: 'branches', lanes: 'none', reach: 'full', axis: true, cut: true, markers: true, tipLabels: true, rollUp: true, weight: 1, margins: true },
-      grid: 0, snap: false, scheme: 'auto', colourClades: true, trails: 0, keyboard: true, pointer: true,
+      grid: 0, snap: false, scheme: 'auto', colourClades: true, trails: 0, keyboard: true, keys: 'arrows', pointer: true,
     });
     // An empty memory reads the same.
     expect(readOptions(t, new Memory())).toEqual(readOptions(t, m));

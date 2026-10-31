@@ -35,7 +35,7 @@ The **focus** is always a node: the root, a fork, or a leaf. The spine runs from
 - **Clicks** land on the node at or below the click.
 - **Dragging the focus** moves it along the spine, or onto another thread with the ghost showing where it will go; release commits, and leaving the view or Esc cancels. A press held still anywhere lifts the focus there, with the ghost, and drags it from there.
 
-Keyboard: arrow keys (following the orientation), Home for the root, F to fit the focus, 0 to fit everything. The wheel scrolls, or with `wheel: 'navigate'` steps through the tree; a touch swipe does what the wheel does, a step per slot of travel. Drag pans, Ctrl+wheel and pinch zoom.
+Keyboard: arrow keys (following the orientation; with `keys: 'wasd'`, W, A, S and D too), Enter or Space for down, Home for the root, F to fit the focus, 0 to fit everything. The wheel scrolls, or with `wheel: 'navigate'` steps through the tree; a touch swipe does what the wheel does, a step per slot of travel. Drag pans, Ctrl+wheel and pinch zoom.
 
 From code: `view.move('parent' | 'child' | 'prev' | 'next' | 'root')`, `view.focusOn(node)`, `view.setSpine(node)`. Options `wrap` (sideways round the edge of the tree) and `midBranch` (the focus can sit partway up a branch, and sideways walks along a depth line) change the moves.
 
@@ -80,7 +80,7 @@ All can be changed later with `view.setOptions({...})`. From `cladoscope/ui`, `o
 | `activate` | A move down that can't go deeper runs the node, emitting `activate`: a leaf, or a zero-length leaf (the convention for actions in controls), which becomes the spine's end while the focus stays at its fork. Off by default. |
 | `label`, `branchLabel`, `draw` | Tip and branch labels; what to draw (lines, lanes, axis, markers, margins) and how heavily (`weight`). `draw.rollUp` (on by default) runs a folded fork's tip label on down the path to its remembered end, `Camera ∘ anchor • still`: a ring before a fork, a dot before a leaf. |
 | `scheme`, `theme`, `colourClades` | Light, dark or system colours, overrides (also CSS custom properties `--cladoscope-*`; a `transparent` background shows the page), clade colouring. |
-| `keyboard`, `pointer`, `wheel`, `duration` | Input and animation. |
+| `keyboard`, `keys`, `pointer`, `wheel`, `duration` | Input and animation. |
 
 Events (`view.on(type, fn)`, returning an unsubscribe function): `change` (focus or spine), `focuschange`, `spinechange`, `proposalchange`, `hover`, `activate`.
 

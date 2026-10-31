@@ -45,6 +45,8 @@ const KEYS: Record<Orientation, Record<string, Direction>> = {
   left: { ArrowRight: 'parent', ArrowLeft: 'child', ArrowUp: 'prev', ArrowDown: 'next' },
 };
 
+const WASD: Record<string, string> = { w: 'ArrowUp', a: 'ArrowLeft', s: 'ArrowDown', d: 'ArrowRight' };
+
 /** Screen direction of increasing depth. */
 function depthDirection(o: Orientation): [number, number] {
   return o === 'down' ? [0, 1] : o === 'up' ? [0, -1] : o === 'right' ? [1, 0] : [-1, 0];
@@ -90,8 +92,11 @@ export function listen(t: InputTarget, signal: AbortSignal): void {
       return;
     }
     if (o.keyboard === false || e.metaKey || e.ctrlKey || e.altKey) return;
-    const dir = KEYS[o.orientation ?? 'down'][e.key];
+    // W, A, S and D as the arrows, with `keys: 'wasd'`; Shift or Caps Lock doesn't matter.
+    const key = o.keys === 'wasd' ? (WASD[e.key.toLowerCase()] ?? e.key) : e.key;
+    const dir = KEYS[o.orientation ?? 'down'][key];
     if (dir) t.move(dir);
+    else if (e.key === 'Enter' || e.key === ' ') t.move('child');
     else if (e.key === 'Home') t.move('root');
     else if (e.key === 'f' || e.key === 'F') t.fitFocus();
     else if (e.key === '0') t.fitAll();

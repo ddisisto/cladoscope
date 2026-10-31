@@ -161,6 +161,8 @@ export interface CladoscopeOptions<T> {
   pan?: boolean;
   /** Arrow keys (following the orientation), Home, F (fit focus) and 0 (fit all) on the focused canvas. Defaults to true. */
   keyboard?: boolean;
+  /** Which keys move, beside Enter and Space for down: `arrows` (the default), or `wasd`, adding W, A, S and D as the arrows. */
+  keys?: 'arrows' | 'wasd';
   /** Wheel, pinch, drag, click and hover. Defaults to true. */
   pointer?: boolean;
   /**
