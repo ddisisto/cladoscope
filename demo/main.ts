@@ -202,7 +202,7 @@ const column = panes($('column'), {
       ],
     },
     { id: 'panelFor', html: panelFor },
-    { id: 'panel', make: (host) => (opts = popOut(host, (h) => navList(h, trees.main, settings, { title: panelTitle() })).view) },
+    { id: 'panel', cap: 'room', make: (host) => (opts = popOut(host, (h) => navList(h, trees.main, settings, { title: panelTitle() })).view) },
   ],
 }, { page: focus });
 bindOptions(page, trees.buttons, settings);

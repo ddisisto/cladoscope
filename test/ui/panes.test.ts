@@ -57,6 +57,22 @@ describe('panes', () => {
     expect(state()).toBe('open open open');
   });
 
+  it('give a view that takes the room it’s left what the column leaves, and fold others only once it’s at its minimum', () => {
+    const make = (height: number) => {
+      const page = new Page(), container = new FakeElement({ width: 300, height }), views: Cladoscope<Node>[] = [];
+      const element = (id: string, more: object) => ({ id, min: 80, ...more, make: (host: HTMLElement) => views[views.push(new Cladoscope(host, tree(), { title: id })) - 1]! });
+      const p = panes(container as unknown as HTMLElement, { layout: 'column', children: [element('menu', { cap: 'room' }), element('x', { size: 'fill' }), element('y', { size: 'fill' })] }, { page });
+      page.add(views[1]!);
+      p.layout();
+      const host = (container.children[0] as FakeElement).children[0]!.children[0] as FakeElement;
+      return { p, cap: () => host.style.maxHeight };
+    };
+    expect(make(400).cap()).toBe('240px');
+    const short = make(230);
+    // 80 × 3 doesn't fit: the menu is already at its minimum, so y, as far from x as it and later, folds, and the menu takes what's left.
+    expect([short.cap(), short.p.folded('menu'), short.p.folded('y')]).toEqual([`${80 + 230 - 80 - 80 - 26}px`, false, true]);
+  });
+
   it('pass their specs down, outermost first', () => {
     const root: Pane = { layout: 'row', spec: 'outer', children: [{ layout: 'column', spec: 'inner', children: [{ id: 'e', html: null as unknown as HTMLElement }] }, { id: 'f', html: null as unknown as HTMLElement }] };
     expect([paneSpecs(root, 'e'), paneSpecs(root, 'f'), paneSpecs(root, 'nope')]).toEqual([['outer', 'inner'], ['outer'], []]);

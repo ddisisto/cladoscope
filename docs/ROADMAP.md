@@ -6,7 +6,7 @@ What's next, in order. One line per item, linking to the design docs for detail.
 
 The page as a tree ([ui](design/ui.md#one-focus)):
 
-1. **Dial title:** the dial's title at the top of its pop-up while open, so it isn't hidden in its window ([ui](design/ui.md#minimum-size-and-folding)).
+1. **Folded labels:** a folded element's label rolls up the path to its spine's end (`Main view · Layout · Bend · 0.70`), dropping middle steps first when long; the ring's colour for writable or not (to agree); the dial's title at the top of its pop-up while open ([ui](design/ui.md#minimum-size-and-folding)).
 2. **Growth:** wheel down over a title grows, up shrinks (a press on the label folds and unfolds, see Panes); panes grow by folding neighbours; Esc steps back ([ui](design/ui.md#growth)).
 3. **Context menu:** a dimmed pop-up beside its target, with the options panel as *edit*, and *save*, *save as* and *load* specs; the Options section goes.
 4. **Toolbox:** the rest of the tools as views (fits and branch labels are HTML for now).

@@ -49,8 +49,13 @@ export interface Scene<T> {
   backdrop?: string;
   /** The view's title, drawn in the top-left corner, or null for none. */
   title?: string | null;
-  /** Folded to its title: only the title is drawn, after the focus ring. */
-  folded?: boolean;
+  /**
+   * Folded to its title: only the title is drawn, after the focus ring. `preview`: folded but
+   * popped up, the tree drawn below and the focus ring still at the title.
+   */
+  folded?: boolean | 'preview';
+  /** Whether a folded view holds a thread to follow (its spine runs past the root): its ring's dot is filled. */
+  held?: boolean;
   /** Filled with the title's box on screen, for hit-testing. */
   titleBox?: { x0: number; y0: number; x1: number; y1: number } | null;
   /** Leaves drawn as buttons (actions, see `activate`), or null for none. */
@@ -85,7 +90,13 @@ export function drawScene<T>(c: CanvasRenderingContext2D, scene: Scene<T>): void
   // The past: everything drawn in the spine colour is drawn in ink instead, dimmer than the ghost.
   const sc = presence < 1 ? { ...scene, theme: pastTheme(c, scene.theme, presence) } : scene;
   if (scene.folded) {
-    drawFolded(c, sc);
+    if (scene.folded === 'preview') drawTree(c, sc);
+    else {
+      c.clearRect(0, 0, sc.canvasWidth, sc.canvasHeight);
+      c.fillStyle = sc.theme.background;
+      c.fillRect(0, 0, sc.canvasWidth, sc.canvasHeight);
+    }
+    drawLabelRing(c, sc, !!scene.held);
     if (scene.title) drawTitle(c, scene, scene.title, presence, FOLDED_RING_ROOM);
   } else {
     drawTree(c, sc);
@@ -105,13 +116,10 @@ const TITLE_INSET = 8;
 /** Room before a folded view's title for its focus ring. */
 const FOLDED_RING_ROOM = 14;
 
-// A folded view: its background, and the focus ring where the title starts, since the title is the
-// root and the tree below it is folded away.
-function drawFolded<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
+// A folded view's focus ring, where the title starts, since the title is the root and the tree
+// below it is folded away: its dot filled if there's a thread to follow, hollow if not.
+function drawLabelRing<T>(c: CanvasRenderingContext2D, sc: Scene<T>, held: boolean): void {
   const th = sc.theme, x = TITLE_INSET + 4, y = TITLE_INSET + 5;
-  c.clearRect(0, 0, sc.canvasWidth, sc.canvasHeight);
-  c.fillStyle = th.background;
-  c.fillRect(0, 0, sc.canvasWidth, sc.canvasHeight);
   c.save();
   c.fillStyle = th.background;
   c.strokeStyle = th.spine;
@@ -120,10 +128,12 @@ function drawFolded<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
   c.arc(x, y, 4.5, 0, Math.PI * 2);
   c.fill();
   c.stroke();
-  c.fillStyle = th.spine;
-  c.beginPath();
-  c.arc(x, y, 1.8, 0, Math.PI * 2);
-  c.fill();
+  if (held) {
+    c.fillStyle = th.spine;
+    c.beginPath();
+    c.arc(x, y, 1.8, 0, Math.PI * 2);
+    c.fill();
+  }
   c.restore();
 }
 
@@ -534,7 +544,8 @@ function drawTree<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
   c.restore();
 
   if (draw.tipLabels !== false) drawLabels(c, sc);
-  focusRing?.();
+  // Folded, the ring is at the title instead.
+  if (!sc.folded) focusRing?.();
   if (sc.branchLabel) drawBranchLabels(c, sc, sc.branchLabel);
   if (sc.trail?.length) drawTrail(c, sc, sc.trail);
 }

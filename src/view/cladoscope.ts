@@ -465,7 +465,7 @@ export class Cladoscope<T = unknown> {
   private parkedAt = NaN;
   // The title's box as last drawn, for hit-testing.
   private titleBox: { x0: number; y0: number; x1: number; y1: number } | null = null;
-  private folded_ = false;
+  private folded_: boolean | 'preview' = false;
   private foldTitle = '';
 
   constructor(
@@ -583,17 +583,19 @@ export class Cladoscope<T = unknown> {
     this.emit('activechange', { active: on });
   }
 
-  /** Whether the view is folded to its title (see `setFolded`). */
+  /** Whether the view is folded to its title (see `setFolded`), popped up or not. */
   get folded(): boolean {
-    return this.folded_;
+    return this.folded_ !== false;
   }
 
   /**
    * Fold the view to its title, or unfold it: folded, only the title is drawn, after the focus ring,
    * and nothing below it can be pointed at. The view keeps its size, layout and spine, so unfolding
-   * is immediate. `title` is shown while folded if the view has none of its own.
+   * is immediate. `title` is shown while folded if the view has none of its own. `preview`: still
+   * folded, with the focus ring at the title, but the tree drawn below it and usable, as while
+   * popped up over its neighbours.
    */
-  setFolded(on: boolean, title?: string): void {
+  setFolded(on: boolean | 'preview', title?: string): void {
     this.foldTitle = title ?? '';
     if (on === this.folded_) return;
     this.folded_ = on;
@@ -900,7 +902,7 @@ export class Cladoscope<T = unknown> {
   }
 
   private titlePressed(): void {
-    this.emit('titlepress', { atRoot: this.folded_ || this.nav.focus === this.simplified_.root });
+    this.emit('titlepress', { atRoot: this.folded_ !== false || this.nav.focus === this.simplified_.root });
   }
 
   private onTitle(x: number, y: number): boolean {
@@ -918,7 +920,7 @@ export class Cladoscope<T = unknown> {
   // Whether a canvas point is on the focus ring (or the band's width of it, where the band is drawn).
   private onFocusRing(x: number, y: number): boolean {
     const f = this.nav.focus;
-    if (this.folded_ || f < 0 || f >= this.x.length) return false;
+    if (this.folded_ !== false || f < 0 || f >= this.x.length) return false;
     const [px, py] = projectionFor(this.shown(), this.currentShape(), this.anchor()).point(this.x[f]!, this.nav.focusDistance);
     return Math.hypot(x - px, y - py) <= Math.max(FOCUS_GRAB_PX, this.spineGap() / 2 + 8);
   }
@@ -985,7 +987,7 @@ export class Cladoscope<T = unknown> {
   }
 
   private hitAt(x: number, y: number) {
-    if (!this.tree_.size || this.folded_) return null;
+    if (!this.tree_.size || this.folded_ === true) return null;
     // A button is hit anywhere in its box.
     for (const b of this.buttonBoxes) if (x >= b.x0 - 2 && x <= b.x1 + 2 && y >= b.y0 - 2 && y <= b.y1 + 2 && b.node < this.tree_.size) return { node: b.node, at: this.simplified_.y[b.node]! };
     // With lanes drawn, the whole lane is the target; picking the nearest, anywhere is.
@@ -1589,8 +1591,9 @@ export class Cladoscope<T = unknown> {
       backdrop: (this.backdrop ||= backdropColour(c, this.container, this.theme.background, resolveTheme(null, this.opts.scheme).background)),
       presence: this.presence.value,
       glow: this.glowStart >= 0 ? 1 - Math.min(1, (performance.now() - this.glowStart) / GLOW_MS) : 0,
-      title: this.opts.title || (this.folded_ && this.foldTitle) || null,
+      title: this.opts.title || (this.folded_ !== false && this.foldTitle) || null,
       folded: this.folded_,
+      held: this.nav.spine >= 0 && this.nav.spine !== this.simplified_.root,
       titleBox: null,
     };
     drawScene(c, scene);

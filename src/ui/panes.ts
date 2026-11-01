@@ -23,6 +23,11 @@ export interface ViewElement {
    * rests at no more than this.
    */
   min?: number;
+  /**
+   * What caps a natural-sized view: its minimum (the default), or `room`, what its column leaves it,
+   * so it grows by its volume into free space and shrinks to its minimum before anything folds.
+   */
+  cap?: 'min' | 'room';
   /** Build the view in `host`, the element's box. */
   make(host: HTMLElement): PaneView;
 }
@@ -50,7 +55,7 @@ export interface PaneView {
   readonly options: { readonly title?: string };
   readonly simplified: { readonly root: number };
   readonly tree: { children(i: number): readonly number[] };
-  setFolded(on: boolean, title?: string): void;
+  setFolded(on: boolean | 'preview', title?: string): void;
   focusOn(node: number): unknown;
   on(type: 'titlepress', fn: (e: TitlePressEvent) => void): () => void;
   destroy(): void;
@@ -200,8 +205,10 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
     return (v.tree.children(s.root).length + EXTRA_LANES) * LANE_PX + title + 16;
   }
   const natural = (b: Built) => (b.node.size ?? 'natural') === 'natural';
-  // The height an open element needs: a natural one its own, the rest their minimum.
-  const need = (b: Built) => (natural(b) ? b.box.offsetHeight : minOf(b));
+  const roomy = (b: Built) => natural(b) && 'cap' in b.node && b.node.cap === 'room';
+  // The height an open element needs: a natural one its own, unless it takes the room it's left;
+  // the rest their minimum.
+  const need = (b: Built) => (natural(b) && !roomy(b) ? b.box.offsetHeight : minOf(b));
 
   const set = (b: Built, state: State) => {
     if (state === b.state) return;
@@ -228,7 +235,7 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
       else Object.assign(hs, { position: 'relative', top: '', left: '', right: '', zIndex: '', ...(b.frozen ? { height: b.frozenPx } : {}) });
     }
     if (state === 'open') box.style.flex = flex(b.node.size, true);
-    b.view?.setFolded(state === 'folded', b.node.title);
+    b.view?.setFolded(state === 'open' ? false : state === 'peek' ? 'preview' : true, b.node.title);
   };
 
   // A press on the label: unfold a folded element; fold an open one with its focus there already,
@@ -250,7 +257,7 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
   // Columns short of room fold elements, furthest from the active element first; the rest unfold.
   function layout() {
     // A natural view rests at no more than its minimum, which follows its tree.
-    for (const b of all) if (b.view && natural(b)) b.host.style.maxHeight = `${minOf(b)}px`;
+    for (const b of all) if (b.view && natural(b) && !roomy(b)) b.host.style.maxHeight = `${minOf(b)}px`;
     const active = options.page?.active, at = all.findIndex((b) => b.view && (b.view as unknown) === active);
     const fit = (p: Pane, el: HTMLElement) => {
       const kids = p.children.map((c, i) => [c, el.children[i] as HTMLElement] as const);
@@ -280,6 +287,9 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
         if (w === 'open') set(b, 'open');
         else if (b.state === 'open') set(b, b.over ? 'peek' : 'folded');
       }
+      // What's left is shared by the open views that take the room they're left.
+      const takers = mine.filter((b) => b.state === 'open' && b.view && roomy(b));
+      for (const b of takers) b.host.style.maxHeight = `${minOf(b) + Math.max(0, room - total) / takers.length}px`;
     };
     fit(root, rootEl);
   }
