@@ -67,20 +67,71 @@ describe('panes', () => {
     expect(['x', 'y', 'z'].map((id) => p.folded(id))).toEqual([false, true, false]);
   });
 
-  it('give a view that takes the room it’s left what the column leaves, and fold others only once it’s at its minimum', () => {
+  // A flat tree of n leaves, opening rightwards at natural size: its natural height grows with n.
+  const wide = (n: number) => fromHierarchy<Node>({ name: 'r', children: Array.from({ length: n }, (_, i) => ({ name: `c${i}` })) }, { key: (d) => d.name });
+  const sizedView = (host: HTMLElement, id: string, n = 30) => new Cladoscope(host, wide(n), { title: id, size: 'natural', orientation: 'right' });
+  const hostOf = (container: FakeElement, i: number) => (container.children[0] as FakeElement).children[i]!.children[0] as FakeElement;
+
+  it('size a view by its length and its pane’s volume, between its minimum and natural height', () => {
+    const make = (length: number, volume = 0) => {
+      const container = new FakeElement({ width: 300, height: 2000 });
+      let view!: Cladoscope<Node>;
+      const p = panes(container as unknown as HTMLElement, { layout: 'column', volume, children: [{ id: 'x', length, min: 40, make: (host) => (view = sizedView(host, 'x')) }] });
+      // Measured once the view has settled.
+      p.layout();
+      return { p, n: view.naturalHeight, cap: () => hostOf(container, 0).style.maxHeight };
+    };
+    const full = make(1);
+    expect(full.n).toBeGreaterThan(400);
+    expect(full.cap()).toBe(`${full.n}px`);
+    const half = make(0.5);
+    expect(half.cap()).toBe(`${half.n / 2}px`);
+    // Each 6 dB lower doubles it, up to its natural height.
+    for (const m of [make(0.5, -6), make(1, -6)]) expect(m.cap()).toBe(`${m.n}px`);
+    expect(make(2 ** -6).cap()).toBe('40px');
+    // Growth steps double it too; one past its natural height changes nothing.
+    expect(half.p.grow('x', 1)).toBe(true);
+    expect([half.cap(), half.p.growth('x')]).toEqual([`${half.n}px`, 1]);
+    expect(half.p.grow('x', 1)).toBe(false);
+    expect(half.p.back()).toBe(true);
+    expect(half.cap()).toBe(`${half.n / 2}px`);
+  });
+
+  it('give a flex view what the column leaves, and fold others only once it’s at its minimum', () => {
     const make = (height: number) => {
       const page = new Page(), container = new FakeElement({ width: 300, height }), views: Cladoscope<Node>[] = [];
       const element = (id: string, more: object) => ({ id, min: 80, ...more, make: (host: HTMLElement) => views[views.push(new Cladoscope(host, tree(), { title: id })) - 1]! });
-      const p = panes(container as unknown as HTMLElement, { layout: 'column', children: [element('menu', { cap: 'room' }), element('x', { size: 'fill' }), element('y', { size: 'fill' })] }, { page });
+      const p = panes(container as unknown as HTMLElement, { layout: 'column', children: [{ id: 'menu', min: 80, length: 0, make: (host) => views[views.push(sizedView(host, 'menu')) - 1]! }, element('x', { size: 'fill' }), element('y', { size: 'fill' })] }, { page });
       page.add(views[1]!);
       p.layout();
-      const host = (container.children[0] as FakeElement).children[0]!.children[0] as FakeElement;
-      return { p, cap: () => host.style.maxHeight };
+      return { p, cap: () => hostOf(container, 0).style.maxHeight };
     };
     expect(make(400).cap()).toBe('240px');
     const short = make(230);
-    // 80 × 3 doesn't fit: the menu is already at its minimum, so y, as far from x as it and later, folds, and the menu takes what's left.
-    expect([short.cap(), short.p.folded('menu'), short.p.folded('y')]).toEqual([`${80 + 230 - 80 - 80 - 26}px`, false, true]);
+    // 80 × 3 doesn't fit: the menu is already at its minimum, so it folds first, and the rest fit.
+    expect([short.p.folded('menu'), short.p.folded('y')]).toEqual([true, false]);
+  });
+
+  it('grow a folded element open, folding another, and step back', () => {
+    const { p, state } = setup(200);
+    expect(state()).toBe('open open folded');
+    expect(p.grow('z', 1)).toBe(true);
+    expect(state()).toBe('open folded open');
+    // At its minimum, a step up folds it.
+    expect(p.grow('x', -1)).toBe(true);
+    expect(state()).toBe('folded open open');
+    expect(p.back()).toBe(true);
+    expect(p.back()).toBe(true);
+    expect(state()).toBe('open open folded');
+    expect(p.back()).toBe(false);
+  });
+
+  it('grow a view from the wheel over its title', () => {
+    const { views, state } = setup(200);
+    const z = views.z!.canvas as unknown as FakeElement;
+    // It engages z too, so x, now furthest, folds in its place.
+    z.dispatch('wheel', { deltaY: 50, deltaX: 0, deltaMode: 0, clientX: 12, clientY: 12 });
+    expect(state()).toBe('folded open open');
   });
 
   it('size titles by length tier', () => {

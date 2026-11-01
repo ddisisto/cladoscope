@@ -5,13 +5,16 @@
  * which elements fold to their titles when there isn't room for them all.
  */
 
-import type { TitlePressEvent } from '../view/cladoscope.js';
+import type { TitlePressEvent, TitleWheelEvent } from '../view/cladoscope.js';
 import type { Page } from './page.js';
 
 /** How an element takes its pane's room: its own natural size, a share of what's left, or a fixed size in pixels. */
 export type SizeHint = 'natural' | 'fill' | number;
 
-/** An element's or pane's branch length in the page tree: what matters is long (see `panes`). Defaults to 1. */
+/**
+ * An element's or pane's branch length in the page tree: what matters is long, and how much of it
+ * shows (see `panes`). Defaults to 1; 0 is flex, taking what's left.
+ */
 type Length = { length?: number };
 
 export interface ViewElement extends Length {
@@ -22,15 +25,9 @@ export interface ViewElement extends Length {
   size?: SizeHint;
   /**
    * Its minimum height in a column, in CSS pixels: below it, it folds to its title. Defaults to its
-   * root's children and three more lanes, at 20 px each, and the title's row. A natural-sized view
-   * rests at no more than this.
+   * root's children and three more lanes, at 20 px each, and the title's row.
    */
   min?: number;
-  /**
-   * What caps a natural-sized view: its minimum (the default), or `room`, what its column leaves it,
-   * so it grows by its volume into free space and shrinks to its minimum before anything folds.
-   */
-  cap?: 'min' | 'room';
   /** Build the view in `host`, the element's box. */
   make(host: HTMLElement): PaneView;
 }
@@ -47,6 +44,8 @@ export interface Pane extends Length {
   layout: 'row' | 'column';
   /** A spec its elements inherit, under their own (see `paneSpecs`). */
   spec?: string;
+  /** In dB, as the interest cut's: lower shows more of every element inside, each 6 dB twice as much. Defaults to 0. */
+  volume?: number;
   size?: SizeHint;
   children: PaneNode[];
 }
@@ -55,13 +54,16 @@ export type PaneNode = Pane | ViewElement | HtmlElement;
 
 /** What panes need of an element's view: a `Cladoscope` has it all. */
 export interface PaneView {
-  readonly options: { readonly title?: string };
+  readonly options: { readonly title?: string; readonly size?: string };
+  /** Its height at natural size with no cap (see `Cladoscope.naturalHeight`). */
+  readonly naturalHeight?: number;
   readonly simplified: { readonly root: number };
   readonly tree: { children(i: number): readonly number[] };
   setFolded(on: boolean | 'preview', title?: string): void;
   setOptions(next: { titleSize?: number }): void;
   focusOn(node: number): unknown;
   on(type: 'titlepress', fn: (e: TitlePressEvent) => void): () => void;
+  on(type: 'titlewheel', fn: (e: TitleWheelEvent) => void): () => void;
   destroy(): void;
 }
 
@@ -89,6 +91,12 @@ export interface Panes {
   folded(id: string): boolean;
   /** Fold or unfold an element, as a click on its label does: it stays so until told otherwise, or there's no room. */
   fold(id: string, on: boolean): void;
+  /** Grow an element by steps of 6 dB (shrink with negative steps), as the wheel over its title does. Returns whether it changed. */
+  grow(id: string, steps: number): boolean;
+  /** Step back the last growth or fold made by `grow` or the wheel, as Esc does. Returns whether there was one. */
+  back(): boolean;
+  /** An element's growth now, in steps. */
+  growth(id: string): number;
   /** Decide again which elements fold, as after an element's minimum changes. Resizes do it by themselves. */
   layout(): void;
   destroy(): void;
@@ -115,6 +123,9 @@ const EXTRA_LANES = 3;
 const LANE_PX = 20;
 /** Pointer dwell, in milliseconds, before a folded element pops up. */
 const DWELL_MS = 400;
+/** Wheel travel over a title, in CSS pixels, per growth step, and the pause after which part of one is forgotten (as a view's). */
+const WHEEL_STEP = 50;
+const WHEEL_IDLE = 250;
 
 type State = 'open' | 'folded' | 'peek';
 
@@ -122,6 +133,13 @@ interface Built {
   node: ViewElement | HtmlElement;
   /** The panes it's in, outermost first. */
   path: Pane[];
+  /** Its length along the page tree (its own times its panes'), and its panes' volumes summed. */
+  length: number;
+  volume: number;
+  /** Steps of 6 dB grown (negative: shrunk). */
+  growth: number;
+  /** Wheel travel over its title not yet a step. */
+  wheel: { travel: number; time: number };
   /** Its title's size, by its length. */
   titlePx: number;
   box: HTMLElement;
@@ -182,8 +200,8 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
       host.setAttribute('data-host', '');
       host.style.position = 'relative';
       el.appendChild(box);
-      const length = path.reduce((l, q) => l * (q.length ?? 1), c.length ?? 1);
-      const b: Built = { node: c, path, box, host, state: 'open', frozen: false, frozenPx: '', over: false, titlePx: titleSize(length) };
+      const length = path.reduce((l, q) => l * (q.length ?? 1), c.length ?? 1), volume = path.reduce((v, q) => v + (q.volume ?? 0), 0);
+      const b: Built = { node: c, path, box, host, state: 'open', frozen: false, frozenPx: '', over: false, length, volume, growth: 0, wheel: { travel: 0, time: 0 }, titlePx: titleSize(length) };
       if ('html' in c) {
         if (c.title) {
           const t = document.createElement('div');
@@ -191,6 +209,10 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
           t.textContent = c.title;
           if (b.titlePx !== TITLE_PX) t.style.fontSize = `${b.titlePx}px`;
           t.addEventListener('click', () => toggle(b, true), { signal });
+          t.addEventListener('wheel', (e) => {
+            e.preventDefault();
+            wheeled(b, e.deltaY * (e.deltaMode === 1 ? 16 : 1), e.timeStamp);
+          }, { signal, passive: false });
           box.appendChild(t);
         }
         host.appendChild(c.html);
@@ -202,6 +224,7 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
         b.view.setFolded(false, c.title);
         if (b.titlePx !== TITLE_PX) b.view.setOptions({ titleSize: b.titlePx });
         offs.push(b.view.on('titlepress', (e) => toggle(b, e.atRoot)));
+        offs.push(b.view.on('titlewheel', (e) => wheeled(b, e.delta, performance.now())));
       }
       box.addEventListener('pointerenter', () => {
         b.over = true;
@@ -230,11 +253,18 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
     return (v.tree.children(s.root).length + EXTRA_LANES) * LANE_PX + title + 16;
   }
   const folded = (b: Built) => FOLDED_PX + b.titlePx - TITLE_PX;
-  const natural = (b: Built) => (b.node.size ?? 'natural') === 'natural';
-  const roomy = (b: Built) => natural(b) && 'cap' in b.node && b.node.cap === 'room';
-  // The height an open element needs: a natural one its own, unless it takes the room it's left;
-  // the rest their minimum.
-  const need = (b: Built) => (natural(b) && !roomy(b) ? b.box.offsetHeight : minOf(b));
+  // A view sized by the page: a natural-sized one, which reports its natural height.
+  const sized = (b: Built) => (b.node.size ?? 'natural') === 'natural' && b.view?.options.size === 'natural' && b.view.naturalHeight !== undefined;
+  const flexy = (b: Built) => sized(b) && b.length === 0;
+  // The height an open element takes: a sized view its natural height times its length, doubled for
+  // each 6 dB of growth or of volume below 0, between its minimum and its natural height (a flex one
+  // its minimum here, and a share of what's left later); the rest their minimum.
+  const need = (b: Built, growth = b.growth) => {
+    const min = minOf(b);
+    if (!sized(b)) return min;
+    const n = b.view!.naturalHeight!;
+    return Math.min(n, Math.max(min, flexy(b) ? 0 : n * b.length * 2 ** (growth - b.volume / 6)));
+  };
 
   const set = (b: Built, state: State) => {
     if (state === b.state) return;
@@ -282,11 +312,60 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
     layout();
   }
 
+  // Growth: a step down unfolds a folded element, then doubles it; up halves it, then folds it at
+  // its minimum. Steps that change nothing are ignored. Each step can be stepped back.
+  const history: { b: Built; growth: number; pinned: Built['pinned'] }[] = [];
+  function grow(b: Built, steps: number): boolean {
+    let changed = false;
+    for (let k = 0; k < Math.abs(steps); k++) {
+      const up = steps > 0, was = { b, growth: b.growth, pinned: b.pinned };
+      if (b.state !== 'open') {
+        if (!up) break;
+        b.pinned = 'open';
+        set(b, 'open');
+      } else if (need(b, b.growth + (up ? 1 : -1)) !== need(b)) b.growth += up ? 1 : -1;
+      else if (up) break;
+      else {
+        b.pinned = 'folded';
+        set(b, b.over ? 'peek' : 'folded');
+      }
+      history.push(was);
+      changed = true;
+    }
+    if (changed) layout();
+    return changed;
+  }
+  function back(): boolean {
+    const h = history.pop();
+    if (!h) return false;
+    h.b.growth = h.growth;
+    if (h.pinned === undefined) delete h.b.pinned;
+    else h.b.pinned = h.pinned;
+    if (h.b.pinned !== 'folded') set(h.b, 'open');
+    else if (h.b.state === 'open') set(h.b, h.b.over ? 'peek' : 'folded');
+    layout();
+    return true;
+  }
+  function wheeled(b: Built, delta: number, time: number) {
+    const w = b.wheel;
+    if (time - w.time > WHEEL_IDLE) w.travel = 0;
+    w.time = time;
+    w.travel += delta;
+    const steps = Math.trunc(w.travel / WHEEL_STEP);
+    if (!steps) return;
+    w.travel -= steps * WHEEL_STEP;
+    grow(b, steps);
+  }
+  const activeAt = () => {
+    const active = options.page?.active;
+    return all.findIndex((b) => b.view && (b.view as unknown) === active);
+  };
+
   // Columns short of room fold elements, furthest from the active element first; the rest unfold.
   function layout() {
-    // A natural view rests at no more than its minimum, which follows its tree.
-    for (const b of all) if (b.view && natural(b) && !roomy(b)) b.host.style.maxHeight = `${minOf(b)}px`;
-    const active = options.page?.active, at = all.findIndex((b) => b.view && (b.view as unknown) === active);
+    // A sized view rests at no more than its share, which follows its tree.
+    for (const b of all) if (sized(b) && !flexy(b)) b.host.style.maxHeight = `${need(b)}px`;
+    const at = activeAt();
     // The interest cut on the page tree (see interest.md): 6 dB down per halving of length, along
     // the element's panes and its own, and 6 dB more per fork from the active element's path.
     const dB = (l: number | undefined) => 6 * Math.log2(l ?? 1);
@@ -305,15 +384,17 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
       const want = new Map(mine.map((b) => [b, b.pinned === 'folded' ? 'folded' : 'open'] as [Built, 'open' | 'folded']));
       // Panes inside take what they take; only elements fold here.
       let total = kids.reduce((t, [c, e]) => t + (isPane(c) ? e.offsetHeight : 0), 0);
-      for (const b of mine) total += want.get(b) === 'folded' ? folded(b) : b.state === 'open' ? need(b) : minOf(b);
-      // The lowest level folds first; on a tie, the furthest from the active element, then the later.
+      for (const b of mine) total += want.get(b) === 'folded' ? folded(b) : need(b);
+      // The lowest level folds first; on a tie, the furthest from the active element, then the
+      // later. A grown element folds only after the rest.
       const far = (b: Built) => (at < 0 ? 0 : Math.abs(all.indexOf(b) - at));
+      const grown = (b: Built) => (b.growth > 0 ? 1 : 0);
       const order = mine
         .filter((b) => want.get(b) === 'open' && b.pinned !== 'open' && all.indexOf(b) !== at)
-        .sort((a, b) => level(a) - level(b) || far(b) - far(a) || all.indexOf(b) - all.indexOf(a));
+        .sort((a, b) => grown(a) - grown(b) || level(a) - level(b) || far(b) - far(a) || all.indexOf(b) - all.indexOf(a));
       for (const b of order) {
         if (total <= room) break;
-        total -= (b.state === 'open' ? need(b) : minOf(b)) - folded(b);
+        total -= need(b) - folded(b);
         want.set(b, 'folded');
       }
       for (const b of mine) {
@@ -321,9 +402,17 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
         if (w === 'open') set(b, 'open');
         else if (b.state === 'open') set(b, b.over ? 'peek' : 'folded');
       }
-      // What's left is shared by the open views that take the room they're left.
-      const takers = mine.filter((b) => b.state === 'open' && b.view && roomy(b));
-      for (const b of takers) b.host.style.maxHeight = `${minOf(b) + Math.max(0, room - total) / takers.length}px`;
+      // Still short (the open ones held open), grown views give back their growth, down to their minimum.
+      for (const b of mine) {
+        if (total <= room) break;
+        if (b.state !== 'open' || !(b.growth > 0)) continue;
+        const cut = Math.min(total - room, need(b) - minOf(b));
+        b.host.style.maxHeight = `${need(b) - cut}px`;
+        total -= cut;
+      }
+      // What's left is shared by the open flex views, up to their natural height.
+      const takers = mine.filter((b) => b.state === 'open' && flexy(b));
+      for (const b of takers) b.host.style.maxHeight = `${Math.min(b.view!.naturalHeight!, minOf(b) + Math.max(0, room - total) / takers.length)}px`;
     };
     fit(root, rootEl);
   }
@@ -332,6 +421,9 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
   rootEl.style.height = '100%';
   const resizes = new ResizeObserver(() => layout());
   resizes.observe(rootEl);
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !e.defaultPrevented && back()) e.preventDefault();
+  }, { signal });
   layout();
 
   return {
@@ -345,6 +437,12 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
       else if (!on) set(b, 'open');
       layout();
     },
+    grow: (id, steps) => {
+      const b = byId.get(id);
+      return !!b && grow(b, steps);
+    },
+    back,
+    growth: (id) => byId.get(id)?.growth ?? 0,
     layout,
     destroy() {
       abort.abort();

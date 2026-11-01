@@ -44,8 +44,8 @@ export class FakeElement {
    * prevented the default.
    */
   dispatch(type: string, init: Record<string, unknown> = {}): boolean {
-    let prevented = false;
-    const e = { type, target: this, timeStamp: performance.now(), preventDefault: () => (prevented = true), ...init };
+    let prevented = false, stopped = false;
+    const e = { type, target: this, timeStamp: performance.now(), preventDefault: () => (prevented = true), stopPropagation: () => (stopped = true), ...init };
     const up: FakeElement[] = [];
     for (let p = this.parent; p; p = p.parent) up.push(p);
     const call = (el: FakeElement, k: string) => {
@@ -54,7 +54,7 @@ export class FakeElement {
     for (const el of [...up].reverse()) call(el, `${type}:capture`);
     call(this, `${type}:capture`);
     call(this, type);
-    if (init.bubbles) for (const el of up) call(el, type);
+    if (init.bubbles && !stopped) for (const el of up) call(el, type);
     return prevented;
   }
   contains(other: unknown): boolean {

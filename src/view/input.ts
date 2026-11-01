@@ -41,6 +41,8 @@ export interface InputTarget {
   onTitle(x: number, y: number): boolean;
   /** A press landed on the title. */
   titlePressed(): void;
+  /** The wheel turned over the title, this far (CSS pixels, down positive): whether anything took it. */
+  titleWheel(delta: number): boolean;
 }
 
 // Arrow keys follow the orientation: along the depth axis is parent/child, across it is sideways.
@@ -137,6 +139,11 @@ export function listen(t: InputTarget, signal: AbortSignal): void {
     t.engaged();
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? cv.getBoundingClientRect().height : 1;
     const dy = e.deltaY * unit, dx = e.deltaX * unit;
+    // Over the title, the wheel is the page's: a pop-out round the view doesn't hear it either.
+    if (!e.ctrlKey && t.onTitle(...local(e)) && t.titleWheel(dy)) {
+      e.stopPropagation();
+      return;
+    }
     if (e.ctrlKey || o.wheel === 'zoom') {
       if (o.pan === false) return;
       // Trackpad pinches arrive as Ctrl+wheel with small deltas; a mouse wheel's are large, so cap them.

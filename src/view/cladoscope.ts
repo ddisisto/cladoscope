@@ -319,11 +319,18 @@ export interface CladoscopeEvents {
   activechange: ActiveChangeEvent;
   /** A press on the title: what it does is up to the page (panes fold or unfold the view, see `panes`). */
   titlepress: TitlePressEvent;
+  /** The wheel over the title: with a listener, it no longer steps or scrolls there (panes grow and shrink the view). */
+  titlewheel: TitleWheelEvent;
 }
 
 export interface TitlePressEvent {
   /** Whether the focus was at the root, the title, already, or the view is folded (see `setFolded`). */
   atRoot: boolean;
+}
+
+export interface TitleWheelEvent {
+  /** Wheel travel in CSS pixels, down positive. */
+  delta: number;
 }
 
 type Listeners = { [K in keyof CladoscopeEvents]: Set<(e: CladoscopeEvents[K]) => void> };
@@ -376,7 +383,7 @@ export class Cladoscope<T = unknown> {
   readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
   private readonly resizeObserver: ResizeObserver;
-  private readonly listeners: Listeners = { change: new Set(), focuschange: new Set(), spinechange: new Set(), proposalchange: new Set(), hover: new Set(), activate: new Set(), engage: new Set(), activechange: new Set(), titlepress: new Set() };
+  private readonly listeners: Listeners = { change: new Set(), focuschange: new Set(), spinechange: new Set(), proposalchange: new Set(), hover: new Set(), activate: new Set(), engage: new Set(), activechange: new Set(), titlepress: new Set(), titlewheel: new Set() };
   private opts: CladoscopeOptions<T>;
   private theme: Theme;
   // What labels are haloed with, found when first drawn after the theme is read.
@@ -548,6 +555,17 @@ export class Cladoscope<T = unknown> {
   /** The volume the interest cut is using: as set, or with `fit`, fitted to the view; -Infinity with no cut. */
   get fittedVolume(): number {
     return this.interested() ? this.cut.volume : -Infinity;
+  }
+
+  /**
+   * The height a strip would take at natural size with no cap: its margins and the shown tree at
+   * the natural scale, a fitted cut's at its volume floor. What a page sizes it from (see `panes`).
+   */
+  get naturalHeight(): number {
+    const m = this.margins(), o = this.opts.orientation ?? 'down';
+    let plot = this.naturalPlot();
+    if (this.opts.interest?.fit && (o === 'right' || o === 'left')) plot = Math.max(plot, this.cut.floorSlots * SLOT_PX + this.spineGap());
+    return Math.ceil(plot + m.top + m.bottom);
   }
 
   get focus(): number {
@@ -952,6 +970,7 @@ export class Cladoscope<T = unknown> {
       engaged: () => this.emit('engage', {}),
       onTitle: (x, y) => this.onTitle(x, y),
       titlePressed: () => this.titlePressed(),
+      titleWheel: (delta) => this.listeners.titlewheel.size > 0 && (this.emit('titlewheel', { delta }), true),
     }, signal);
     // Follow the page between light and dark, unless the scheme is fixed.
     if (typeof matchMedia === 'function') {

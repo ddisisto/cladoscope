@@ -88,8 +88,24 @@ export function interestLevels<T>(ordering: Ordering<T>, focus: number, opts: { 
  * `pruned` marks nodes cut whatever the volume.
  */
 export function fitVolume<T>(tree: Tree<T>, levels: Float64Array, floor: number, room: number, root = tree.root, pruned?: (i: number) => boolean): number {
+  if (!tree.size || !(room < Infinity)) return floor;
+  const { shows, terminals } = counter(tree, levels, root, pruned);
+  if (terminals(floor) <= room) return floor;
+  // The count changes only where a node starts or stops showing; try those above the floor, lowest first.
+  for (let k = 0; k < shows.length; k++) {
+    const v = shows[k]!;
+    if (v > floor && (k === 0 || v !== shows[k - 1]) && Number.isFinite(v) && terminals(v) <= room) return v;
+  }
+  return Infinity;
+}
+
+/** The terminals a cut by `levels` at `volume` leaves in the subtree of `root` (see `fitVolume`). */
+export function terminalsAt<T>(tree: Tree<T>, levels: Float64Array, volume: number, root = tree.root, pruned?: (i: number) => boolean): number {
+  return tree.size ? counter(tree, levels, root, pruned).terminals(volume) : 0;
+}
+
+function counter<T>(tree: Tree<T>, levels: Float64Array, root: number, pruned?: (i: number) => boolean) {
   const n = tree.size;
-  if (!n || !(room < Infinity)) return floor;
   // Each node shows down to the lowest level on its path (eff), and is a terminal above its highest child's (top).
   const eff = new Float64Array(n), top = new Float64Array(n).fill(-Infinity), inside = new Uint8Array(n);
   for (let i = 0; i < n; i++) {
@@ -127,13 +143,7 @@ export function fitVolume<T>(tree: Tree<T>, levels: Float64Array, floor: number,
     const w = Math.max(v, -Number.MAX_VALUE);
     return atLeast(shows, w) - atLeast(above, w);
   };
-  if (terminals(floor) <= room) return floor;
-  // The count changes only where a node starts or stops showing; try those above the floor, lowest first.
-  for (let k = 0; k < shows.length; k++) {
-    const v = shows[k]!;
-    if (v > floor && (k === 0 || v !== shows[k - 1]) && Number.isFinite(v) && terminals(v) <= room) return v;
-  }
-  return Infinity;
+  return { shows, terminals };
 }
 
 /** The `prune` predicate for a cut at `volume` around `focus` (see `SimplifyOptions.prune`). */

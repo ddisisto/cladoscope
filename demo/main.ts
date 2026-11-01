@@ -193,9 +193,10 @@ const column = panes($('column'), {
   layout: 'column',
   children: [
     { id: 'buttons', make: (host) => (page = new Cladoscope<OptionNode>(host, pageTree, { label: optionLabel, title: 'Page' })) },
-    { id: 'dataset', make: (host) => (dataset = popOut(host, (h) => navList(h, datasetTree, settings, { title: 'Dataset' }))).view },
+    // A control: rests at its minimum, and grows in use.
+    { id: 'dataset', length: 2 ** -3, make: (host) => (dataset = popOut(host, (h) => navList(h, datasetTree, settings, { title: 'Dataset' }))).view },
     {
-      // Tools are short: the page tree's lengths set what folds first, and title sizes.
+      // Tools are short: the page tree's lengths set what folds first, how much shows, and title sizes.
       layout: 'row',
       length: 2 ** -1.5,
       children: [
@@ -204,7 +205,8 @@ const column = panes($('column'), {
       ],
     },
     { id: 'panelFor', html: panelFor },
-    { id: 'panel', cap: 'room', length: 2 ** 1.5, make: (host) => (opts = popOut(host, (h) => navList(h, trees.main, settings, { title: panelTitle() })).view) },
+    // Flex: the room the rest leave it.
+    { id: 'panel', length: 0, make: (host) => (opts = popOut(host, (h) => navList(h, trees.main, settings, { title: panelTitle() })).view) },
   ],
 }, { page: focus });
 bindOptions(page, trees.buttons, settings);

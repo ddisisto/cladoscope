@@ -4,7 +4,7 @@
  * folded node hides, for the haze. See `interestLevels`.
  */
 
-import { fitVolume, hiddenLevels, interestLevels, type InterestOptions } from '../model/interest.js';
+import { fitVolume, hiddenLevels, terminalsAt, interestLevels, type InterestOptions } from '../model/interest.js';
 import type { Ordering } from '../model/order.js';
 import type { Tree } from '../model/tree.js';
 import type { Memory } from '../nav/memory.js';
@@ -28,6 +28,8 @@ export class InterestCut {
   volume = -Infinity;
   /** The room, in slots, the last fitted cut had. */
   room = Infinity;
+  /** The slots a fitted cut would take at its volume floor, uncapped: what its natural size would be. */
+  floorSlots = 0;
   private levels: Float64Array | null = null;
   /** What each folded node hides, in dB, for the haze; null with no cut. */
   haze: Float64Array | null = null;
@@ -82,6 +84,7 @@ export class InterestCut {
       volume = this.holding ? Math.min(fitted, this.lastFit) : fitted;
       this.lastFit = volume;
       this.room = room;
+      this.floorSlots = terminalsAt(tree, levels, interest.volume, root ?? tree.root, own);
     }
     this.volume = volume;
     return own ? (i) => own(i) || levels[i]! < volume : (i) => levels[i]! < volume;
