@@ -192,9 +192,15 @@ describe('pointer', () => {
     await settle();
     // Neighbouring leaves are a slot apart.
     const slot = Math.abs(view.lane(ix('c'))!.end[0] - view.lane(ix('b'))!.end[0]);
-    const touch = (type: string, x: number) => canvas.dispatch(type, { clientX: x, clientY: 150, pointerId: 2, button: 0, pointerType: 'touch' });
+    // The finger drifts upwards as it goes, 8 px for every 10 across: more than a slot's worth by
+    // the end, which would step down a level if the swipe didn't keep to the axis it started along.
+    let y = 150;
+    const touch = (type: string, x: number) => canvas.dispatch(type, { clientX: x, clientY: y, pointerId: 2, button: 0, pointerType: 'touch' });
     const swipe = (from: number, to: number) => {
-      for (let x = from; Math.sign(to - from) * (to - x) >= 0; x += Math.sign(to - from) * 10) touch('pointermove', x);
+      for (let x = from; Math.sign(to - from) * (to - x) >= 0; x += Math.sign(to - from) * 10) {
+        touch('pointermove', x);
+        y -= 8;
+      }
     };
     touch('pointerdown', 380);
     // The finger moves left, pulling later children in: a slot's worth steps once, as the wheel turning down would.

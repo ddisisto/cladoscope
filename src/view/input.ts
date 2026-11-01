@@ -67,7 +67,8 @@ export function listen(t: InputTarget, signal: AbortSignal): void {
   const cv = t.canvas;
   // A press: where it was last, whether it has become a drag, and whether it started on the focus
   // (dragging the focus rather than the camera) and is still live (not cancelled).
-  let press: { id: number; x: number; y: number; dragged: boolean; focus: boolean; live: boolean } | null = null;
+  // A swipe keeps to the axis it starts along (`axis`), so drift across it never steps.
+  let press: { id: number; x: number; y: number; dragged: boolean; focus: boolean; live: boolean; axis?: 'depth' | 'across' } | null = null;
   // A pending hold: where the press began, and its timer.
   let hold: { x: number; y: number; timer: ReturnType<typeof setTimeout> } | null = null;
   const unhold = (): void => {
@@ -190,8 +191,13 @@ export function listen(t: InputTarget, signal: AbortSignal): void {
         // A touch swipe does what the wheel does: the finger drags the tree, so moving it up steps
         // as the wheel turning down would.
         const or = o.orientation ?? 'down', [ax, ay] = depthDirection(or), [lx, ly] = leafDirection(or);
-        const dx = p.x - e.clientX, dy = p.y - e.clientY;
-        wheelSteps(dx * ax + dy * ay, dx * lx + dy * ly, e.timeStamp, swipeTravel, Math.max(8, t.slotPixels()));
+        const dx = p.x - e.clientX, dy = p.y - e.clientY, depth = dx * ax + dy * ay, across = dx * lx + dy * ly;
+        // The first movement, from the press, decides the axis: the larger part.
+        if (!p.axis) {
+          p.axis = Math.abs(depth) > Math.abs(across) ? 'depth' : 'across';
+          swipeTravel.depth = swipeTravel.across = 0;
+        }
+        wheelSteps(p.axis === 'depth' ? depth : 0, p.axis === 'across' ? across : 0, e.timeStamp, swipeTravel, Math.max(8, t.slotPixels()));
       } else if (o.pan !== false) t.panBy(e.clientX - p.x, e.clientY - p.y);
       p.x = e.clientX;
       p.y = e.clientY;
