@@ -37,7 +37,8 @@ describe('Tree', () => {
     expect(t.children(r)).toEqual([a, b]);
     expect(t.isLeaf(b)).toBe(true);
     expect(t.isLeaf(a)).toBe(false);
-    expect(t.length(r)).toBe(0);
+    // The root keeps its length, its stem, but sits at distance 0.
+    expect([t.length(r), t.distance(r)]).toEqual([5, 0]);
     expect(t.length(b)).toBe(1);
     expect(t.distance(c)).toBe(2.5);
     expect(t.depth(c)).toBe(2);

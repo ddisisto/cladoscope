@@ -66,6 +66,8 @@ export interface Scene<T> {
    * `skewer`: the spine runs straight from the root (its ring ending at `x0`) to `value` at its tip
    * (`x1`), and the title rolls up into that label, skewered by the line, round the focus `ring`.
    */
+  /** The root's stem, as a distance before it: the spine runs on along it, in place of a short stub. */
+  stemLength?: number;
   stem?: { x0: number; x1: number; y: number; gap: number; skewer?: boolean; value?: string; ring?: number } | null;
   /** Whether the title may fall back to the top-left corner, where it has a row of its own. */
   titleTop?: boolean;
@@ -576,8 +578,14 @@ function drawTree<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
       arcTo(p, s.y[q]!, x[a]!, x[q]!);
     }
     const o = P.outward(x[a]!);
-    P.point(x[a]!, 0, pt);
-    p.lineTo(pt[0] - o[0] * 18, pt[1] - o[1] * 18);
+    // The root's stem where it has one, else a stub.
+    if (sc.stemLength) {
+      P.point(x[a]!, -sc.stemLength, pt);
+      p.lineTo(pt[0], pt[1]);
+    } else {
+      P.point(x[a]!, 0, pt);
+      p.lineTo(pt[0] - o[0] * 18, pt[1] - o[1] * 18);
+    }
     return { p, o };
   };
   // A spine's line, over a soft halo or not.

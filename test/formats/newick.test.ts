@@ -118,6 +118,11 @@ describe('fromNewick', () => {
     expect(t.maxDistance).toBe(5);
   });
 
+  it('gives the root a stem only where one is written', () => {
+    expect(fromNewick('(A,B)R;').length(0)).toBe(0);
+    expect(fromNewick('(A,B)R:0.5;').length(0)).toBe(0.5);
+  });
+
   it('gives a cladogram unit lengths', () => {
     const t = fromNewick('((A,B),C);');
     expect(t.maxDistance).toBe(2);

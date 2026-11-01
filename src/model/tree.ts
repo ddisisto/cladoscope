@@ -11,7 +11,10 @@
 export type NodeKey = string | number;
 
 export interface NodeInit<T> {
-  /** Branch length from the parent. Defaults to 1. Ignored for the root, which sits at distance 0. */
+  /**
+   * Branch length from the parent. Defaults to 1. The root's is its stem, leading into it from
+   * outside the tree: kept, but distances are measured from the root, which sits at 0.
+   */
   length?: number;
   datum?: T;
 }
@@ -65,7 +68,7 @@ export class Tree<T = unknown> {
       p = this.index.get(parent) ?? -1;
       if (p < 0) throw new Error(`Unknown parent key: ${String(parent)}`);
     }
-    const length = p < 0 ? 0 : (init.length ?? 1);
+    const length = init.length ?? 1;
     if (!(length >= 0) || !Number.isFinite(length)) {
       throw new Error(`Branch length must be finite and non-negative, got ${length} for ${String(key)}`);
     }

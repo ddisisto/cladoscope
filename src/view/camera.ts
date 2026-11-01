@@ -50,6 +50,8 @@ export interface Shape {
   warpV?: Warp;
   /** Pixels opened along the spine column (see `ProjectionParams.spineGap`); fitting leaves room for them. */
   spineGap?: number;
+  /** The root's stem: distance shown before the root, which fitting leaves room for. Defaults to 0. */
+  stem?: number;
 }
 
 export interface Frame {
@@ -252,7 +254,7 @@ function scaleDepth(box: Fit['box'], vertical: boolean, leaf: number, depth: num
 export function fitAll(frame: Frame, shape: Shape, opts: FitOptions = {}): Camera {
   frame = besideBand(frame, shape);
   shape = stretched(shape);
-  const region = { u0: 0, u1: shape.width, v0: 0, v1: Math.max(shape.depth, 1e-9) };
+  const region = { u0: 0, u1: shape.width, v0: -(shape.stem ?? 0), v1: Math.max(shape.depth, 1e-9) };
   if (opts.spineAt === undefined) return fitRegion(frame, shape, region, opts);
   const { k, r, box } = fitBox(frame, { ...shape, centre: shape.width / 2 }, region, opts.ratio);
   return pinned(frame, shape, opts.spineAt, k, r, box);

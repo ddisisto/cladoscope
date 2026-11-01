@@ -647,7 +647,7 @@ export class Cladoscope<T = unknown> {
   }
 
   // Where the title can sit on the spine, when the spine runs across (see `Scene.stem`): the root's
-  // stem, from the canvas's edge to the first fork; or, with no fork between the root and the
+  // stem, from its start (or the canvas's edge) to the first fork; or, with no fork between the root and the
   // spine's end, skewered by the line from past the root's ring, rolled up into the value's label
   // at the tip: with the focus at the root, or always for a simple fork.
   private stem(): NonNullable<Scene<T>['stem']> | null {
@@ -665,7 +665,9 @@ export class Cladoscope<T = unknown> {
       const ring = n.focus === r && !n.midBranch ? {} : { ring: P.point(u, n.focusDistance)[0] };
       return { x0: x0 + Math.sign(x1 - x0) * 12, x1, y: ay, gap, skewer: true, value, ...ring };
     }
-    return { x0: bx < ax ? 0 : this.width, x1: clip(ax), y: ay, gap };
+    // From the stem's start, or with none, the canvas's edge.
+    const stem = this.stemLength(this.sc.bend);
+    return { x0: stem ? clip(P.point(u, -stem)[0]) : bx < ax ? 0 : this.width, x1: clip(ax), y: ay, gap };
   }
 
   // A click on the stem, before the first fork, lands on the root: the label. With nearest-pick,
@@ -1213,14 +1215,22 @@ export class Cladoscope<T = unknown> {
   private targetShape(): Shape {
     const o = this.opts.orientation ?? 'down';
     const u = this.lensTween.target.u, centre = this.anchor() === 'still' ? u.unmap(this.scTo.centre) : this.scTo.centre;
-    return { orientation: o, bend: clamp01(this.scTo.bend), width: this.scTo.width, depth: this.scTo.depth, centre, warpU: u, warpV: this.depthWarp(this.scTo.depth, this.lensTween.target.v), spineGap: this.spineGap() };
+    return { orientation: o, bend: clamp01(this.scTo.bend), width: this.scTo.width, depth: this.scTo.depth, centre, warpU: u, warpV: this.depthWarp(this.scTo.depth, this.lensTween.target.v), spineGap: this.spineGap(), stem: this.stemLength(this.scTo.bend) };
   }
 
   private currentShape(): Shape {
     const o = this.opts.orientation ?? 'down';
     // A still picture keeps its straight column in the middle of the stretched axis, wherever the lens is.
     const u = this.lens.u, centre = this.anchor() === 'still' ? u.unmap(this.sc.centre) : this.sc.centre;
-    return { orientation: o, bend: clamp01(this.sc.bend), width: this.sc.width, depth: this.sc.depth, centre, warpU: u, warpV: this.depthWarp(this.sc.depth, this.lens.v), spineGap: this.spineGap() };
+    return { orientation: o, bend: clamp01(this.sc.bend), width: this.sc.width, depth: this.sc.depth, centre, warpU: u, warpV: this.depthWarp(this.sc.depth, this.lens.v), spineGap: this.spineGap(), stem: this.stemLength(this.sc.bend) };
+  }
+
+  // The root's stem, its own branch length (a subtree's root's, with `root`), shown before it: in a
+  // strip whose spine runs across, where the label sits on it. An upright one waits for its bend
+  // into an underline; a bent view's root keeps its centre.
+  private stemLength(bend: number): number {
+    const s = this.simplified_, o = this.opts.orientation ?? 'down';
+    return s && s.root >= 0 && bend < STRIP && (o === 'right' || o === 'left') ? this.tree_.length(s.root) : 0;
   }
 
   // The depth axis over the lens: a log axis, scaled by the shortest branch shown, or as it is.
@@ -1680,6 +1690,7 @@ export class Cladoscope<T = unknown> {
       titleTop: !!this.opts.title || this.folded_ !== false,
       titleSize: this.opts.titleSize ?? TITLE_PX,
       stem: this.folded_ === false ? this.stem() : null,
+      stemLength: this.stemLength(this.sc.bend),
       folded: this.folded_,
       held: this.nav.spine >= 0 && this.nav.spine !== this.simplified_.root,
       foldPath: this.folded_ !== false ? this.spinePath().map((i) => (label ? label(i, tree) : String(tree.key(i)))) : [],

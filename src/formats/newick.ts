@@ -228,9 +228,10 @@ export function fromNewick(text: string, opts: FromNewickOptions = {}): Tree<New
   const fallback = missing;
   return fromHierarchy(root, {
     length: (n) => {
+      // The root has a stem only where one is written, as Newick has it.
+      if (n === root) return Math.max(n.length ?? 0, 0);
       const v = n.length ?? fallback;
-      // The root's length is ignored by the tree, so never reject it.
-      if (v >= 0 || n === root) return Math.max(v, 0);
+      if (v >= 0) return v;
       if (opts.negativeLengths === 'error') throw new Error(`Negative branch length ${v}${n.name ? ` on '${n.name}'` : ''}`);
       return 0;
     },

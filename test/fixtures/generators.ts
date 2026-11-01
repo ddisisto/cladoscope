@@ -225,5 +225,7 @@ export function generateData(shape: Shape, leaves: number, seed = 1): GenNode {
 }
 
 export function generate(shape: Shape, leaves: number, seed = 1): Tree<GenNode> {
-  return fromHierarchy(generateData(shape, leaves, seed), { length: (d) => d.len });
+  // Data has no stem: its root sits at the view's edge.
+  const data = generateData(shape, leaves, seed);
+  return fromHierarchy(data, { length: (d) => (d === data ? 0 : d.len) });
 }

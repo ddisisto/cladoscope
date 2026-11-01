@@ -15,13 +15,13 @@ How trees are stored, ordered and simplified before anything is laid out. Code: 
 - **Any number of children.** Nodes have consumer keys mapped to dense indices; `tree.key(i)` and `tree.indexOf(key)` convert. A parent's index is always lower than its children's, and code relies on that (a forward pass visits parents first, a backward pass sums subtrees).
 - **Live growth.** Nodes can be added without a rebuild; subtree totals (node count, leaf count, deepest tip) are updated by walking up the ancestors after a single add, and by one O(N) pass after a bulk load. Growing trees should use a stable sibling order (`insertion`), since ordering by deepest tip reorders siblings as nodes arrive.
 - **Not supported:** several roots (join them under one, or render each tree separately). **Deferred:** removing nodes, reparenting, and changing a length after adding; removal or reparenting would break the index order.
-- **Lengths** default to 1. Zero-length branches are allowed (real data has them, e.g. unresolved polytomies); see navigation for how they behave.
+- **Lengths** default to 1, the root's included: the root's length is its **stem**, drawn before it (see `ui.md`), while distances are measured from the root, which sits at 0. Zero-length branches are allowed (real data has them, e.g. unresolved polytomies); see navigation for how they behave.
 - **Labels** are a view concern (`label`, `branchLabel` accessors), not stored in the model.
 
 ## Building
 
 - `fromHierarchy` (nested objects, `children` by default, keys default to insertion index; rejects an object that appears twice) and `fromRows` (rows in any order, `id` and `parentId`; an empty parent marks the root, as in d3's `stratify`; reports missing parents, root count and cycles). Both iterate rather than recurse.
-- **Newick** (`parseNewick`, `parseNewickTrees`, `fromNewick`): lenient about spaces in names, double quotes and a missing `;`; keeps `[...]` comments on their node; errors give line and column. A missing length is 1 in a tree with no lengths at all and 0 otherwise; negative lengths become 0 unless `negativeLengths: 'error'`.
+- **Newick** (`parseNewick`, `parseNewickTrees`, `fromNewick`): lenient about spaces in names, double quotes and a missing `;`; keeps `[...]` comments on their node; errors give line and column. A missing length is 1 in a tree with no lengths at all and 0 otherwise, except the root's, which is 0 unless written; negative lengths become 0 unless `negativeLengths: 'error'`.
 - **Stable keys** are needed wherever state outlives a build: shared memory, saved settings. Pass `key` to the builders.
 
 ## Sibling order
