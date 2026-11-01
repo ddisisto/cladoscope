@@ -1,6 +1,6 @@
 // Bare demo for the view, built on the public API.
 import { Cladoscope, Memory, fromHierarchy, type NodeKey, type Tree } from '../src/index.js';
-import { Page, Specs, bindOptions, bindSpec, dial as makeDial, navList, optionDefaults, optionLabel, optionsTree, popOut, type OptionNode } from '../src/ui/index.js';
+import { Page, Specs, bindOptions, bindSpec, dial as makeDial, navList, optionDefaults, optionLabel, optionsTree, panes, popOut, type Dial, type OptionNode, type PopOut } from '../src/ui/index.js';
 import { DEFAULTS } from './defaults.js';
 import { SPECS } from './specs.js';
 import { generate, type GenNode, type Shape } from '../test/fixtures/generators.js';
@@ -106,19 +106,6 @@ focus.add(view);
 const mainBinding = bindOptions(view, trees.main, settings);
 settings.on('change', () => readout());
 
-// The options panel shows any element's options tree, itself included, as a menu. Fork names run
-// along their branches. Its own look comes from its own settings, under `panel/`.
-const panelFor = $<HTMLSelectElement>('panelFor');
-const panelTitle = () => panelFor.selectedOptions[0]?.textContent ?? '';
-const opts = navList($('opts'), trees.main, settings, { title: panelTitle() });
-const panelBinding = bindOptions(opts, trees.panel, settings);
-focus.add(opts);
-panelFor.addEventListener('change', () => {
-  opts.setTree(trees[panelFor.value as Element], { memory: settings });
-  opts.setOptions({ title: panelTitle() });
-  panelBinding.apply();
-});
-
 const reset = (ids: readonly Element[]) => {
   load([], ids);
   status(ids.length > 1 ? 'all reset' : `${ids[0]} reset`);
@@ -164,16 +151,12 @@ const pageTree = fromHierarchy<OptionNode>(
   { key: 'page', label: 'Page', children: Object.entries(ACTIONS).map(([k, [label]]) => ({ key: `page/${k}`, label, length: 0 })) },
   { key: (d) => d.key, length: (d) => d.length ?? 1 },
 );
-// Controls that live on the page: their looks are their specs.
-const page = new Cladoscope<OptionNode>($('page'), pageTree, { label: optionLabel });
-bindOptions(page, trees.buttons, settings);
-focus.add(page);
-page.on('activate', (e) => ACTIONS[String(pageTree.key(e.node)).slice('page/'.length) as keyof typeof ACTIONS]?.[1]());
+// Settings news shows in the buttons' title for a moment.
 let statusTimer = 0;
 function status(text: string) {
-  $('settingsV').textContent = text;
+  page.setOptions({ title: `Page · ${text}` });
   clearTimeout(statusTimer);
-  statusTimer = window.setTimeout(() => ($('settingsV').textContent = ''), 2500);
+  statusTimer = window.setTimeout(() => page.setOptions({ title: 'Page' }), 2500);
 }
 
 function readout() {
@@ -186,8 +169,6 @@ function readout() {
   $('r-spine').textContent = 'n' + nav.spine;
   $('r-simp').textContent = s.combs.length ? `${s.combs.reduce((a, c) => a + c.absorbed.length, 0)} forks folded` : 'off';
 }
-// Handy from the console.
-Object.assign(window, { view, opts, page, settings, focus });
 view.on('change', readout);
 view.on('hover', (e) => ($('r-hover').textContent = e.node < 0 ? '–' : `n${e.node} at ${e.at.toFixed(3)}`));
 readout();
@@ -199,13 +180,44 @@ const reload = () => {
   mainBinding.apply();
   readout();
 };
-// The dataset section: the recipe in a pop-out that grows over the sections below while in use.
-const dataset = popOut($('dataset'), (host) => {
-  const v = navList(host, datasetTree, settings, { title: 'Dataset' });
-  bindOptions(v, trees.datasetView, settings);
-  return v;
+
+
+// The column: the page's controls as a pane, each at least its minimum, folding to its title when
+// the window is too short for them all (see `panes`). The options panel shows any element's options
+// tree, itself included, as a menu; it and the dataset rest at their minimum and grow over their
+// neighbours while in use. Each look comes from its spec and its own settings.
+const panelFor = $<HTMLSelectElement>('panelFor');
+const panelTitle = () => panelFor.selectedOptions[0]?.textContent ?? '';
+let page!: Cladoscope<OptionNode>, opts!: Cladoscope<OptionNode>, dataset!: PopOut<OptionNode>, dial!: Dial;
+const column = panes($('column'), {
+  layout: 'column',
+  children: [
+    { id: 'buttons', make: (host) => (page = new Cladoscope<OptionNode>(host, pageTree, { label: optionLabel, title: 'Page' })) },
+    { id: 'dataset', make: (host) => (dataset = popOut(host, (h) => navList(h, datasetTree, settings, { title: 'Dataset' }))).view },
+    {
+      layout: 'row',
+      children: [
+        { id: 'dial', title: 'Bend', min: 62, make: (host) => (dial = makeDial(host, trees.main, 'main/layout/bend', settings, { duration: 260, page: focus })).view },
+        { id: 'toolbox', title: 'Toolbox', html: $('toolbox') },
+      ],
+    },
+    { id: 'panelFor', html: panelFor },
+    { id: 'panel', make: (host) => (opts = popOut(host, (h) => navList(h, trees.main, settings, { title: panelTitle() })).view) },
+  ],
+}, { page: focus });
+bindOptions(page, trees.buttons, settings);
+bindOptions(dataset.view, trees.datasetView, settings);
+bindOptions(dial.view, trees.dial, settings);
+const panelBinding = bindOptions(opts, trees.panel, settings);
+for (const v of [page, dataset.view, opts]) focus.add(v);
+page.on('activate', (e) => ACTIONS[String(pageTree.key(e.node)).slice('page/'.length) as keyof typeof ACTIONS]?.[1]());
+panelFor.addEventListener('change', () => {
+  opts.setTree(trees[panelFor.value as Element], { memory: settings });
+  opts.setOptions({ title: panelTitle() });
+  panelBinding.apply();
+  // Its minimum follows its tree.
+  column.layout();
 });
-focus.add(dataset.view);
 let made = [recipe().shape, recipe().leaves].join();
 settings.on('change', () => {
   const now = [recipe().shape, recipe().leaves].join();
@@ -217,12 +229,8 @@ dataset.view.on('activate', () => {
   seed++;
   reload();
 });
-
-// The bend dial: the main view's bend setting alone, turning under its window (see `dial`). Its own
-// look comes from its settings, under `dial/`.
-const dial = makeDial($('dialWindow'), trees.main, 'main/layout/bend', settings, { duration: 260, page: focus });
-bindOptions(dial.view, trees.dial, settings);
-Object.assign(window, { dialView: dial.view, dataset });
+// Handy from the console.
+Object.assign(window, { view, opts, page, settings, focus, dialView: dial.view, dataset, column });
 
 $('branchLabels').addEventListener('change', (e) => {
   const on = (e.target as HTMLInputElement).checked;

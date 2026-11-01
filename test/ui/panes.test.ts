@@ -1,0 +1,64 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { fromHierarchy } from '../../src/model/build.js';
+import { Cladoscope } from '../../src/view/cladoscope.js';
+import { Page } from '../../src/ui/page.js';
+import { paneSpecs, panes, type Pane } from '../../src/ui/panes.js';
+import { FakeElement, pointer, settle, useFakeDom } from '../view/dom.js';
+
+beforeEach(useFakeDom);
+
+type Node = { name: string; children?: Node[] };
+const tree = () => fromHierarchy<Node>({ name: 'r', children: [{ name: 'a', children: [{ name: 'a1' }, { name: 'a2' }] }, { name: 'b' }] }, { key: (d) => d.name });
+
+// A column of three views at least 80 px each, filling a box of the given height.
+const setup = (height: number) => {
+  const page = new Page(), views: Record<string, Cladoscope<Node>> = {};
+  const element = (id: string) => ({
+    id, size: 'fill' as const, min: 80,
+    make: (host: HTMLElement) => (views[id] = new Cladoscope(host, tree(), { label: (i, t) => t.datum(i)!.name, title: id })),
+  });
+  const container = new FakeElement({ width: 300, height });
+  const p = panes(container as unknown as HTMLElement, { layout: 'column', children: [element('x'), element('y'), element('z')] }, { page });
+  for (const id of ['x', 'y', 'z']) page.add(views[id]!);
+  p.layout();
+  const state = () => ['x', 'y', 'z'].map((id) => (p.folded(id) ? 'folded' : 'open')).join(' ');
+  return { p, page, views, container, state };
+};
+
+describe('panes', () => {
+  it('fold elements furthest from the active one first, until the rest fit, and unfold them with room', () => {
+    const { p, page, views, container, state } = setup(200);
+    // x is active: z, furthest, folds; 80 + 80 + 26 fits.
+    expect(state()).toBe('open open folded');
+    expect(views.z!.folded).toBe(true);
+    page.activate(views.z!);
+    p.layout();
+    expect(state()).toBe('folded open open');
+    (container.children[0] as FakeElement).style.height = '300px';
+    p.layout();
+    expect(state()).toBe('open open open');
+  });
+
+  it('fold an element from its label once its focus is there, and unfold it from its folded label', async () => {
+    const { views, state } = setup(400);
+    const x = views.x!, canvas = x.canvas as unknown as FakeElement;
+    x.focusOn(x.tree.indexOf('a1'));
+    await settle();
+    // The first press brings the focus to the label; the second folds it.
+    pointer.click(canvas, [12, 12]);
+    await settle();
+    expect([x.focus, state()]).toEqual([x.simplified.root, 'open open open']);
+    pointer.click(canvas, [12, 12]);
+    await settle();
+    expect(state()).toBe('folded open open');
+    // Folded, it stays so with room to spare, and its label unfolds it.
+    pointer.click(canvas, [12, 12]);
+    await settle();
+    expect(state()).toBe('open open open');
+  });
+
+  it('pass their specs down, outermost first', () => {
+    const root: Pane = { layout: 'row', spec: 'outer', children: [{ layout: 'column', spec: 'inner', children: [{ id: 'e', html: null as unknown as HTMLElement }] }, { id: 'f', html: null as unknown as HTMLElement }] };
+    expect([paneSpecs(root, 'e'), paneSpecs(root, 'f'), paneSpecs(root, 'nope')]).toEqual([['outer', 'inner'], ['outer'], []]);
+  });
+});

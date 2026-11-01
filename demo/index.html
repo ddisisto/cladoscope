@@ -21,14 +21,20 @@
       .app.collapsed #column { display: none; }
       .app.collapsed #title { position: absolute; z-index: 1; margin: 8px 10px; }
       /* Page controls sit on the page: no box, and a transparent background. */
-      #title, #page { --cladoscope-background: transparent; position: relative; }
-      #title { grid-area: title; width: 160px; }
-      #column { grid-area: column; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding-right: 2px; }
-      section { display: flex; flex-direction: column; gap: 6px; }
-      h2 { margin: 0; font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+      /* Page controls sit on the page: no box, and a transparent background. */
+      #title, [data-element="buttons"] { --cladoscope-background: transparent; }
+      #title { grid-area: title; width: 160px; position: relative; }
+      /* The column is a pane (see `panes`): it never scrolls; elements fold to their titles instead. */
+      #column { grid-area: column; min-height: 0; }
+      [data-layout="column"] { gap: 14px; }
+      [data-layout="row"] { gap: 10px; align-items: flex-start; }
+      [data-layout="row"] > [data-element="toolbox"] { flex: 1 1 0; }
+      [data-title] { font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); padding: 6px 0 6px 8px; cursor: pointer; }
+      /* Popped up while folded: boxed over its neighbours. */
+      [data-state="peek"] > [data-host] { --cladoscope-background: var(--panel); background: var(--panel); border-radius: 6px; box-shadow: 0 0 0 1px var(--rule), 0 8px 24px rgb(0 0 0 / .18); }
+      #toolbox { display: flex; flex-direction: column; gap: 6px; }
       .row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
       .check { display: flex; align-items: center; gap: 6px; font-size: 13px; }
-      .val { font-family: ui-monospace, monospace; text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--ink); margin-left: 4px; }
       select, button { font: inherit; font-size: 13px; color: var(--ink); background: var(--panel); border: 1px solid var(--rule); border-radius: 5px; padding: 5px 9px; }
       button { cursor: pointer; }
       /* The views read --cladoscope-* properties from their containers. */
@@ -37,15 +43,9 @@
       /* Pop-outs (see `popOut`) blend into the page at rest and are boxed while open. */
       [data-popout] { --cladoscope-background: transparent; border-radius: 6px; overflow: hidden; transition: box-shadow .15s; }
       [data-popout="open"] { --cladoscope-background: var(--panel); box-shadow: 0 0 0 1px var(--rule), 0 8px 24px rgb(0 0 0 / .18); }
-      #dataset { position: relative; max-height: 90px; }
-      /* Small views take their natural height, up to a cap. */
-      #page { max-height: 120px; }
-      #opts { max-height: 70vh; }
       #stage { grid-area: main; min-height: 260px; }
-      /* A Cladoscope as a control: the bend setting of the options tree, the chosen value in the spine band. */
-      /* It turns under its window (see `dial`), which needs a size and a position. */
-      .dial-wrap { position: relative; width: 152px; height: 62px; }
-      #dialWindow { position: relative; width: 150px; height: 60px; overflow: visible; }
+      /* The bend dial turns under its window (see `dial`), which needs a size. */
+      [data-element="dial"] > [data-host] { width: 150px; height: 60px; overflow: visible; }
       /* Two rows that never wrap, so changing readouts can't change the stage's height. */
       footer { grid-area: footer; display: grid; gap: 6px; color: var(--muted); font-size: 12.5px; }
       footer > div { display: flex; gap: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -59,28 +59,7 @@
   <body>
     <div class="app">
       <div id="title" title="Show or hide the column"></div>
-      <div id="column">
-        <section>
-          <h2>Page <span class="val" id="settingsV"></span></h2>
-          <div id="page"></div>
-        </section>
-        <section>
-          <div id="dataset"></div>
-        </section>
-        <section>
-          <h2>Toolbox</h2>
-          <div class="row">
-            <div class="dial-wrap" title="Bend"><div id="dialWindow"></div></div>
-            <button id="fitFocus" type="button">Fit focus</button><button id="fitAll" type="button">Fit all</button>
-          </div>
-          <label class="check"><input type="checkbox" id="branchLabels" /> branch labels in lanes</label>
-        </section>
-        <section>
-          <h2>Options</h2>
-          <select id="panelFor" aria-label="Options for"><option value="main" selected>Main view</option><option value="panel">The options panel</option><option value="dial">Bend dial</option><option value="buttons">Page buttons</option><option value="title">Title</option><option value="datasetView">Dataset</option></select>
-          <div id="opts" class="view"></div>
-        </section>
-      </div>
+      <div id="column"></div>
       <div id="stage" class="view"></div>
       <footer>
         <div>
@@ -93,6 +72,14 @@
         </div>
         <div class="help"><kbd>arrows</kbd> move · <kbd>Home</kbd> root · <kbd>F</kbd> fit focus · <kbd>0</kbd> fit all · click a branch · wheel steps (<kbd>Shift</kbd> sideways) · <kbd>Ctrl</kbd>+wheel zooms · drag pans</div>
       </footer>
+    </div>
+    <!-- Plain HTML parts of the column, moved into its panes by main.ts. -->
+    <div hidden>
+      <div id="toolbox">
+        <div class="row"><button id="fitFocus" type="button">Fit focus</button><button id="fitAll" type="button">Fit all</button></div>
+        <label class="check"><input type="checkbox" id="branchLabels" /> branch labels in lanes</label>
+      </div>
+      <select id="panelFor" aria-label="Options for"><option value="main" selected>Main view</option><option value="panel">The options panel</option><option value="dial">Bend dial</option><option value="buttons">Page buttons</option><option value="title">Title</option><option value="datasetView">Dataset</option></select>
     </div>
     <script type="module" src="./main.ts"></script>
   </body>

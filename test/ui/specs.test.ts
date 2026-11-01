@@ -69,3 +69,12 @@ describe('specs', () => {
     expect(binding.changes()).toEqual([]);
   });
 });
+
+describe('pane specs', () => {
+  it('sit between the defaults and the element’s own spec', () => {
+    const specs = new Specs([...SPECS, { key: 'pane', label: 'Pane', settings: [['draw/weight', '1.5'], ['draw/markers', 'false']] }]);
+    const tree = optionsTree('el', { specs: specs.list, spec: 'quiet' }), memory = new Memory();
+    bindSpec(tree, memory, specs, { under: ['pane'] });
+    expect(readOptions(tree, memory)).toMatchObject({ draw: { markers: false, weight: 2, axis: false } });
+  });
+});

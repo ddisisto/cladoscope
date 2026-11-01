@@ -49,6 +49,8 @@ export interface Scene<T> {
   backdrop?: string;
   /** The view's title, drawn in the top-left corner, or null for none. */
   title?: string | null;
+  /** Folded to its title: only the title is drawn, after the focus ring. */
+  folded?: boolean;
   /** Filled with the title's box on screen, for hit-testing. */
   titleBox?: { x0: number; y0: number; x1: number; y1: number } | null;
   /** Leaves drawn as buttons (actions, see `activate`), or null for none. */
@@ -82,8 +84,13 @@ export function drawScene<T>(c: CanvasRenderingContext2D, scene: Scene<T>): void
   const presence = scene.presence ?? 1;
   // The past: everything drawn in the spine colour is drawn in ink instead, dimmer than the ghost.
   const sc = presence < 1 ? { ...scene, theme: pastTheme(c, scene.theme, presence) } : scene;
-  drawTree(c, sc);
-  if (scene.title) drawTitle(c, scene, scene.title, presence);
+  if (scene.folded) {
+    drawFolded(c, sc);
+    if (scene.title) drawTitle(c, scene, scene.title, presence, FOLDED_RING_ROOM);
+  } else {
+    drawTree(c, sc);
+    if (scene.title) drawTitle(c, scene, scene.title, presence);
+  }
   if (scene.glow) drawGlow(c, scene, scene.glow);
 }
 
@@ -95,13 +102,38 @@ function pastTheme(c: CanvasRenderingContext2D, th: Theme, presence: number): Th
 /** Where a view's title sits: inset from the canvas's top-left corner. */
 const TITLE_INSET = 8;
 
-function drawTitle<T>(c: CanvasRenderingContext2D, sc: Scene<T>, text: string, presence: number): void {
+/** Room before a folded view's title for its focus ring. */
+const FOLDED_RING_ROOM = 14;
+
+// A folded view: its background, and the focus ring where the title starts, since the title is the
+// root and the tree below it is folded away.
+function drawFolded<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
+  const th = sc.theme, x = TITLE_INSET + 4, y = TITLE_INSET + 5;
+  c.clearRect(0, 0, sc.canvasWidth, sc.canvasHeight);
+  c.fillStyle = th.background;
+  c.fillRect(0, 0, sc.canvasWidth, sc.canvasHeight);
+  c.save();
+  c.fillStyle = th.background;
+  c.strokeStyle = th.spine;
+  c.lineWidth = 2;
+  c.beginPath();
+  c.arc(x, y, 4.5, 0, Math.PI * 2);
+  c.fill();
+  c.stroke();
+  c.fillStyle = th.spine;
+  c.beginPath();
+  c.arc(x, y, 1.8, 0, Math.PI * 2);
+  c.fill();
+  c.restore();
+}
+
+function drawTitle<T>(c: CanvasRenderingContext2D, sc: Scene<T>, text: string, presence: number, indent = 0): void {
   const th = sc.theme;
   c.save();
   c.font = `600 10.5px ${th.font}`;
   c.textAlign = 'left';
   c.textBaseline = 'top';
-  const w = c.measureText(text).width, x = TITLE_INSET, y = TITLE_INSET;
+  const w = c.measureText(text).width, x = TITLE_INSET + indent, y = TITLE_INSET;
   // Haloed, since it sits over whatever the tree draws there.
   c.lineJoin = 'round';
   c.lineWidth = 3;
@@ -110,7 +142,8 @@ function drawTitle<T>(c: CanvasRenderingContext2D, sc: Scene<T>, text: string, p
   c.fillStyle = mixColours(c, th.muted, th.ink, presence);
   c.fillText(text, x, y);
   c.restore();
-  if (sc.titleBox !== undefined) sc.titleBox = { x0: x - 4, y0: y - 4, x1: x + w + 4, y1: y + 10.5 + 4 };
+  // A folded view's ring is part of its title.
+  if (sc.titleBox !== undefined) sc.titleBox = { x0: x - 4 - indent, y0: y - 4, x1: x + w + 4, y1: y + 10.5 + 4 };
 }
 
 function drawGlow<T>(c: CanvasRenderingContext2D, sc: Scene<T>, glow: number): void {

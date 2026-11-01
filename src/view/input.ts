@@ -39,6 +39,8 @@ export interface InputTarget {
   engaged(): void;
   /** Whether this canvas point is on the view's title, where a press engages the view and picks nothing. */
   onTitle(x: number, y: number): boolean;
+  /** A press landed on the title. */
+  titlePressed(): void;
 }
 
 // Arrow keys follow the orientation: along the depth axis is parent/child, across it is sideways.
@@ -159,8 +161,8 @@ export function listen(t: InputTarget, signal: AbortSignal): void {
     t.engaged();
     cv.focus({ preventScroll: true });
     const at = local(e);
-    // The title only engages the view.
-    if (t.onTitle(...at)) return;
+    // The title engages the view and is its own target: nothing under it is picked.
+    if (t.onTitle(...at)) return t.titlePressed();
     cv.setPointerCapture(e.pointerId);
     const p = { id: e.pointerId, x: e.clientX, y: e.clientY, dragged: false, focus: t.onFocus(...at), live: true };
     press = p;

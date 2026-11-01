@@ -23,7 +23,8 @@ export class FakeElement {
   height = 0;
   private readonly attrs = new Map<string, string>();
   private readonly listeners = new Map<string, Set<Listener>>();
-  private readonly children: FakeElement[] = [];
+  readonly children: FakeElement[] = [];
+  textContent = '';
   private parent: FakeElement | null = null;
 
   constructor(private readonly rect?: { width: number; height: number }) {}
@@ -83,6 +84,12 @@ export class FakeElement {
   get clientHeight(): number {
     return this.size().height;
   }
+  get offsetHeight(): number {
+    return this.size().height;
+  }
+  get scrollHeight(): number {
+    return this.size().height;
+  }
   appendChild(c: FakeElement): void {
     c.parent = this;
     this.children.push(c);
@@ -133,7 +140,7 @@ export function useFakeDom(): void {
       disconnect = noop;
     };
     g.Path2D = FakePath2D;
-    g.getComputedStyle = (el: FakeElement) => ({ getPropertyValue: (k: string) => (k === 'max-height' ? (el.style?.maxHeight ?? '') : '') });
+    g.getComputedStyle = (el: FakeElement) => ({ rowGap: '0px', getPropertyValue: (k: string) => (k === 'max-height' ? (el.style?.maxHeight ?? '') : '') });
     // Placeholders for the fake timers to replace: they only fake what exists.
     g.requestAnimationFrame = (fn: (t: number) => void) => setTimeout(() => fn(performance.now()), 16);
     g.cancelAnimationFrame = (id: number) => clearTimeout(id);

@@ -102,8 +102,11 @@ export function popOut<T>(slot: HTMLElement, make: (host: HTMLElement) => Clados
     return Math.max(rest(), Math.min(rest() * growth, bottom - slot.getBoundingClientRect().top - 8));
   };
   const capPx = (v: number) => (Number.isFinite(v) ? `${v}px` : '');
+  // At rest, the cap follows the slot's max-height, which the page may change (panes do).
   const hold = () => {
-    if (!isOpen) slot.style.height = capPx(Math.min(host.getBoundingClientRect().height, rest()));
+    if (isOpen) return;
+    hs.maxHeight = capPx(rest());
+    slot.style.height = capPx(Math.min(host.getBoundingClientRect().height, rest()));
   };
   // Reveal: the view round the slot, clipped to it unless open (with room for the edge to show).
   const clip = () => {
@@ -127,6 +130,7 @@ export function popOut<T>(slot: HTMLElement, make: (host: HTMLElement) => Clados
   const view = make(host);
   const resizes = new ResizeObserver(mode === 'reveal' ? place : hold);
   resizes.observe(mode === 'reveal' ? slot : host);
+  if (mode === 'grow') resizes.observe(slot);
 
   // Open or close. A cap lowered as the pointer leaves reaches the view in its own leave, which
   // refits once; otherwise the view is told, since a box below the old cap won't resize.

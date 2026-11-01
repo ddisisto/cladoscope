@@ -70,6 +70,8 @@ export class Specs {
 export interface SpecBindingOptions {
   /** Defaults over the tree's own, under every spec: `[setting key, value key]` pairs. */
   defaults?: Iterable<readonly [NodeKey, NodeKey]>;
+  /** Specs between the defaults and the element's own, outermost first: its panes' (see `paneSpecs`). */
+  under?: readonly string[];
 }
 
 export interface SpecBinding {
@@ -86,7 +88,7 @@ export interface SpecBinding {
 
 /**
  * Keep an element's settings in a memory as its cascade: local changes over
- * its spec over its defaults. `tree` is the element's options tree, its
+ * its spec, over its panes' specs (`under`), over its defaults. `tree` is the element's options tree, its
  * root's key the element's prefix. Settings already in the memory are kept
  * as local changes. Choosing another spec, or a spec being redefined,
  * replaces the settings that came from the old one and keeps the local
@@ -104,8 +106,8 @@ export function bindSpec(tree: Tree<OptionNode>, memory: Memory, specs: Specs, o
   const specOf = (end: NodeKey | undefined) => (end !== undefined && String(end).startsWith(choiceKey + '/') ? String(end).slice(choiceKey.length + 1) : undefined);
   const baseFor = (spec: string | undefined) => {
     const m = new Map(defaults);
-    if (spec !== undefined) {
-      for (const [s, v] of specs.resolve(spec)) {
+    for (const key of [...(options.under ?? []), ...(spec === undefined ? [] : [spec])]) {
+      for (const [s, v] of specs.resolve(key)) {
         const k = `${prefix}/${s}`, e: [NodeKey, NodeKey] = [k, `${k}/${v}`];
         if (k !== choiceKey && valid(e)) m.set(...e);
       }
