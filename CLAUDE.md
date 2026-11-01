@@ -15,7 +15,7 @@
 - **Tests are for behaviour that matters and could break:** invariants (no crossings, exact inverses), navigation rules, regressions we've actually hit, and pinning behaviour before a refactor. Coverage is not a goal; don't test what's trivially true or a dependency's own behaviour. Commit messages: a subject line, then a short bulleted body of what changed and why.
 - **Check view changes in the browser**, not only in tests: the demo (`npm run dev`, localhost:5173) through the Chrome tools. The user tests in the browser too and reports what they see.
 - **Go ahead when the next step is clear**; stop and ask when a spec is unclear or a decision belongs to the user.
-- **The user's settings are theirs.** The demo's saved settings (`localStorage` key `cladoscope-demo-settings`) live in the user's own Chrome, which the Chrome tools drive. Test with `view.setOptions(...)`, which isn't saved; if a test must change settings, stub `Storage.prototype.setItem` and stop `storage` events in that tab first. `demo/defaults.ts` is the user's to edit; settings they change in the demo are experiments unless they say to adopt them.
+- **Test the demo directly:** clicking controls and changing settings in Chrome is fine; the user resets on entry. `demo/defaults.ts` is the user's to edit; settings changed in the demo are experiments, so say when a default should change rather than changing it.
 - If the page behaves like old code after a `git checkout`, the Vite server may be serving a stale module: check `curl localhost:5173/@fs/<absolute path>` and restart it.
 
 ## Conventions
