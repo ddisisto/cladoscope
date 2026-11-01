@@ -101,9 +101,27 @@ element = { id, title, spec?, size?, make(host) → view } | { id, title, html }
 - **An element's label is its root,** structurally. Each element shows its focus ring exactly once: inside the tree, or at the label when the focus is at the root or the tree is folded away. The active element draws it live, the others as the past, so only one is ever lit.
 - **Minimum size:** a height, by default the root's children plus three lanes at 20 px each, the title's row and margins; or the element's `min`. A natural-sized view rests at no more than it (its host's max-height, which a pop-out takes as its resting cap). The dial's minimum is its window.
 - **Below its minimum, an element folds:** the title holds its place and size, the tree folds away, and the focus ring sits at the label, staying there for as long as it's folded, popped up or not, so it's always clear what a click toggles. A folded element still holds its spine: the ring's dot is filled if there's a thread to follow (the spine runs past the root), hollow if not.
-- **Design constraint:** the smallest screen that shows a pane has room for every element in it at its minimum. Bigger screens show more; switching layouts by size comes later. When room runs short, elements larger than their minimum shrink to it first (CSS, with flex); then they fold, furthest from the active element first (in the description's order, the later first on a tie), and unfold as room returns. Only columns fold, and only their own elements: room is short in height. Folding is decided again on a resize of the pane and on a press on a label (`layout()` too, as after an element's tree changes), never as the active element changes.
+- **Design constraint:** the smallest screen that shows a pane has room for every element in it at its minimum. Bigger screens show more; switching layouts by size comes later. When room runs short, elements larger than their minimum shrink to it first (CSS, with flex); then they fold, by the interest cut on the page tree (see [Lengths in the page tree](#lengths-in-the-page-tree)), and unfold as room returns. Only columns fold, and only their own elements: room is short in height. Folding is decided again on a resize of the pane and on a press on a label (`layout()` too, as after an element's tree changes), never as the active element changes.
 - **Dwelling on a folded element** pops it up at its minimum size, floating over its neighbours so nothing else moves, the tree drawn and usable below its label but the ring still at the label, held still where it was: if the preview is what's wanted and nothing above needs to resize, the element is already where it will be, and the click can come before the change is even seen. **A click on the label** toggles it folded or unfolded, only if the focus is already there (at the root); folding moves the ring to the label and the pane reflows, but the floating pop-up stays until the focus leaves it entirely. The pointer shows how it could change things, minimally; the click commits.
-- **The dial** hides its own label in its window; folded, it shows its element's `title`. Its title at the top of its own pop-up, while it's open, is still to do.
+- **A folded label rolls up its spine:** after the title, the path to the spine's end, as `draw.rollUp` does for a folded fork (`Main view · Layout · Bend · 0.70`), so a folded element shows what was last done in it. When it's too long for the box, middle steps drop first; the title and the end stay.
+
+### The label at the root
+
+Agreed 2026-11-02. An element's label is its root, structurally, and it sits on the root's **stem**: the stretch of spine before the first fork, its length the root's own branch length (ignored today for a whole tree's root, which sits at 0; a subtree view's root has one). The stem is the label's room, and an underline tying the label to what it heads.
+
+- **Lengths are placements:** a designer makes room for a long label by lengthening the stem, as anywhere else in the tree. A designer is a user who navigates decisions and sets placements and lengths along the way; a user then just sets volumes.
+- **Where it goes:** parked (the focus at the root), anywhere along the spine with room, since the whole spine is the root's then, and it's what a haphazard click lands on; otherwise on the stem, before the first real fork, if it fits; otherwise, or when the stem is out of view, at the top-left as now.
+- **Clicks before the first fork land on the root,** not the nearest finest step: the root is the label, which is the fold toggle (a second click, as above).
+- **Folded,** the label lies over the stem, not above or below it, and the box shrinks to it where it sits, the tree folding away on either side. Something that grows from the centre shifts the spine within as it unfolds: a transition to do well.
+- **The dial** hides its title in its window today; on its stem, the title shows wherever the stem is in view.
+
+### Lengths in the page tree
+
+Agreed 2026-11-02. The page description is a tree, so its branches have lengths: each element and pane has a `length` (1 by default).
+
+- **Folding is the interest cut on the page tree** (see [interest](interest.md)): an element's level is 6 dB down per halving of its length, and 6 dB more per fork from the active element's path; when a column is short of room, the lowest level folds first (the later first on a tie). A page's author says what matters by length: main long, the toolbox short.
+- **Title sizes follow length tiers,** as the options tree's dense values do: long elements get bigger headings.
+- **Volumes later:** an element's volume offset by its length, and volumes set at pane and page level.
 
 ### Controls that grow
 

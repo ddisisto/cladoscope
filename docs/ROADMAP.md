@@ -6,11 +6,13 @@ What's next, in order. One line per item, linking to the design docs for detail.
 
 The page as a tree ([ui](design/ui.md#one-focus)):
 
-1. **Folded labels:** a folded element's label rolls up the path to its spine's end (`Main view · Layout · Bend · 0.70`), dropping middle steps first when long; the ring's colour for writable or not (to agree); the dial's title at the top of its pop-up while open ([ui](design/ui.md#minimum-size-and-folding)).
-2. **Growth:** wheel down over a title grows, up shrinks (a press on the label folds and unfolds, see Panes); panes grow by folding neighbours; Esc steps back ([ui](design/ui.md#growth)).
-3. **Context menu:** a dimmed pop-up beside its target, with the options panel as *edit*, and *save*, *save as* and *load* specs; the Options section goes.
-4. **Toolbox:** the rest of the tools as views (fits and branch labels are HTML for now).
-5. **View chrome:** main's "?" for help, an optional hover box; the status bar goes.
+1. **Folded labels roll up** the path to the spine's end, dropping middle steps first when long ([ui](design/ui.md#minimum-size-and-folding)).
+2. **The label at the root:** on the root's stem (its own length) before the first fork, anywhere on the spine when parked, else at the top; clicks before the first fork land on the root; folded, the label lies over the stem ([ui](design/ui.md#the-label-at-the-root)).
+3. **Lengths in the page tree:** folding by the interest cut on the page tree; title sizes by length tier ([ui](design/ui.md#lengths-in-the-page-tree)).
+4. **Growth:** wheel down over a title grows, up shrinks (a press on the label folds and unfolds, see Panes); panes grow by folding neighbours; Esc steps back ([ui](design/ui.md#growth)).
+5. **Context menu:** a dimmed pop-up beside its target, with the options panel as *edit*, and *save*, *save as* and *load* specs; the Options section goes.
+6. **Toolbox:** the rest of the tools as views (fits and branch labels are HTML for now).
+7. **View chrome:** main's "?" for help, an optional hover box; the status bar goes.
 
 ## Next
 
