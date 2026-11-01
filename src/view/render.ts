@@ -467,71 +467,84 @@ function clipSegment(a: readonly number[], b: readonly number[], w: number, h: n
 }
 
 function drawBranchLabels<T>(c: CanvasRenderingContext2D, sc: Scene<T>, text: (i: number) => string | null | undefined): void {
-  const { simplified: s, x, projection: P, theme: th, nav } = sc;
-  const t = s.tree, ord = s.ordering;
-  const W = sc.canvasWidth, H = sc.canvasHeight, band = P.spineGap, spine = nav.spine, ghost = sc.ghost ?? -1;
+  const { simplified: s } = sc, t = s.tree;
   c.save();
   c.textAlign = 'left';
   for (let i = 0; i < t.size; i++) {
     if (s.effParent[i]! < 0 || !s.navigable(i)) continue;
     const str = text(i);
-    if (!str) continue;
-    const lane = laneOf(s, x, sc.slotStart, sc.width, P, i, sc.reach);
-    if (!lane) continue;
-    const inBand = band > 0 && spine >= 0 && ord.contains(i, spine) && !(ghost >= 0 && ord.contains(i, ghost));
-    // In the band, a depth tip's text centres along the whole band, which runs on to the full depth.
-    const v1 = inBand && s.terminal[i] ? Math.max(s.y[i]!, sc.depth) : null;
-    let along = v1 === null ? lane.along : (P.warpV.map(v1) - P.warpV.map(lane.v0)) * P.depthScale, pt = lane.start, q = v1 === null ? lane.end : P.point(x[i]!, v1);
-    if (inBand) {
-      // Only the part of the band on the canvas, so the text centres in what shows.
-      const [t0, t1] = clipSegment(pt, q, W, H);
-      if (t1 <= t0) continue;
-      const a: [number, number] = [pt[0] + (q[0] - pt[0]) * t0, pt[1] + (q[1] - pt[1]) * t0];
-      q = [pt[0] + (q[0] - pt[0]) * t1, pt[1] + (q[1] - pt[1]) * t1];
-      pt = a;
-      along *= t1 - t0;
-    }
-    if (along < 12) continue;
-    if (Math.max(pt[0], q[0]) < -50 || Math.min(pt[0], q[0]) > W + 50 || Math.max(pt[1], q[1]) < -50 || Math.min(pt[1], q[1]) > H + 50) continue;
-    // Reading direction: along the branch, flipped if that would read right to left.
-    const dx = (q[0] - pt[0]) / along, dy = (q[1] - pt[1]) / along, angle = Math.atan2(dy, dx), flip = Math.cos(angle) < -1e-6;
-    let size: number;
-    if (inBand) {
-      // Centred in the band, as large as the band and the segment allow.
-      size = Math.min(band * 0.6, 40);
-      c.font = `600 ${size}px ${th.font}`;
-      const w = c.measureText(str).width;
-      if (w > along - 8) size = Math.max(9, (size * (along - 8)) / w);
-    } else {
-      // Room across, between the line and one of the lane's edges: the lower side if it fits, else the higher.
-      if (Math.max(lane.before, lane.after) < BRANCH_FONT_PX + 4) continue;
-      size = BRANCH_FONT_PX;
-    }
-    c.font = `${inBand ? '600 ' : ''}${size}px ${th.font}`;
-    const fitted = fit(c, str, along - 8);
-    if (!fitted) continue;
-    c.save();
-    if (inBand) {
-      c.translate((pt[0] + q[0]) / 2, (pt[1] + q[1]) / 2);
-      c.rotate(flip ? angle + Math.PI : angle);
-      c.textAlign = 'center';
-      c.textBaseline = 'middle';
-      c.fillStyle = th.ink;
-    } else {
-      // The side with room, square to the branch.
-      const lower = sideOf(P, x[i]!, lane.v0, pt), side: [number, number] = lane.before >= BRANCH_FONT_PX + 4 ? lower : [-lower[0], -lower[1]];
-      c.translate(pt[0] + dx * 4 + side[0] * 3, pt[1] + dy * 4 + side[1] * 3);
-      c.rotate(flip ? angle + Math.PI : angle);
-      if (flip) c.textAlign = 'right';
-      // Text "up" after the rotation, to put the text on the chosen side of the line.
-      const r = flip ? angle + Math.PI : angle, up = [Math.sin(r), -Math.cos(r)];
-      c.textBaseline = up[0]! * side[0] + up[1]! * side[1] > 0 ? 'bottom' : 'top';
-      c.fillStyle = th.muted;
-    }
-    c.fillText(fitted, 0, 0);
-    c.restore();
+    if (str) placeBranchLabel(c, sc, i, str, false);
   }
   c.restore();
+}
+
+// Node i's branch label, where its lane has room; or, for the pointer's trail (`trail`), there
+// whatever the room, whole, in ink and haloed, at the alpha already set. Returns whether it drew.
+function placeBranchLabel<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, str: string, trail: boolean): boolean {
+  const { simplified: s, x, projection: P, theme: th, nav } = sc;
+  const ord = s.ordering;
+  const W = sc.canvasWidth, H = sc.canvasHeight, band = P.spineGap, spine = nav.spine, ghost = sc.ghost ?? -1;
+  const lane = laneOf(s, x, sc.slotStart, sc.width, P, i, sc.reach);
+  if (!lane) return false;
+  const inBand = band > 0 && spine >= 0 && ord.contains(i, spine) && !(ghost >= 0 && ord.contains(i, ghost));
+  // In the band, a depth tip's text centres along the whole band, which runs on to the full depth.
+  const v1 = inBand && s.terminal[i] ? Math.max(s.y[i]!, sc.depth) : null;
+  let along = v1 === null ? lane.along : (P.warpV.map(v1) - P.warpV.map(lane.v0)) * P.depthScale, pt = lane.start, q = v1 === null ? lane.end : P.point(x[i]!, v1);
+  if (inBand) {
+    // Only the part of the band on the canvas, so the text centres in what shows.
+    const [t0, t1] = clipSegment(pt, q, W, H);
+    if (t1 <= t0) return false;
+    const a: [number, number] = [pt[0] + (q[0] - pt[0]) * t0, pt[1] + (q[1] - pt[1]) * t0];
+    q = [pt[0] + (q[0] - pt[0]) * t1, pt[1] + (q[1] - pt[1]) * t1];
+    pt = a;
+    along *= t1 - t0;
+  }
+  if (along < (trail ? 1e-6 : 12)) return false;
+  if (Math.max(pt[0], q[0]) < -50 || Math.min(pt[0], q[0]) > W + 50 || Math.max(pt[1], q[1]) < -50 || Math.min(pt[1], q[1]) > H + 50) return false;
+  // Reading direction: along the branch, flipped if that would read right to left.
+  const dx = (q[0] - pt[0]) / along, dy = (q[1] - pt[1]) / along, angle = Math.atan2(dy, dx), flip = Math.cos(angle) < -1e-6;
+  let size: number;
+  if (inBand) {
+    // Centred in the band, as large as the band and the segment allow.
+    size = Math.min(band * 0.6, 40);
+    c.font = `600 ${size}px ${th.font}`;
+    const w = c.measureText(str).width;
+    if (w > along - 8) size = Math.max(9, (size * (along - 8)) / w);
+  } else {
+    // Room across, between the line and one of the lane's edges: the lower side if it fits, else the higher.
+    if (!trail && Math.max(lane.before, lane.after) < BRANCH_FONT_PX + 4) return false;
+    size = BRANCH_FONT_PX;
+  }
+  c.font = `${inBand ? '600 ' : ''}${size}px ${th.font}`;
+  const fitted = trail ? str : fit(c, str, along - 8);
+  if (!fitted) return false;
+  c.save();
+  if (inBand) {
+    c.translate((pt[0] + q[0]) / 2, (pt[1] + q[1]) / 2);
+    c.rotate(flip ? angle + Math.PI : angle);
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillStyle = th.ink;
+  } else {
+    // The side with room, square to the branch.
+    const lower = sideOf(P, x[i]!, lane.v0, pt), side: [number, number] = lane.before >= BRANCH_FONT_PX + 4 || (trail && lane.before >= lane.after) ? lower : [-lower[0], -lower[1]];
+    c.translate(pt[0] + dx * 4 + side[0] * 3, pt[1] + dy * 4 + side[1] * 3);
+    c.rotate(flip ? angle + Math.PI : angle);
+    c.textAlign = flip ? 'right' : 'left';
+    // Text "up" after the rotation, to put the text on the chosen side of the line.
+    const r = flip ? angle + Math.PI : angle, up = [Math.sin(r), -Math.cos(r)];
+    c.textBaseline = up[0]! * side[0] + up[1]! * side[1] > 0 ? 'bottom' : 'top';
+    c.fillStyle = trail ? th.ink : th.muted;
+  }
+  if (trail) {
+    c.strokeStyle = th.background;
+    c.lineWidth = 3;
+    c.lineJoin = 'round';
+    c.strokeText(fitted, 0, 0);
+  }
+  c.fillText(fitted, 0, 0);
+  c.restore();
+  return true;
 }
 
 // Unit vector on screen towards lower slot positions, at a point of a branch.
@@ -695,7 +708,7 @@ function placeLabel<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, v: 
   }
   const path = s.terminal[i] ? sc.rollUp?.(i) : null;
   if (path?.length) {
-    const { parts, width } = rollUpParts(c, sc.label, (n) => s.tree.isLeaf(n), i, path, sc.labelRoom);
+    const { parts, width } = rollUpParts(c, sc.label, (n) => s.tree.isLeaf(n), i, path, halo ? Infinity : sc.labelRoom);
     drawRollUp(c, sc, parts, c.textAlign === 'right' ? -width : 0, halo);
     c.restore();
     return;
@@ -742,20 +755,30 @@ function drawLabels<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
 }
 
 // The pointer's trail: each node pointed at shows its label, room or not, oldest first so the
-// newest is on top: past a terminal's tip, or beside a fork's branch, halfway along.
+// newest is on top: over its tip label (whole, with its roll-up, cut only by the canvas's edge), or
+// over its branch label, or beside its branch halfway along when it has none.
 function drawTrail<T>(c: CanvasRenderingContext2D, sc: Scene<T>, trail: readonly { node: number; alpha: number }[]): void {
-  const { simplified: s, theme: th } = sc, t = s.tree;
+  const { simplified: s, theme: th, nav } = sc, t = s.tree;
   c.save();
-  clipLabels(c, sc);
   c.textBaseline = 'middle';
-  c.font = `10.5px ${th.monoFont}`;
-  c.fillStyle = th.ink;
   for (const { node: i, alpha } of trail) {
     if (!(i >= 0 && i < t.size) || !s.navigable(i) || sc.button?.(i)) continue;
     c.globalAlpha = alpha;
     const ep = s.effParent[i]!;
-    if (s.terminal[i] || ep < 0) placeLabel(c, sc, i, s.y[i]!, 0, true);
-    else placeLabel(c, sc, i, (s.y[i]! + s.y[ep]!) / 2, 8, true);
+    if (s.terminal[i] || ep < 0) {
+      // The spine's own label keeps its look, brought to the front.
+      const spine = i === nav.spine;
+      c.font = spine ? `600 11px ${th.monoFont}` : `10.5px ${th.monoFont}`;
+      c.fillStyle = spine ? th.spine : th.ink;
+      placeLabel(c, sc, i, s.y[i]!, 0, true);
+      continue;
+    }
+    const str = sc.branchLabel?.(i);
+    if (str && placeBranchLabel(c, sc, i, str, true)) continue;
+    c.font = `10.5px ${th.monoFont}`;
+    c.fillStyle = th.ink;
+    c.textBaseline = 'middle';
+    placeLabel(c, sc, i, (s.y[i]! + s.y[ep]!) / 2, 8, true);
   }
   c.restore();
 }
