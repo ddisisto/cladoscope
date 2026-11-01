@@ -35,9 +35,10 @@ export interface PopOutOptions {
    */
   mode?: 'grow' | 'reveal';
   /**
-   * What opens it besides a change of the view's spine, which always does: `use` (a click or the
-   * wheel in it, or keyboard focus arriving; the default), or `change` alone. Never the pointer
-   * arriving, which may be aiming at something already shown.
+   * What opens it: `change` (the default), the view's spine or proposal moving across threads, so
+   * setting the depth along the spine, or looking, leaves it shut; or `use`, also a click or the
+   * wheel in it, or keyboard focus arriving. Never the pointer arriving, which may be aiming at
+   * something already shown.
    */
   opens?: 'use' | 'change';
   /** Milliseconds it stays open after a change, unless the pointer or keyboard focus is in it. Defaults to 700. */
@@ -72,7 +73,7 @@ export interface PopOut<T> {
  * press outside (touch has no leave), and `linger` after a change unless the pointer or focus is in it.
  */
 export function popOut<T>(slot: HTMLElement, make: (host: HTMLElement) => Cladoscope<T>, options: PopOutOptions = {}): PopOut<T> {
-  const { mode = 'grow', opens = 'use', linger = 700, extent = 5, growth = 2 } = options;
+  const { mode = 'grow', opens = 'change', linger = 700, extent = 5, growth = 2 } = options;
   const host = document.createElement('div');
   const hs = host.style;
   hs.position = 'absolute';
@@ -168,10 +169,11 @@ export function popOut<T>(slot: HTMLElement, make: (host: HTMLElement) => Clados
     over = false;
     set(false);
   }, { signal, capture: true });
-  const unspine = view.on('spinechange', () => {
+  const changed = () => {
     set(true);
     timer = setTimeout(() => over || focused || set(false), linger);
-  });
+  };
+  const unspine = view.on('spinechange', changed), unpropose = view.on('proposalchange', (e) => e.proposal >= 0 && changed());
 
   return {
     view,
@@ -184,6 +186,7 @@ export function popOut<T>(slot: HTMLElement, make: (host: HTMLElement) => Clados
       clearTimeout(timer);
       abort.abort();
       unspine();
+      unpropose();
       resizes.disconnect();
       view.destroy();
       host.remove();
