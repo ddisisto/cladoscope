@@ -2,7 +2,6 @@
 // prefix per element. "Copy defaults" in the demo puts this file, for the current settings, on
 // the clipboard.
 export const DEFAULTS: [string, string][] = [
-  ['main/layout/bend', 'main/layout/bend/0.5'],
   ['main/layout/order', 'main/layout/order/insertion'],
   ['main/navigation/midBranch', 'main/navigation/midBranch/true'],
   ['main/navigation/trace', 'main/navigation/trace/false'],
@@ -46,11 +45,14 @@ export const DEFAULTS: [string, string][] = [
   ['dial/input/wheel', 'dial/input/wheel/navigate'],
   ['dial/input/nearest', 'dial/input/nearest/true'],
   ['dial/lens/depth', 'dial/lens/depth/1.25'],
+  ['dial/lens/leaf', 'dial/lens/leaf/1.25'],
   ['dial/lens/shape', 'dial/lens/shape/smooth'],
+  ['dial/lens/centre', 'dial/lens/centre/pointer'],
   ['dial/interest/volume', 'dial/interest/volume/-21'],
   ['dial/draw/axis', 'dial/draw/axis/false'],
   ['dial/draw/markers', 'dial/draw/markers/false'],
   ['dial/draw/weight', 'dial/draw/weight/2'],
   ['dial/draw/margins', 'dial/draw/margins/squash'],
   ['dial/appearance/trails', 'dial/appearance/trails/125'],
+  ['dataset/leaves', 'dataset/leaves/7000'],
 ];

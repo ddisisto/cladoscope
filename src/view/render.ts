@@ -717,9 +717,41 @@ function labelRoomAt<T>(sc: Scene<T>): number {
 }
 
 // Whether terminal i's tip label is drawn: the spine's always, others where their slot has room.
+/** How many slots of clear room a tip label looks for at most: past that, it stays hidden. */
+const CLEAR_SLOTS = 32;
+
+// A tip label shows where there's room across for its text: its own slot, and the slots either
+// side whose tips stop short of its depth, since nothing else is drawn there at the label's depth.
 function labelShown<T>(sc: Scene<T>, i: number, room = labelRoomAt(sc)): boolean {
-  if (sc.draw.tipLabels === false || !sc.simplified.terminal[i]) return false;
-  return i === sc.nav.spine || room * sc.projection.warpU.slope(sc.x[i]!) >= LABEL_MIN_PX;
+  const s = sc.simplified;
+  if (sc.draw.tipLabels === false || !s.terminal[i]) return false;
+  if (i === sc.nav.spine) return true;
+  const px = room * sc.projection.warpU.slope(sc.x[i]!);
+  if (px >= LABEL_MIN_PX) return true;
+  const need = Math.ceil(LABEL_MIN_PX / px);
+  return need <= CLEAR_SLOTS && clearSlots(s, i, need) >= need;
+}
+
+/**
+ * Slots of clear room round tip i, as far as `need`: the fewer either side, counting to the
+ * nearest tip that reaches as deep; the tree's edge leaves room.
+ */
+export function clearSlots<T>(s: Simplified<T>, i: number, need: number): number {
+  const T = s.terminals, k = s.termLo[i]!, y = s.y[i]!;
+  let clear = need;
+  for (const d of [-1, 1]) {
+    let g = 1;
+    for (; g < clear; g++) {
+      const j = T[k + d * g];
+      if (j === undefined) {
+        g = clear;
+        break;
+      }
+      if (s.y[j]! >= y - 1e-12) break;
+    }
+    clear = Math.min(clear, g);
+  }
+  return clear;
 }
 
 // How strongly folded fork i's haze shows: 0 at 30 dB below the volume, 1 at it; -1 for none.
@@ -859,7 +891,7 @@ function drawLabels<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
   clipLabels(c, sc);
   c.textBaseline = 'middle';
   const room = labelRoomAt(sc);
-  if (room * P.warpU.maxSlope >= LABEL_MIN_PX) {
+  if (room * P.warpU.maxSlope * CLEAR_SLOTS >= LABEL_MIN_PX) {
     c.font = `10.5px ${th.monoFont}`;
     c.fillStyle = th.muted;
     for (const i of s.terminals) if (i !== nav.spine && labelShown(sc, i, room)) placeLabel(c, sc, i, s.y[i]!);
