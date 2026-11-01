@@ -68,8 +68,8 @@ export interface Scene<T> {
    */
   /** The root's stem, as a distance before it: the spine runs on along it, in place of a short stub. */
   stemLength?: number;
-  /** An upright spine with the title at the top-left: the stem bends into an underline below it, in place of the stub. */
-  underline?: boolean;
+  /** An upright spine's stem, in pixels, turned to lie under the title at the top-left in place of the stub; 0 or unset for none. */
+  underline?: number;
   stem?: { x0: number; x1: number; y: number; gap: number; skewer?: boolean; value?: string; ring?: number } | null;
   /** Whether the title may fall back to the top-left corner, where it has a row of its own. */
   titleTop?: boolean;
@@ -127,7 +127,7 @@ export function drawScene<T>(c: CanvasRenderingContext2D, scene: Scene<T>): void
     drawTree(c, sc);
     if (scene.title && !drawStemTitle(c, scene, scene.title, presence) && scene.titleTop !== false) {
       drawTitle(c, scene, scene.title, presence);
-      if (scene.underline && scene.titleBox) drawUnderline(c, sc, presence, scene.titleBox);
+      if (scene.underline && scene.titleBox) drawUnderline(c, sc, scene.titleBox, scene.underline);
     }
   }
   if (scene.glow) drawGlow(c, scene, scene.glow);
@@ -216,33 +216,37 @@ function drawTitle<T>(c: CanvasRenderingContext2D, sc: Scene<T>, text: string, p
 /** The radius of an upright stem's bend into the title's underline, at most. */
 const BEND_PX = 6;
 
-// An upright stem bent into the title's underline: up from the root, round, and along below the
-// title, so the label still has its length under it and the line ties it to the tree it heads.
-function drawUnderline<T>(c: CanvasRenderingContext2D, sc: Scene<T>, presence: number, b: { x0: number; x1: number; y1: number }): void {
-  const s = sc.simplified, th = sc.theme;
+// An upright stem turned to lie under the title, as a stem that runs across lies under its title:
+// solid for its length from the title's start, then on round a bend and down to the root, dashed
+// and dimmer, since that stretch isn't length, only the connection to the tree it heads.
+function drawUnderline<T>(c: CanvasRenderingContext2D, sc: Scene<T>, b: { x0: number; y1: number }, px: number): void {
+  const s = sc.simplified;
   if (s.root < 0) return;
-  const [rx, ry] = sc.projection.point(sc.x[s.root]!, 0), y = b.y1 - 2;
-  if (!(ry > y + 2)) return;
-  // To the far end of the title from the root, passing under it.
-  const toLeft = rx > (b.x0 + b.x1) / 2, end = toLeft ? b.x0 + 4 : b.x1 - 4, d = toLeft ? -1 : 1;
-  const r = Math.min(BEND_PX, (ry - y) / 2, Math.abs(rx - end) / 2);
+  const [rx, ry] = sc.projection.point(sc.x[s.root]!, 0), x = b.x0 + 4, y = b.y1 - 2, d = rx >= x ? 1 : -1;
+  const r = Math.min(BEND_PX, Math.max(0, (ry - y) / 2), Math.abs(rx - x) / 2);
   c.save();
   c.lineCap = 'round';
   c.lineJoin = 'round';
-  c.strokeStyle = th.spine;
-  c.globalAlpha = 0.5 + 0.5 * presence;
-  c.lineWidth = 1.6 * (sc.draw.weight ?? 1);
+  c.strokeStyle = sc.theme.spine;
+  c.lineWidth = 2.4 * (sc.draw.weight ?? 1);
+  if (ry > y + 2) {
+    c.save();
+    c.setLineDash([2, 4]);
+    c.globalAlpha = 0.5;
+    c.beginPath();
+    c.moveTo(x, y);
+    c.lineTo(rx - d * r, y);
+    c.arcTo(rx, y, rx, y + r, r);
+    c.lineTo(rx, ry);
+    c.stroke();
+    c.restore();
+  }
   c.beginPath();
-  c.moveTo(rx, ry);
-  c.lineTo(rx, y + r);
-  c.arcTo(rx, y, rx + d * r, y, r);
-  c.lineTo(end, y);
+  c.moveTo(x, y);
+  c.lineTo(x + d * Math.min(px, Math.abs(rx - x) - r || px), y);
   c.stroke();
   c.restore();
 }
-
-/** Room either side of a title on its stem. */
-const STEM_PAD = 10;
 
 // The title on the root's stem, just above the line, which underlines it; false if it doesn't fit.
 function drawStemTitle<T>(c: CanvasRenderingContext2D, sc: Scene<T>, text: string, presence: number): boolean {
@@ -256,13 +260,8 @@ function drawStemTitle<T>(c: CanvasRenderingContext2D, sc: Scene<T>, text: strin
     drawSkewered(c, sc, s, text, s.value, presence);
     return true;
   }
-  const room = Math.abs(s.x1 - s.x0) - STEM_PAD * 2, w = c.measureText(text).width;
-  if (w > room) {
-    c.restore();
-    return false;
-  }
-  // Centred just above the line, which underlines it.
-  const x = (s.x0 + s.x1) / 2 - w / 2, y = s.y - s.gap / 2 - 3;
+  // From the stem's start, just above the line, which underlines it, as an upright stem turned does.
+  const w = c.measureText(text).width, x = s.x1 >= s.x0 ? s.x0 : s.x0 - w, y = s.y - s.gap / 2 - 3;
   c.textAlign = 'left';
   c.textBaseline = 'bottom';
   c.lineJoin = 'round';
@@ -611,11 +610,8 @@ function drawTree<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
       arcTo(p, s.y[q]!, x[a]!, x[q]!);
     }
     const o = P.outward(x[a]!);
-    // The root's stem where it has one, else a stub.
-    if (sc.stemLength) {
-      P.point(x[a]!, -sc.stemLength, pt);
-      p.lineTo(pt[0], pt[1]);
-    } else if (!sc.underline) {
+    // A stub above the root, unless it has a stem, drawn on its own.
+    if (!sc.stemLength && !sc.underline) {
       P.point(x[a]!, 0, pt);
       p.lineTo(pt[0] - o[0] * 18, pt[1] - o[1] * 18);
     }
@@ -668,6 +664,13 @@ function drawTree<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
       c.lineWidth = 1.4 * weight;
       c.stroke(edges);
     } else strokeSpine(p, th.spine, held ? 0.45 : 1, !held);
+    // The root's stem: the line the title sits on, plain, with no glow.
+    if (sc.stemLength) {
+      const stem = new Path2D(), r = s.root;
+      moveTo(stem, x[r]!, 0);
+      lineTo(stem, x[r]!, -sc.stemLength);
+      strokeSpine(stem, th.spine, 1, false);
+    }
   }
   // The pointer's spine, held over the live one wherever they differ.
   if (held) strokeSpine(spinePath(ghost).p, th.ink, 0.85, true);

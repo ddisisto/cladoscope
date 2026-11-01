@@ -203,7 +203,8 @@ export function optionsHierarchy(prefix = 'cladoscope', choice?: SpecChoice): Op
     const def = choice.spec ?? choice.specs[0]!.key, key = `${prefix}/spec`;
     children.unshift({ key, label: 'Spec', children: choice.specs.map((s) => ({ key: `${key}/${s.key}`, label: s.label, ...(s.key === def ? { default: true as const } : {}) })) });
   }
-  return { key: prefix, label: 'Options', children };
+  // Unstemmed: an element's options take their context from what holds them.
+  return { key: prefix, label: 'Options', length: 0, children };
 }
 
 /** The options as a tree, keyed under `prefix` (with a spec fork, given `choice`), with finer steps on shorter branches; show it in a Cladoscope with `order: 'insertion'`. */

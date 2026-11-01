@@ -665,9 +665,9 @@ export class Cladoscope<T = unknown> {
       const ring = n.focus === r && !n.midBranch ? {} : { ring: P.point(u, n.focusDistance)[0] };
       return { x0: x0 + Math.sign(x1 - x0) * 12, x1, y: ay, gap, skewer: true, value, ...ring };
     }
-    // From the stem's start, or with none, the canvas's edge.
+    // Only a root with a stem: an unstemmed one takes its context from its container, at the top-left.
     const stem = this.stemLength(this.sc.bend);
-    return { x0: stem ? clip(P.point(u, -stem)[0]) : bx < ax ? 0 : this.width, x1: clip(ax), y: ay, gap };
+    return stem ? { x0: clip(P.point(u, -stem)[0]), x1: clip(ax), y: ay, gap } : null;
   }
 
   // A click on the stem, before the first fork, lands on the root: the label. With nearest-pick,
@@ -1337,13 +1337,18 @@ export class Cladoscope<T = unknown> {
     // A tree of zero-length branches has no depth to give room to: a row of buttons is all labels.
     const s = this.simplified_;
     if (!s || !(s.visDeepest[s.root]! > 0)) return 0;
+    return (this.scTo.depth / this.longestBranch()) * DEPTH_PX;
+  }
+
+  // The longest branch below the root, the unit of the natural scale (1 if there's none).
+  private longestBranch(): number {
     const t = this.tree_;
     if (this.longest.of !== t || this.longest.size !== t.size) {
       let m = 0;
       for (let i = 0; i < t.size; i++) if (i !== t.root) m = Math.max(m, t.length(i));
       this.longest = { of: t, size: t.size, length: m > 0 ? m : 1 };
     }
-    return (this.scTo.depth / this.longest.length) * DEPTH_PX;
+    return this.longest.length;
   }
 
   // Ease the container to the natural height; while the pointer is over the view, only grow.
@@ -1691,7 +1696,7 @@ export class Cladoscope<T = unknown> {
       titleSize: this.opts.titleSize ?? TITLE_PX,
       stem: this.folded_ === false ? this.stem() : null,
       stemLength: this.stemLength(this.sc.bend),
-      underline: this.folded_ === false && !!this.opts.title && this.sc.bend < STRIP && (this.opts.orientation ?? 'down') === 'down',
+      underline: this.folded_ === false && this.opts.title && this.sc.bend < STRIP && (this.opts.orientation ?? 'down') === 'down' ? this.tree_.length(this.simplified_.root) * DEPTH_PX / this.longestBranch() : 0,
       folded: this.folded_,
       held: this.nav.spine >= 0 && this.nav.spine !== this.simplified_.root,
       foldPath: this.folded_ !== false ? this.spinePath().map((i) => (label ? label(i, tree) : String(tree.key(i)))) : [],
