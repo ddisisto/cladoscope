@@ -690,6 +690,20 @@ describe('one focus', () => {
     expect(key(other.view.focus)).not.toBe('r');
   });
 
+  it('keeps a wheel gesture begun over its title the page’s until the wheel rests', () => {
+    const { view, canvas } = makeView(tree, { title: 'Tree' });
+    const deltas: number[] = [];
+    view.on('titlewheel', (e) => deltas.push(e.delta));
+    const wheel = (at: [number, number], timeStamp: number) => canvas.dispatch('wheel', { deltaY: -50, deltaX: 0, deltaMode: 0, clientX: at[0], clientY: at[1], timeStamp });
+    wheel([12, 12], 1000);
+    // The element shrinks under the pointer, which is now off the title, mid-gesture.
+    wheel([200, 200], 1100);
+    wheel([200, 200], 1200);
+    expect(deltas).toEqual([-50, -50, -50]);
+    wheel([200, 200], 2000);
+    expect(deltas.length).toBe(3);
+  });
+
   it('lands a click before the first fork on the root, which is its label', async () => {
     const { other } = await two({ nearest: true });
     pointer.click(other.canvas, [12, 200]);

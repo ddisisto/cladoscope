@@ -678,8 +678,9 @@ export class Cladoscope<T = unknown> {
     const [ax, ay] = P.point(u, first), [bx, by] = P.point(u, first - 1e-3);
     if (Math.abs(by - ay) > Math.abs(bx - ax) * 1e-3 || bx === ax || ay < 0 || ay > this.height) return null;
     const clip = (x: number) => Math.max(0, Math.min(this.width, x)), gap = this.spineGap();
-    // Only a spine that runs straight from the root to a value at its tip, as a setting's does.
-    if ((n.focus === r || this.simpleFork()) && n.spine >= 0 && n.spine !== r && s.terminal[n.spine] && !this.spinePath().some((i) => s.effChildren(i).length > 1)) {
+    // Only a spine that runs straight from the root to a value at its tip, as a setting's does: not to
+    // a button at the root itself (a zero-length leaf), which leaves the title no room.
+    if ((n.focus === r || this.simpleFork()) && n.spine >= 0 && n.spine !== r && s.terminal[n.spine] && s.y[n.spine]! > s.y[r]! && !this.spinePath().some((i) => s.effChildren(i).length > 1)) {
       const x0 = clip(P.point(u, s.y[r]!)[0]), x1 = P.point(u, s.y[n.spine]!)[0], label = this.opts.label;
       const value = label ? label(n.spine, this.tree_) : String(this.tree_.key(n.spine));
       // Past the focus ring at the root, and round it wherever it's moved along.
@@ -1013,6 +1014,8 @@ export class Cladoscope<T = unknown> {
   }
 
   private onTitle(x: number, y: number): boolean {
+    // Folded, the view is only its title's row.
+    if (this.folded_ === true) return true;
     const b = this.titleBox;
     return !!b && x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1;
   }

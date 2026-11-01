@@ -132,6 +132,7 @@ export function listen(t: InputTarget, signal: AbortSignal): void {
     }
   };
 
+  let titleWheelAt = -Infinity;
   const onWheel = (e: WheelEvent): void => {
     const o = t.options;
     if (o.pointer === false) return;
@@ -139,8 +140,11 @@ export function listen(t: InputTarget, signal: AbortSignal): void {
     t.engaged();
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? cv.getBoundingClientRect().height : 1;
     const dy = e.deltaY * unit, dx = e.deltaX * unit;
-    // Over the title, the wheel is the page's: a pop-out round the view doesn't hear it either.
-    if (!e.ctrlKey && t.onTitle(...local(e)) && t.titleWheel(dy)) {
+    // Over the title, the wheel is the page's: a pop-out round the view doesn't hear it either. A
+    // gesture begun there stays the page's until the wheel rests, though the title moves from under
+    // the pointer as the element shrinks or folds.
+    if (!e.ctrlKey && (e.timeStamp - titleWheelAt < WHEEL_IDLE || t.onTitle(...local(e))) && t.titleWheel(dy)) {
+      titleWheelAt = e.timeStamp;
       e.stopPropagation();
       return;
     }

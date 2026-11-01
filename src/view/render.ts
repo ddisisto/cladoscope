@@ -121,12 +121,12 @@ export function drawScene<T>(c: CanvasRenderingContext2D, scene: Scene<T>): void
     else {
       const px = scene.titleSize ?? 10.5;
       drawLabelRing(c, sc, TITLE_INSET + 4, TITLE_INSET + px / 2);
-      if (scene.title) drawTitle(c, scene, foldedTitle(c, scene, scene.title, sc.canvasWidth - TITLE_INSET * 2 - FOLDED_RING_ROOM), presence, FOLDED_RING_ROOM);
+      if (scene.title) drawTitle(c, sc, foldedTitle(c, scene, scene.title, sc.canvasWidth - TITLE_INSET * 2 - FOLDED_RING_ROOM), presence, FOLDED_RING_ROOM);
     }
   } else {
     drawTree(c, sc);
-    if (scene.title && !drawStemTitle(c, scene, scene.title, presence) && scene.titleTop !== false) {
-      drawTitle(c, scene, scene.title, presence);
+    if (scene.title && !drawStemTitle(c, sc, scene.title, presence) && scene.titleTop !== false) {
+      drawTitle(c, sc, scene.title, presence);
       if (scene.underline && scene.titleBox) drawUnderline(c, sc, scene.titleBox, scene.underline);
     }
   }
