@@ -58,11 +58,15 @@ export interface Scene<T> {
   held?: boolean;
   /** A folded view's labels down its spine, below the root: its title rolls up through them. */
   foldPath?: string[];
+  /** A simple fork (one setting's values): folded, its title rolls up from the right (see `rollUpRight`). */
+  rollRight?: boolean;
   /**
    * The root's stem as drawn: the spine on screen before its first real fork, when it runs across
    * (left to right or back), from the canvas's edge to the fork. The title sits on it when it fits.
+   * `skewer`: the spine runs straight from the root (its ring ending at `x0`) to `value` at its tip
+   * (`x1`), and the title rolls up into that label, skewered by the line, round the focus `ring`.
    */
-  stem?: { x0: number; x1: number; y: number; gap: number; skewer?: boolean } | null;
+  stem?: { x0: number; x1: number; y: number; gap: number; skewer?: boolean; value?: string; ring?: number } | null;
   /** Whether the title may fall back to the top-left corner, where it has a row of its own. */
   titleTop?: boolean;
   /** The title's size in CSS pixels. Defaults to 10.5. */
@@ -111,7 +115,9 @@ export function drawScene<T>(c: CanvasRenderingContext2D, scene: Scene<T>): void
     if (scene.title) {
       c.font = `600 ${sc.titleSize ?? 10.5}px ${sc.theme.font}`;
       const room = sc.canvasWidth - TITLE_INSET * 2 - FOLDED_RING_ROOM;
-      drawTitle(c, scene, rollUpTitle(scene.title, scene.foldPath ?? [], (t) => c.measureText(t).width, room), presence, FOLDED_RING_ROOM);
+      const width = (t: string) => c.measureText(t).width;
+      const text = scene.rollRight ? rollUpRight([scene.title, ...(scene.foldPath ?? [])], width, room) : rollUpTitle(scene.title, scene.foldPath ?? [], width, room);
+      drawTitle(c, scene, text, presence, FOLDED_RING_ROOM);
     }
   } else {
     drawTree(c, sc);
@@ -140,6 +146,20 @@ export function rollUpTitle(title: string, path: readonly string[], width: (text
     if (width(text) <= room) return text;
   }
   return steps.length ? [title, ...(steps.length > 1 ? ['…'] : []), steps[steps.length - 1]!].join(' · ') : title;
+}
+
+/**
+ * A simple fork's title rolled up from the right: as many of `steps` (outermost first, the value
+ * last) as fit in `room`, the outermost dropping first, marked with an ellipsis: `Layout · Bend ·
+ * flat`. The last step always stays.
+ */
+export function rollUpRight(steps: readonly string[], width: (text: string) => number, room: number): string {
+  const clean = steps.map((s) => s.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  for (let drop = 0; drop < clean.length; drop++) {
+    const text = [...(drop ? ['…'] : []), ...clean.slice(drop)].join(' · ');
+    if (width(text) <= room) return text;
+  }
+  return clean[clean.length - 1] ?? '';
 }
 
 /** Room before a folded view's title for its focus ring. */
@@ -196,13 +216,18 @@ function drawStemTitle<T>(c: CanvasRenderingContext2D, sc: Scene<T>, text: strin
   const px = sc.titleSize ?? 10.5;
   c.save();
   c.font = `600 ${px}px ${th.font}`;
-  const w = c.measureText(text).width, room = Math.abs(s.x1 - s.x0);
-  if (w + STEM_PAD * 2 > room) {
+  if (s.skewer && s.value !== undefined) {
+    c.restore();
+    drawSkewered(c, sc, s, text, s.value, presence);
+    return true;
+  }
+  const room = Math.abs(s.x1 - s.x0) - STEM_PAD * 2, w = c.measureText(text).width;
+  if (w > room) {
     c.restore();
     return false;
   }
-  // Skewered: from the root along the line, the value at the far tip; underlined: centred above it.
-  const x = s.skewer ? (s.x1 > s.x0 ? s.x0 : s.x0 - w) : (s.x0 + s.x1) / 2 - w / 2, y = s.skewer ? s.y + px / 2 - 1 : s.y - s.gap / 2 - 3;
+  // Centred just above the line, which underlines it.
+  const x = (s.x0 + s.x1) / 2 - w / 2, y = s.y - s.gap / 2 - 3;
   c.textAlign = 'left';
   c.textBaseline = 'bottom';
   c.lineJoin = 'round';
@@ -214,6 +239,58 @@ function drawStemTitle<T>(c: CanvasRenderingContext2D, sc: Scene<T>, text: strin
   c.restore();
   if (sc.titleBox !== undefined) sc.titleBox = { x0: x - 4, y0: y - px - 4, x1: x + w + 4, y1: s.y + s.gap / 2 + 4 };
   return true;
+}
+
+/** The gap between a tip and its label, and round a focus ring, in CSS pixels. */
+const TIP_GAP = 7;
+const RING_GAP = 9;
+
+// A spine straight from the root to a value: one label on the line, the title rolled up into the
+// value's from the right (`Bend · circle`), the title dropping first where there's no room. It ends
+// where the value's label would (past the tip, or pulled back to end inside the canvas), and keeps
+// clear of the focus ring: past it if it fits there, else before it.
+function drawSkewered<T>(c: CanvasRenderingContext2D, sc: Scene<T>, s: NonNullable<Scene<T>['stem']>, title: string, value: string, presence: number): void {
+  const th = sc.theme, px = sc.titleSize ?? 10.5, d = s.x1 >= s.x0 ? 1 : -1, W = sc.canvasWidth;
+  const titleFont = `600 ${px}px ${th.font}`, valueFont = `600 11px ${th.monoFont}`;
+  const width = (t: string, f: string) => ((c.font = f), c.measureText(t).width);
+  const wv = width(value, valueFont), sep = ' · ';
+  // Positions along the spine's direction, so one rule serves both ways.
+  const at = (x: number) => d * x, end = Math.min(at(s.x1) + TIP_GAP + wv, d > 0 ? W - 4 : -4), start = at(s.x0);
+  const spans = s.ring === undefined ? [[start, end]] : [[at(s.ring) + RING_GAP, end], [start, Math.min(end, at(s.ring) - RING_GAP)]];
+  const prefixes = [title + sep, '…' + sep, ''];
+  let pick: { b: number; prefix: string; split?: number } | null = null;
+  // The focus ring between them where both fit either side of it, as a roll-up's markers are:
+  // `Bend ◉ circle` (opening rightwards; leftwards the label stays whole).
+  if (d > 0 && s.ring !== undefined && end - wv >= at(s.ring) + RING_GAP && at(s.ring) - RING_GAP - start >= width(title, titleFont)) pick = { b: end, prefix: title, split: at(s.ring) - RING_GAP };
+  for (const prefix of pick ? [] : prefixes) {
+    const w = width(prefix, titleFont) + wv;
+    const span = spans.find(([a, b]) => b! - a! >= w);
+    if (span) {
+      pick = { b: span[1]!, prefix };
+      break;
+    }
+  }
+  pick ??= { b: spans[0]![1]!, prefix: '' };
+  const wp = width(pick.prefix, titleFont), y = s.y + px / 2 - 1;
+  // Back to the canvas: the value ends the label in reading order, the tip side.
+  const right = d > 0 ? pick.b : -pick.b + wp + wv, xValue = right - wv;
+  const xTitle = pick.split === undefined ? xValue - wp : pick.split - wp;
+  c.save();
+  c.textAlign = 'left';
+  c.textBaseline = 'bottom';
+  c.lineJoin = 'round';
+  c.lineWidth = 5;
+  c.strokeStyle = sc.backdrop ?? th.background;
+  for (const [text, x, font, colour] of [[pick.prefix, xTitle, titleFont, mixColours(c, th.muted, th.ink, presence)], [value, xValue, valueFont, th.spine]] as const) {
+    if (!text) continue;
+    c.font = font;
+    c.strokeText(text, x, y);
+    c.fillStyle = colour;
+    c.fillText(text, x, y);
+  }
+  c.restore();
+  // The title's part is the target: a press there is a press on the title, the value stays a value.
+  if (sc.titleBox !== undefined && pick.prefix) sc.titleBox = { x0: xTitle - 4, y0: y - px - 4, x1: (pick.split === undefined ? right : xTitle + wp) + 4, y1: y + 4 };
 }
 
 function drawGlow<T>(c: CanvasRenderingContext2D, sc: Scene<T>, glow: number): void {
@@ -1000,7 +1077,8 @@ function drawLabels<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
     c.fillStyle = th.muted;
     for (const i of s.terminals) if (i !== nav.spine && labelShown(sc, i, room)) placeLabel(c, sc, i, s.y[i]!);
   }
-  if (nav.spine >= 0 && s.terminal[nav.spine]) {
+  // A skewered title carries the spine's value in its own label.
+  if (nav.spine >= 0 && s.terminal[nav.spine] && !(sc.stem?.skewer && sc.title && !sc.folded)) {
     c.font = `600 11px ${th.monoFont}`;
     c.fillStyle = th.spine;
     placeLabel(c, sc, nav.spine, s.y[nav.spine]!);
@@ -1018,6 +1096,8 @@ function drawTrail<T>(c: CanvasRenderingContext2D, sc: Scene<T>, trail: readonly
   for (const { node: i, alpha } of trail) {
     // The root's label is the title, where it is: never run out to the spine's end.
     if (!(i >= 0 && i < t.size) || i === s.root || !s.navigable(i) || sc.button?.(i)) continue;
+    // A value rolled into a skewered title is already in its label.
+    if (i === nav.spine && sc.stem?.skewer && sc.title && !sc.folded) continue;
     c.globalAlpha = alpha;
     const ep = s.effParent[i]!;
     if (s.terminal[i] || ep < 0) {

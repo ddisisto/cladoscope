@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { fromHierarchy } from '../../src/model/build.js';
 import { orderTree } from '../../src/model/order.js';
 import { simplify } from '../../src/model/simplify.js';
-import { clearSlots, rollUpParts, rollUpTitle } from '../../src/view/render.js';
+import { clearSlots, rollUpParts, rollUpRight, rollUpTitle } from '../../src/view/render.js';
 
 // Six pixels a character, like the fake DOM's canvas.
 const c = { measureText: (s: string) => ({ width: s.length * 6 }) } as unknown as CanvasRenderingContext2D;
@@ -43,6 +43,16 @@ describe('clearSlots', () => {
     expect(clearSlots(s, ix('b'), 3)).toBe(1);
     // a: d reaches, three slots on; before it is the edge.
     expect(clearSlots(s, ix('a'), 4)).toBe(3);
+  });
+});
+
+describe('rollUpRight', () => {
+  const width = (t: string) => t.length * 6;
+  it('prepends ancestors from the right while they fit, the value always staying', () => {
+    const steps = ['Main view', 'Layout', 'Bend', 'flat'];
+    expect(rollUpRight(steps, width, 1000)).toBe('Main view · Layout · Bend · flat');
+    expect(rollUpRight(steps, width, 6 * '… · Bend · flat'.length)).toBe('… · Bend · flat');
+    expect(rollUpRight(steps, width, 6)).toBe('flat');
   });
 });
 

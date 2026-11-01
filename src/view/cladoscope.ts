@@ -639,26 +639,33 @@ export class Cladoscope<T = unknown> {
     }
   }
 
+  // A simple fork: one setting's values, every child of the root a leaf. Its label stays skewered
+  // at the root and rolls up from the right (see `stem`).
+  private simpleFork(): boolean {
+    const s = this.simplified_, kids = s.effChildren(s.root);
+    return kids.length > 0 && kids.every((k) => s.effChildren(k).length === 0);
+  }
+
   // Where the title can sit on the spine, when the spine runs across (see `Scene.stem`): the root's
-  // stem, from the canvas's edge to the first fork; or, with the focus at the root and no fork
-  // between it and the spine's end, anchored at the root and skewered by the line, the value at
-  // the far tip.
-  private stem(): { x0: number; x1: number; y: number; gap: number; skewer?: boolean } | null {
+  // stem, from the canvas's edge to the first fork; or, with no fork between the root and the
+  // spine's end, skewered by the line from past the root's ring, rolled up into the value's label
+  // at the tip: with the focus at the root, or always for a simple fork.
+  private stem(): NonNullable<Scene<T>['stem']> | null {
     const s = this.simplified_, r = s.root, n = this.nav;
     if (r < 0 || r >= this.x.length) return null;
     const P = projectionFor(this.shown(), this.currentShape(), this.anchor()), u = this.x[r]!, first = s.y[this.firstFork()]!;
     const [ax, ay] = P.point(u, first), [bx, by] = P.point(u, first - 1e-3);
     if (Math.abs(by - ay) > Math.abs(bx - ax) * 1e-3 || bx === ax || ay < 0 || ay > this.height) return null;
     const clip = (x: number) => Math.max(0, Math.min(this.width, x)), gap = this.spineGap();
-    let best: { x0: number; x1: number; y: number; gap: number; skewer?: boolean } = { x0: bx < ax ? 0 : this.width, x1: clip(ax), y: ay, gap };
     // Only a spine that runs straight from the root to a value at its tip, as a setting's does.
-    if (n.focus === r && n.spine >= 0 && n.spine !== r && !this.spinePath().some((i) => s.effChildren(i).length > 1)) {
-      const x0 = clip(P.point(u, s.y[r]!)[0]), x1 = clip(P.point(u, s.y[n.spine]!)[0]);
-      // Room past the focus ring at the root.
-      const ring = Math.sign(x1 - x0) * 12;
-      if (Math.abs(x1 - x0) > Math.abs(best.x1 - best.x0)) best = { x0: x0 + ring, x1, y: ay, gap, skewer: true };
+    if ((n.focus === r || this.simpleFork()) && n.spine >= 0 && n.spine !== r && s.terminal[n.spine] && !this.spinePath().some((i) => s.effChildren(i).length > 1)) {
+      const x0 = clip(P.point(u, s.y[r]!)[0]), x1 = P.point(u, s.y[n.spine]!)[0], label = this.opts.label;
+      const value = label ? label(n.spine, this.tree_) : String(this.tree_.key(n.spine));
+      // Past the focus ring at the root, and round it wherever it's moved along.
+      const ring = n.focus === r && !n.midBranch ? {} : { ring: P.point(u, n.focusDistance)[0] };
+      return { x0: x0 + Math.sign(x1 - x0) * 12, x1, y: ay, gap, skewer: true, value, ...ring };
     }
-    return best;
+    return { x0: bx < ax ? 0 : this.width, x1: clip(ax), y: ay, gap };
   }
 
   // A click on the stem, before the first fork, lands on the root: the label. With nearest-pick,
@@ -1676,6 +1683,7 @@ export class Cladoscope<T = unknown> {
       folded: this.folded_,
       held: this.nav.spine >= 0 && this.nav.spine !== this.simplified_.root,
       foldPath: this.folded_ !== false ? this.spinePath().map((i) => (label ? label(i, tree) : String(tree.key(i)))) : [],
+      rollRight: this.simpleFork(),
       titleBox: null,
     };
     drawScene(c, scene);
