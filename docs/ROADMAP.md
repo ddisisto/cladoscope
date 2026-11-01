@@ -6,7 +6,7 @@ What's next, in order. One line per item, linking to the design docs for detail.
 
 The page as a tree ([ui](design/ui.md#one-focus)):
 
-1. **Folding in rows:** a row's element folds to one rolled-up lane, its label over a line, working as the full element once engaged (the dial in the toolbox row) ([ui](design/ui.md#minimum-size-and-folding)).
+1. **Folding in rows, one gutter:** folding when asked in any pane, an element to one rolled-up lane, its label over a line, working as the full element once engaged (the dial: `Bend ◉ flat`); the fold's lift measured from the element's box (today the dial folds out of sight); every folded ring and edge-started stem on one page gutter ([ui](design/ui.md#minimum-size-and-folding), [lengths](design/ui.md#lengths-in-the-page-tree)).
 2. **Context menu:** a dimmed pop-up beside its target, with the options panel as *edit*, and *save*, *save as* and *load* specs; the Options section goes.
 3. **Toolbox:** the rest of the tools as views (fits and branch labels are HTML for now).
 4. **View chrome:** main's "?" for help, an optional hover box; the status bar goes.
@@ -14,6 +14,7 @@ The page as a tree ([ui](design/ui.md#one-focus)):
 ## Next
 
 - **Text on a stem:** a single-branch tree's length against its text's: a title, or notes wrapped in the branch's room ([ui](design/ui.md#lengths-in-the-page-tree)).
+- **Roots on one vertical:** the page gives each strip a root x, its camera fitting round it at its own scale, so forks line up across elements ([ui](design/ui.md#lengths-in-the-page-tree)).
 - **Growth past a pane:** the last step filling the pane; growth pushing up the stack, panes folding as elements do, to one element at full volume with the rest muted; main growing in place of the column's show-or-hide ([ui](design/ui.md#growth)).
 - **Library needs for controls:** labels on internal nodes and per-node label styling (a title-sized label first); an accessible DOM mirror (`role="tree"` or the control's role, `aria-activedescendant` following the focus; the role's standard keys win).
 - **Options tidy:** regroup as options grow (Navigation and Input split, [ui](design/ui.md#option-groups)); reach for each drawn thing, not only lanes (branches, the spine's line, lanes, labels), with labels their own thing: at the tip, or aligned at the full depth; store defaults; paste config needs the reverse of `readOptions` (options to memory entries).
@@ -27,6 +28,7 @@ The page as a tree ([ui](design/ui.md#one-focus)):
 - **Size constraints:** text size, pixels per slot and similar as options the layout and camera respect, rather than everything scaling to fit; zoom snapping to the natural scale; natural size for bent views, and under the lens, so the item pointed at is larger than those at the edge.
 - **A depth lens centred on the focus** lurches the picture when a click lands deep along a branch; the log axis sidesteps it for dials.
 - **Volume controls:** volume that rises slowly while an element is active and decays when idle; zoom as dials for text size, structural scale and volume, independent or linked. Simple to operate by default, and a mixer for whoever wants one.
+- **Construction lines in bent views:** the title's line on to the root where the view is bent, for completeness ([ui](design/ui.md#the-label-at-the-root)).
 - **Tuning by eye:** the haze's look; volumes.
 - **Volume following the pointer:** a fitted volume that tracks the pointer live rather than settling when it leaves; likely disorienting, but worth trying, and a benchmark for large trees.
 - **Camera:** geometric blending of fit-scale changes; two-finger touch pinch.
