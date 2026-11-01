@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cladoscope panes</title>
+    <style>
+      :root {
+        --bg: #eef1ef; --panel: #f9fbfa; --ink: #18211d; --muted: #5b6862; --rule: #cfd8d3;
+        font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root { --bg: #0f1312; --panel: #151a18; --ink: #e3ebe7; --muted: #93a19a; --rule: #2a3330; color-scheme: dark; }
+      }
+      body { background: var(--bg); color: var(--ink); font-size: 13px; margin: 0; padding: 12px 16px; }
+      header { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; margin-bottom: 10px; }
+      header h1 { font-size: 15px; margin: 0; }
+      label { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); }
+      output { color: var(--ink); min-width: 4ch; font-variant-numeric: tabular-nums; }
+      /* The frame stands for a window: its size is set by the sliders, and the panes fill it. */
+      #frame { border: 1px dashed var(--rule); overflow: hidden; resize: both; }
+      [data-layout="row"] { gap: 16px; }
+      [data-layout="column"] { gap: 10px; }
+      [data-title] { font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); padding: 6px 0 6px 8px; cursor: pointer; }
+      [data-state="peek"] > [data-host] { --cladoscope-background: var(--panel); background: var(--panel); border-radius: 6px; box-shadow: 0 0 0 1px var(--rule), 0 8px 24px rgb(0 0 0 / .18); }
+      .note { color: var(--muted); padding: 0 8px; line-height: 1.4; }
+      .heading { font-weight: 600; color: var(--muted); padding: 0 8px; }
+      table { border-collapse: collapse; margin-top: 10px; font-variant-numeric: tabular-nums; }
+      td, th { padding: 2px 10px 2px 0; text-align: left; }
+      th { color: var(--muted); font-weight: 500; }
+      p.help { color: var(--muted); max-width: 70ch; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Panes: lengths and volumes</h1>
+      <label>width <input id="w" type="range" min="400" max="1600" value="1000" /> <output id="wOut"></output></label>
+      <label>height <input id="h" type="range" min="150" max="1200" value="560" /> <output id="hOut"></output></label>
+      <span id="volumes"></span>
+    </header>
+    <div id="frame"></div>
+    <table id="readout"></table>
+    <p class="help">Each column is a pane of views from the options tree. A view's height is its natural height × its length × 2^(growth − volume/6), between its minimum and natural height; length 0 takes what's left. The wheel over a title grows (down) or shrinks (up) it a 6 dB step at a time, Esc steps back, and a click on a label at its root folds it. Nothing here is saved.</p>
+    <script type="module" src="./panes.ts"></script>
+  </body>
+</html>
