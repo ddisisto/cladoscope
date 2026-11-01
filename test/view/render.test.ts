@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { fromHierarchy } from '../../src/model/build.js';
 import { orderTree } from '../../src/model/order.js';
 import { simplify } from '../../src/model/simplify.js';
-import { clearSlots, rollUpParts } from '../../src/view/render.js';
+import { clearSlots, rollUpParts, rollUpTitle } from '../../src/view/render.js';
 
 // Six pixels a character, like the fake DOM's canvas.
 const c = { measureText: (s: string) => ({ width: s.length * 6 }) } as unknown as CanvasRenderingContext2D;
@@ -43,5 +43,17 @@ describe('clearSlots', () => {
     expect(clearSlots(s, ix('b'), 3)).toBe(1);
     // a: d reaches, three slots on; before it is the edge.
     expect(clearSlots(s, ix('a'), 4)).toBe(3);
+  });
+});
+
+describe('rollUpTitle', () => {
+  const width = (t: string) => t.length * 6;
+  it('runs the title on down the spine, dropping the steps nearest the root first', () => {
+    const path = ['Layout', 'Bend', '0.70'];
+    expect(rollUpTitle('Main view', path, width, 1000)).toBe('Main view · Layout · Bend · 0.70');
+    expect(rollUpTitle('Main view', path, width, 6 * 'Main view · … · Bend · 0.70'.length)).toBe('Main view · … · Bend · 0.70');
+    expect(rollUpTitle('Main view', path, width, 10)).toBe('Main view · … · 0.70');
+    expect(rollUpTitle('Page', ['Reset\npanel'], width, 1000)).toBe('Page · Reset panel');
+    expect(rollUpTitle('Page', [], width, 10)).toBe('Page');
   });
 });

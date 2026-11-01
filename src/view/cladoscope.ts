@@ -604,6 +604,13 @@ export class Cladoscope<T = unknown> {
     this.kick();
   }
 
+  // The nodes from below the root down to the spine's end.
+  private spinePath(): number[] {
+    const root = this.simplified_.root, out: number[] = [];
+    for (let i = this.nav.spine; i >= 0 && i !== root; i = this.tree_.parent(i)) out.unshift(i);
+    return out;
+  }
+
   // Hold the spine's path in the memory while idle with `lock`, and let it go otherwise.
   private relock(): void {
     const mem = this.nav.memory, t = this.tree_, sp = this.nav.spine;
@@ -1594,6 +1601,7 @@ export class Cladoscope<T = unknown> {
       title: this.opts.title || (this.folded_ !== false && this.foldTitle) || null,
       folded: this.folded_,
       held: this.nav.spine >= 0 && this.nav.spine !== this.simplified_.root,
+      foldPath: this.folded_ !== false ? this.spinePath().map((i) => (label ? label(i, tree) : String(tree.key(i)))) : [],
       titleBox: null,
     };
     drawScene(c, scene);

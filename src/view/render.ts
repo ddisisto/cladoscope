@@ -56,6 +56,8 @@ export interface Scene<T> {
   folded?: boolean | 'preview';
   /** Whether a folded view holds a thread to follow (its spine runs past the root): its ring's dot is filled. */
   held?: boolean;
+  /** A folded view's labels down its spine, below the root: its title rolls up through them. */
+  foldPath?: string[];
   /** Filled with the title's box on screen, for hit-testing. */
   titleBox?: { x0: number; y0: number; x1: number; y1: number } | null;
   /** Leaves drawn as buttons (actions, see `activate`), or null for none. */
@@ -97,7 +99,11 @@ export function drawScene<T>(c: CanvasRenderingContext2D, scene: Scene<T>): void
       c.fillRect(0, 0, sc.canvasWidth, sc.canvasHeight);
     }
     drawLabelRing(c, sc, !!scene.held);
-    if (scene.title) drawTitle(c, scene, scene.title, presence, FOLDED_RING_ROOM);
+    if (scene.title) {
+      c.font = `600 10.5px ${sc.theme.font}`;
+      const room = sc.canvasWidth - TITLE_INSET * 2 - FOLDED_RING_ROOM;
+      drawTitle(c, scene, rollUpTitle(scene.title, scene.foldPath ?? [], (t) => c.measureText(t).width, room), presence, FOLDED_RING_ROOM);
+    }
   } else {
     drawTree(c, sc);
     if (scene.title) drawTitle(c, scene, scene.title, presence);
@@ -112,6 +118,20 @@ function pastTheme(c: CanvasRenderingContext2D, th: Theme, presence: number): Th
 
 /** Where a view's title sits: inset from the canvas's top-left corner. */
 const TITLE_INSET = 8;
+
+/**
+ * A folded view's title rolled up through the labels down its spine: `Main view · Layout · Bend ·
+ * 0.70`. Too wide for `room`, the steps nearest the root drop first, marked once with an ellipsis;
+ * the title and the end stay.
+ */
+export function rollUpTitle(title: string, path: readonly string[], width: (text: string) => number, room: number): string {
+  const steps = path.map((s) => s.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  for (let drop = 0; drop < steps.length; drop++) {
+    const text = [title, ...(drop ? ['…'] : []), ...steps.slice(drop)].join(' · ');
+    if (width(text) <= room) return text;
+  }
+  return steps.length ? [title, ...(steps.length > 1 ? ['…'] : []), steps[steps.length - 1]!].join(' · ') : title;
+}
 
 /** Room before a folded view's title for its focus ring. */
 const FOLDED_RING_ROOM = 14;
