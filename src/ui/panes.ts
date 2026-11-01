@@ -231,7 +231,9 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
       box.style.flex = '0 0 auto';
       box.style.overflow = state === 'peek' ? 'visible' : 'hidden';
       // Popped up: over the neighbours, at the minimum, the label where it was.
-      if (state === 'peek') Object.assign(hs, { position: 'absolute', top: '0', left: '0', right: '0', zIndex: '10', ...(b.frozen ? { height: `${minOf(b)}px` } : {}) });
+      // An HTML element's title is its own, above the host: the host pops up below it.
+      const title = b.view ? 0 : (box.firstElementChild as HTMLElement | null)?.hasAttribute('data-title') ? (box.firstElementChild as HTMLElement).offsetHeight : 0;
+      if (state === 'peek') Object.assign(hs, { position: 'absolute', top: `${title}px`, left: '0', right: '0', zIndex: '10', ...(b.frozen ? { height: `${minOf(b)}px` } : {}) });
       else Object.assign(hs, { position: 'relative', top: '', left: '', right: '', zIndex: '', ...(b.frozen ? { height: b.frozenPx } : {}) });
     }
     if (state === 'open') box.style.flex = flex(b.node.size, true);
