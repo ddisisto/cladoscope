@@ -682,8 +682,11 @@ describe('one focus', () => {
   it('engages on a press on its title, picking nothing', async () => {
     // Picking the nearest branch, a click anywhere else would pick something.
     const { other } = await two({ title: 'Tree', nearest: true });
+    // Idle, it's drawn as the past, and its title is still the target.
+    let pressed = 0;
+    other.view.on('titlepress', () => pressed++);
     pointer.click(other.canvas, [12, 12]);
-    expect([other.view.active, key(other.view.focus)]).toEqual([true, 'r']);
+    expect([other.view.active, key(other.view.focus), pressed]).toEqual([true, 'r', 1]);
     other.view.setOptions({ title: '' });
     await settle();
     pointer.click(other.canvas, [12, 200]);

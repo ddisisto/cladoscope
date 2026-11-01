@@ -692,6 +692,15 @@ export class Cladoscope<T = unknown> {
     return stem ? { x0: clip(P.point(u, -stem)[0]), x1: clip(ax), y: ay, gap } : null;
   }
 
+  // A stem that doesn't run across, turned to lie under a title at the top-left, in pixels (0 for an
+  // unstemmed root), or null for none: one rule whichever way the spine runs (see `Scene.underline`).
+  // Only in a strip, and not where the root is at the bottom.
+  private turnedStem(): number | null {
+    const o = this.opts.orientation ?? 'down', title = this.opts.title || (this.folded_ !== false && this.foldTitle);
+    if (!title || this.sc.bend >= STRIP || o === 'up' || this.simplified_.root < 0 || this.stem()) return null;
+    return this.tree_.length(this.simplified_.root) * DEPTH_PX / this.longestBranch();
+  }
+
   // A click on the stem, before the first fork, lands on the root: the label. With nearest-pick,
   // anywhere before the fork's depth does.
   private onStem(x: number, y: number): boolean {
@@ -1722,10 +1731,10 @@ export class Cladoscope<T = unknown> {
       titleSize: this.opts.titleSize ?? TITLE_PX,
       stem: this.stem(),
       stemLength: this.stemLength(this.sc.bend),
-      underline: this.folded_ === false && this.opts.title && this.sc.bend < STRIP && (this.opts.orientation ?? 'down') === 'down' ? this.tree_.length(this.simplified_.root) * DEPTH_PX / this.longestBranch() : 0,
+      underline: this.turnedStem(),
       folded: this.folded_,
       held: this.nav.spine >= 0 && this.nav.spine !== this.simplified_.root,
-      foldPath: this.folded_ !== false ? this.spinePath().map((i) => (label ? label(i, tree) : String(tree.key(i)))) : [],
+      foldPath: this.folded_ === true ? this.spinePath().map((i) => (label ? label(i, tree) : String(tree.key(i)))) : [],
       rollRight: this.simpleFork(),
       titleBox: null,
     };

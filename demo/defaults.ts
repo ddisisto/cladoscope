@@ -40,6 +40,7 @@ export const DEFAULTS: [string, string][] = [
   ['dial/layout/depthAxis', 'dial/layout/depthAxis/log'],
   ['dial/layout/order', 'dial/layout/order/insertion'],
   ['dial/camera/follow', 'dial/camera/follow/false'],
+  ['dial/camera/pan', 'dial/camera/pan/false'],
   ['dial/camera/panAcross', 'dial/camera/panAcross/true'],
   ['dial/navigation/midBranch', 'dial/navigation/midBranch/true'],
   ['dial/navigation/trace', 'dial/navigation/trace/false'],

@@ -70,8 +70,12 @@ export interface Scene<T> {
    */
   /** The root's stem, as a distance before it: the spine runs on along it, in place of a short stub. */
   stemLength?: number;
-  /** An upright spine's stem, in pixels, turned to lie under the title at the top-left in place of the stub; 0 or unset for none. */
-  underline?: number;
+  /**
+   * A stem that doesn't run across, in pixels (0 for an unstemmed root), turned to lie under the
+   * title at the top-left in place of the stub, with a construction line on to the root; unset or
+   * null for none.
+   */
+  underline?: number | null;
   stem?: { x0: number; x1: number; y: number; gap: number; skewer?: boolean; value?: string; ring?: number } | null;
   /** Whether the title may fall back to the top-left corner, where it has a row of its own. */
   titleTop?: boolean;
@@ -122,14 +126,18 @@ export function drawScene<T>(c: CanvasRenderingContext2D, scene: Scene<T>): void
       const px = scene.titleSize ?? 10.5;
       drawLabelRing(c, sc, TITLE_INSET + 4, TITLE_INSET + px / 2);
       if (scene.title) drawTitle(c, sc, foldedTitle(c, scene, scene.title, sc.canvasWidth - TITLE_INSET * 2 - FOLDED_RING_ROOM), presence, FOLDED_RING_ROOM);
+      // Its stem turned under it, as open; the connection to the tree only while the tree shows.
+      if (scene.underline != null && sc.titleBox) drawUnderline(c, sc, sc.titleBox, scene.underline, scene.folded === 'preview');
     }
   } else {
     drawTree(c, sc);
     if (scene.title && !drawStemTitle(c, sc, scene.title, presence) && scene.titleTop !== false) {
       drawTitle(c, sc, scene.title, presence);
-      if (scene.underline && scene.titleBox) drawUnderline(c, sc, scene.titleBox, scene.underline);
+      if (scene.underline != null && sc.titleBox) drawUnderline(c, sc, sc.titleBox, scene.underline, true);
     }
   }
+  // The past's scene is a copy: the title's box is the view's either way.
+  if (sc !== scene) scene.titleBox = sc.titleBox ?? null;
   if (scene.glow) drawGlow(c, scene, scene.glow);
 }
 
@@ -267,23 +275,27 @@ function drawFoldedStem<T>(c: CanvasRenderingContext2D, sc: Scene<T>, s: NonNull
   if (sc.titleBox !== undefined) sc.titleBox = { x0: Math.min(ring - 6, x0 - 4), y0: s.y - px / 2 - 4, x1: Math.max(ring + 6, x0 + w + 4), y1: s.y + px / 2 + 4 };
 }
 
-/** The radius of an upright stem's bend into the title's underline, at most. */
+/** The radius of a turned stem's bend into the root, at most. */
 const BEND_PX = 6;
 
-// An upright stem turned to lie under the title, as a stem that runs across lies under its title:
-// solid for its length from the title's start, then on round a bend and down to the root, dashed
-// and dimmer, since that stretch isn't length, only the connection to the tree it heads.
-function drawUnderline<T>(c: CanvasRenderingContext2D, sc: Scene<T>, b: { x0: number; y1: number }, px: number): void {
+// A stem that doesn't run across, turned to lie under the title, as a stem that runs across lies
+// under its title: solid for its length from the title's start, then, with `connect`, on to the
+// root, dashed and dimmer, since that stretch isn't length, only the connection to the tree it
+// heads. It turns once, to arrive along the depth axis: across and then down into an upright
+// spine's root, down and then in to one that opens sideways.
+function drawUnderline<T>(c: CanvasRenderingContext2D, sc: Scene<T>, b: { x0: number; y1: number }, px: number, connect: boolean): void {
   const s = sc.simplified;
   if (s.root < 0) return;
   const [rx, ry] = sc.projection.point(sc.x[s.root]!, 0), x = b.x0 + 4, y = b.y1 - 2, d = rx >= x ? 1 : -1;
-  const r = Math.min(BEND_PX, Math.max(0, (ry - y) / 2), Math.abs(rx - x) / 2);
+  const [ox] = sc.projection.outward(sc.x[s.root]!), sideways = Math.abs(ox) > 0.5;
+  // Upright, the solid stretch stops short of the bend; sideways, the line leaves it going down.
+  const solid = sideways ? px : Math.min(px, Math.max(0, Math.abs(rx - x) - BEND_PX)) || px;
   c.save();
   c.lineCap = 'round';
   c.lineJoin = 'round';
   c.strokeStyle = sc.theme.spine;
   c.lineWidth = 2.4 * (sc.draw.weight ?? 1);
-  if (ry > y + 2) {
+  if (connect && ry > y + 2) {
     // A construction line: a hairline in square-ended dashes, faint.
     c.save();
     c.setLineDash([5, 3]);
@@ -291,17 +303,27 @@ function drawUnderline<T>(c: CanvasRenderingContext2D, sc: Scene<T>, b: { x0: nu
     c.lineWidth = 1;
     c.globalAlpha = 0.4;
     c.beginPath();
-    c.moveTo(x, y);
-    c.lineTo(rx - d * r, y);
-    c.arcTo(rx, y, rx, y + r, r);
+    const x1 = x + d * solid;
+    c.moveTo(x1, y);
+    if (sideways) {
+      const r = Math.min(BEND_PX, Math.abs(ry - y) / 2, Math.abs(rx - x1) / 2);
+      c.lineTo(x1, ry - r);
+      c.arcTo(x1, ry, x1 + d * r, ry, r);
+    } else {
+      const r = Math.min(BEND_PX, (ry - y) / 2, Math.abs(rx - x1) / 2);
+      c.lineTo(rx - d * r, y);
+      c.arcTo(rx, y, rx, y + r, r);
+    }
     c.lineTo(rx, ry);
     c.stroke();
     c.restore();
   }
-  c.beginPath();
-  c.moveTo(x, y);
-  c.lineTo(x + d * Math.min(px, Math.abs(rx - x) - r || px), y);
-  c.stroke();
+  if (solid > 0) {
+    c.beginPath();
+    c.moveTo(x, y);
+    c.lineTo(x + d * solid, y);
+    c.stroke();
+  }
   c.restore();
 }
 
@@ -670,7 +692,7 @@ function drawTree<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
     }
     const o = P.outward(x[a]!);
     // A stub above the root, unless it has a stem, drawn on its own.
-    if (!sc.stemLength && !sc.underline) {
+    if (!sc.stemLength && sc.underline == null) {
       P.point(x[a]!, 0, pt);
       p.lineTo(pt[0] - o[0] * 18, pt[1] - o[1] * 18);
     }
