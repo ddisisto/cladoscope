@@ -97,6 +97,15 @@ describe('panes', () => {
     expect(half.cap()).toBe(`${half.n / 2}px`);
   });
 
+  it('shrink a view towards its minimum before anything folds', () => {
+    const container = new FakeElement({ width: 300, height: 300 });
+    const p = panes(container as unknown as HTMLElement, { layout: 'column', children: [
+      { id: 'x', length: 1, min: 40, make: (host) => sizedView(host, 'x') },
+      { id: 'y', size: 'fill', min: 80, make: (host) => new Cladoscope(host, tree(), { title: 'y' }) },
+    ] });
+    expect([p.folded('x'), p.folded('y'), hostOf(container, 0).style.maxHeight]).toEqual([false, false, '220px']);
+  });
+
   it('give a flex view what the column leaves, and fold others only once it’s at its minimum', () => {
     const make = (height: number) => {
       const page = new Page(), container = new FakeElement({ width: 300, height }), views: Cladoscope<Node>[] = [];

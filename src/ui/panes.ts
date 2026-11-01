@@ -382,9 +382,12 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
       const gap = parseFloat(getComputedStyle(el).rowGap) || 0, room = el.clientHeight - gap * Math.max(0, kids.length - 1);
       const mine = kids.flatMap(([c]) => (isPane(c) ? [] : [byId.get(c.id)!]));
       const want = new Map(mine.map((b) => [b, b.pinned === 'folded' ? 'folded' : 'open'] as [Built, 'open' | 'folded']));
-      // Panes inside take what they take; only elements fold here.
+      // Panes inside take what they take; only elements fold here. Open elements count at their
+      // least (a sized view's minimum, or its natural height if that's less), so every one shrinks
+      // to it before any folds.
+      const least = (b: Built) => (sized(b) ? Math.min(minOf(b), b.view!.naturalHeight!) : need(b));
       let total = kids.reduce((t, [c, e]) => t + (isPane(c) ? e.offsetHeight : 0), 0);
-      for (const b of mine) total += want.get(b) === 'folded' ? folded(b) : need(b);
+      for (const b of mine) total += want.get(b) === 'folded' ? folded(b) : least(b);
       // The lowest level folds first; on a tie, the furthest from the active element, then the
       // later. A grown element folds only after the rest.
       const far = (b: Built) => (at < 0 ? 0 : Math.abs(all.indexOf(b) - at));
@@ -394,7 +397,7 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
         .sort((a, b) => grown(a) - grown(b) || level(a) - level(b) || far(b) - far(a) || all.indexOf(b) - all.indexOf(a));
       for (const b of order) {
         if (total <= room) break;
-        total -= need(b) - folded(b);
+        total -= least(b) - folded(b);
         want.set(b, 'folded');
       }
       for (const b of mine) {
@@ -402,17 +405,19 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
         if (w === 'open') set(b, 'open');
         else if (b.state === 'open') set(b, b.over ? 'peek' : 'folded');
       }
-      // Still short (the open ones held open), grown views give back their growth, down to their minimum.
-      for (const b of mine) {
-        if (total <= room) break;
-        if (b.state !== 'open' || !(b.growth > 0)) continue;
-        const cut = Math.min(total - room, need(b) - minOf(b));
-        b.host.style.maxHeight = `${need(b) - cut}px`;
-        total -= cut;
+      // What's left goes to the open sized views, up to their share: the grown first, then the
+      // highest level, then the nearest the active element; flex views share the rest, up to their
+      // natural height.
+      let left = Math.max(0, room - total);
+      const open = mine.filter((b) => b.state === 'open' && sized(b));
+      const shares = open.filter((b) => !flexy(b)).sort((a, b) => grown(b) - grown(a) || level(b) - level(a) || far(a) - far(b) || all.indexOf(a) - all.indexOf(b));
+      for (const b of shares) {
+        const give = Math.min(left, need(b) - least(b));
+        b.host.style.maxHeight = `${least(b) + give}px`;
+        left -= give;
       }
-      // What's left is shared by the open flex views, up to their natural height.
-      const takers = mine.filter((b) => b.state === 'open' && flexy(b));
-      for (const b of takers) b.host.style.maxHeight = `${Math.min(b.view!.naturalHeight!, minOf(b) + Math.max(0, room - total) / takers.length)}px`;
+      const takers = open.filter(flexy);
+      for (const b of takers) b.host.style.maxHeight = `${Math.min(b.view!.naturalHeight!, least(b) + left / takers.length)}px`;
     };
     fit(root, rootEl);
   }
