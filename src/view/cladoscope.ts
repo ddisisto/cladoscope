@@ -26,7 +26,7 @@ import { listen } from './input.js';
 import { laneAt, laneOf, type Lane } from './lane.js';
 import { lensWarps, NO_LENS, type Lens, type LensWarps } from './lens.js';
 import { blendWarps, composeWarps, logWarp, type Warp } from '../layout/warp.js';
-import { buttonSize, drawScene, rollUpParts, type ButtonBox, type Scene } from './render.js';
+import { TITLE_INSET, buttonSize, drawScene, rollUpParts, type ButtonBox, type Scene } from './render.js';
 import { Tween } from './tween.js';
 import { backdropColour, resolveTheme, type Scheme, type Theme } from './theme.js';
 
@@ -472,6 +472,8 @@ export class Cladoscope<T = unknown> {
   // between 0 and 1), when the edge glow started, and the depth a parked focus left the spine at.
   private active_ = true;
   private readonly presence = new Tween<number>(1, (a, b, e) => a + (b - a) * e);
+  // How far the title still has to slide between its folded and open places: 1 at the other, 0 landed.
+  private readonly slide = new Tween<number>(0, (a, b, e) => a + (b - a) * e);
   private glowStart = -1;
   private parkedAt = NaN;
   // The title's box as last drawn, for hit-testing.
@@ -605,6 +607,20 @@ export class Cladoscope<T = unknown> {
     this.emit('activechange', { active: on });
   }
 
+  /**
+   * Where the title sits, in CSS pixels from the canvas's top: the middle of the line it lies on,
+   * the root's stem where the spine runs across, or the top-left corner's row. Folded, a page shows
+   * this row (see `panes`).
+   */
+  get titleY(): number {
+    return this.stem()?.y ?? TITLE_INSET + (this.opts.titleSize ?? TITLE_PX) / 2;
+  }
+
+  /** How long a transition takes, in milliseconds: `duration`, or 0 with reduced motion. */
+  get transitionTime(): number {
+    return this.duration;
+  }
+
   /** Whether the view is folded to its title (see `setFolded`), popped up or not. */
   get folded(): boolean {
     return this.folded_ !== false;
@@ -622,6 +638,11 @@ export class Cladoscope<T = unknown> {
     if ((title ?? '') !== this.foldTitle) this.kick();
     this.foldTitle = title ?? '';
     if (on === this.folded_) return;
+    // Between open and folded the title slides from one place to the other; popping up moves nothing.
+    if ((on === false) !== (this.folded_ === false)) {
+      this.slide.value = 1;
+      this.slide.to(0, performance.now(), this.duration);
+    }
     this.folded_ = on;
     this.setHover(-1);
     this.setGhost(-1, true);
@@ -1621,6 +1642,7 @@ export class Cladoscope<T = unknown> {
     for (const tween of [this.layoutTween, this.lensTween, this.camTween]) if (tween.tick(now)) more = true;
     if (this.heightTween.tick(now)) more = true;
     if (this.presence.tick(now)) more = true;
+    if (this.slide.tick(now)) more = true;
     if (this.glowStart >= 0) {
       if (now - this.glowStart < GLOW_MS) more = true;
       else this.glowStart = -1;
@@ -1690,11 +1712,12 @@ export class Cladoscope<T = unknown> {
       frame: this.frame(this.sc.bend),
       backdrop: (this.backdrop ||= backdropColour(c, this.container, this.theme.background, resolveTheme(null, this.opts.scheme).background)),
       presence: this.presence.value,
+      slide: this.slide.value,
       glow: this.glowStart >= 0 ? 1 - Math.min(1, (performance.now() - this.glowStart) / GLOW_MS) : 0,
       title: this.opts.title || this.foldTitle || null,
       titleTop: !!this.opts.title || this.folded_ !== false,
       titleSize: this.opts.titleSize ?? TITLE_PX,
-      stem: this.folded_ === false ? this.stem() : null,
+      stem: this.stem(),
       stemLength: this.stemLength(this.sc.bend),
       underline: this.folded_ === false && this.opts.title && this.sc.bend < STRIP && (this.opts.orientation ?? 'down') === 'down' ? this.tree_.length(this.simplified_.root) * DEPTH_PX / this.longestBranch() : 0,
       folded: this.folded_,

@@ -6,10 +6,9 @@ What's next, in order. One line per item, linking to the design docs for detail.
 
 The page as a tree ([ui](design/ui.md#one-focus)):
 
-1. **Folded labels on the stem:** folded, the label lies over its stem and the box shrinks to it where it sits; unfolding slides the label along the stem's line to its place as the threads self-align, one continuous transition ([ui](design/ui.md#the-label-at-the-root)).
-2. **Context menu:** a dimmed pop-up beside its target, with the options panel as *edit*, and *save*, *save as* and *load* specs; the Options section goes.
-3. **Toolbox:** the rest of the tools as views (fits and branch labels are HTML for now).
-4. **View chrome:** main's "?" for help, an optional hover box; the status bar goes.
+1. **Context menu:** a dimmed pop-up beside its target, with the options panel as *edit*, and *save*, *save as* and *load* specs; the Options section goes.
+2. **Toolbox:** the rest of the tools as views (fits and branch labels are HTML for now).
+3. **View chrome:** main's "?" for help, an optional hover box; the status bar goes.
 
 ## Next
 

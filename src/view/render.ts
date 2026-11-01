@@ -54,6 +54,8 @@ export interface Scene<T> {
    * popped up, the tree drawn below and the focus ring still at the title.
    */
   folded?: boolean | 'preview';
+  /** How far a title on a stem still has to slide from its place folded or open to the other's: 1 there, 0 landed. */
+  slide?: number;
   /** Whether a folded view holds a thread to follow (its spine runs past the root): its ring's dot is filled. */
   held?: boolean;
   /** A folded view's labels down its spine, below the root: its title rolls up through them. */
@@ -115,13 +117,11 @@ export function drawScene<T>(c: CanvasRenderingContext2D, scene: Scene<T>): void
       c.fillStyle = sc.theme.background;
       c.fillRect(0, 0, sc.canvasWidth, sc.canvasHeight);
     }
-    drawLabelRing(c, sc, !!scene.held, scene.titleSize ?? 10.5);
-    if (scene.title) {
-      c.font = `600 ${sc.titleSize ?? 10.5}px ${sc.theme.font}`;
-      const room = sc.canvasWidth - TITLE_INSET * 2 - FOLDED_RING_ROOM;
-      const width = (t: string) => c.measureText(t).width;
-      const text = scene.rollRight ? rollUpRight([scene.title, ...(scene.foldPath ?? [])], width, room) : rollUpTitle(scene.title, scene.foldPath ?? [], width, room);
-      drawTitle(c, scene, text, presence, FOLDED_RING_ROOM);
+    if (scene.stem && scene.title) drawFoldedStem(c, sc, scene.stem, scene.title, presence);
+    else {
+      const px = scene.titleSize ?? 10.5;
+      drawLabelRing(c, sc, TITLE_INSET + 4, TITLE_INSET + px / 2);
+      if (scene.title) drawTitle(c, scene, foldedTitle(c, scene, scene.title, sc.canvasWidth - TITLE_INSET * 2 - FOLDED_RING_ROOM), presence, FOLDED_RING_ROOM);
     }
   } else {
     drawTree(c, sc);
@@ -139,7 +139,7 @@ function pastTheme(c: CanvasRenderingContext2D, th: Theme, presence: number): Th
 }
 
 /** Where a view's title sits: inset from the canvas's top-left corner. */
-const TITLE_INSET = 8;
+export const TITLE_INSET = 8;
 
 /**
  * A folded view's title rolled up through the labels down its spine: `Main view · Layout · Bend ·
@@ -172,11 +172,19 @@ export function rollUpRight(steps: readonly string[], width: (text: string) => n
 /** Room before a folded view's title for its focus ring. */
 const FOLDED_RING_ROOM = 14;
 
+// A folded view's title, rolled up through its spine to fit `room`: from the right for a simple fork.
+function foldedTitle<T>(c: CanvasRenderingContext2D, sc: Scene<T>, title: string, room: number): string {
+  c.font = `600 ${sc.titleSize ?? 10.5}px ${sc.theme.font}`;
+  const width = (t: string) => c.measureText(t).width;
+  return sc.rollRight ? rollUpRight([title, ...(sc.foldPath ?? [])], width, room) : rollUpTitle(title, sc.foldPath ?? [], width, room);
+}
+
 // A folded view's focus ring, where the title starts, since the title is the root and the tree
 // below it is folded away: its dot filled if there's a thread to follow, hollow if not.
-function drawLabelRing<T>(c: CanvasRenderingContext2D, sc: Scene<T>, held: boolean, px: number): void {
-  const th = sc.theme, x = TITLE_INSET + 4, y = TITLE_INSET + px / 2;
+function drawLabelRing<T>(c: CanvasRenderingContext2D, sc: Scene<T>, x: number, y: number, alpha = 1): void {
+  const th = sc.theme, held = !!sc.held;
   c.save();
+  c.globalAlpha = alpha;
   c.fillStyle = th.background;
   c.strokeStyle = th.spine;
   c.lineWidth = 2;
@@ -211,6 +219,52 @@ function drawTitle<T>(c: CanvasRenderingContext2D, sc: Scene<T>, text: string, p
   c.restore();
   // A folded view's ring is part of its title.
   if (sc.titleBox !== undefined) sc.titleBox = { x0: x - 4 - indent, y0: y - 4, x1: x + w + 4, y1: y + px + 4 };
+}
+
+// Folded on a stem that runs across: the label lies over the line, not above it, the ring at its
+// start and the title rolled up after it, the line running on under it to the first fork. A
+// skewered one (a simple fork's, or a spine straight to a value) keeps its face, the ring at the root.
+// Where a title on a stem sits folded, from where it sits open: past the ring, and down onto the
+// line from just above it.
+function foldShift(s: { x0: number; x1: number; gap: number }, px: number): { dx: number; dy: number } {
+  return { dx: FOLDED_RING_ROOM * (s.x1 >= s.x0 ? 1 : -1), dy: s.gap / 2 + 3 + px / 2 };
+}
+
+function drawFoldedStem<T>(c: CanvasRenderingContext2D, sc: Scene<T>, s: NonNullable<Scene<T>['stem']>, title: string, presence: number): void {
+  const th = sc.theme, px = sc.titleSize ?? 10.5, d = s.x1 >= s.x0 ? 1 : -1, W = sc.canvasWidth;
+  const start = s.skewer ? s.x0 - 12 * d : s.x0, ring = start + (s.skewer ? 0 : 4 * d);
+  c.save();
+  c.strokeStyle = th.spine;
+  c.lineCap = 'round';
+  c.lineWidth = 2 * (sc.draw.weight ?? 1);
+  c.beginPath();
+  c.moveTo(start, s.y);
+  c.lineTo(s.x1, s.y);
+  c.stroke();
+  c.restore();
+  const e = sc.slide ?? 0;
+  drawLabelRing(c, sc, ring, s.y, 1 - e);
+  if (s.skewer && s.value !== undefined) {
+    const { ring: _ring, ...rest } = s;
+    drawSkewered(c, sc, rest, title, s.value, presence);
+    return;
+  }
+  // Rolled up into the room past the ring, towards the canvas's edge the stem runs to.
+  const x = ring + (FOLDED_RING_ROOM - 4) * d, room = d > 0 ? W - TITLE_INSET - x : x - TITLE_INSET;
+  const text = foldedTitle(c, sc, title, room), w = c.measureText(text).width, x0 = d > 0 ? x : x - w;
+  // Sliding down onto the line from its open place, as it folds.
+  const shift = foldShift(s, px), tx = x0 - e * shift.dx, ty = s.y - e * shift.dy;
+  c.save();
+  c.textAlign = 'left';
+  c.textBaseline = 'middle';
+  c.lineJoin = 'round';
+  c.lineWidth = 5;
+  c.strokeStyle = sc.backdrop ?? th.background;
+  c.strokeText(text, tx, ty);
+  c.fillStyle = mixColours(c, th.muted, th.ink, presence);
+  c.fillText(text, tx, ty);
+  c.restore();
+  if (sc.titleBox !== undefined) sc.titleBox = { x0: Math.min(ring - 6, x0 - 4), y0: s.y - px / 2 - 4, x1: Math.max(ring + 6, x0 + w + 4), y1: s.y + px / 2 + 4 };
 }
 
 /** The radius of an upright stem's bend into the title's underline, at most. */
@@ -264,7 +318,9 @@ function drawStemTitle<T>(c: CanvasRenderingContext2D, sc: Scene<T>, text: strin
     return true;
   }
   // From the stem's start, just above the line, which underlines it, as an upright stem turned does.
-  const w = c.measureText(text).width, x = s.x1 >= s.x0 ? s.x0 : s.x0 - w, y = s.y - s.gap / 2 - 3;
+  const w = c.measureText(text).width, e = sc.slide ?? 0, shift = foldShift(s, px);
+  // Rising from its folded place on the line, as it unfolds.
+  const x = (s.x1 >= s.x0 ? s.x0 : s.x0 - w) + e * shift.dx, y = s.y - s.gap / 2 - 3 + e * shift.dy;
   c.textAlign = 'left';
   c.textBaseline = 'bottom';
   c.lineJoin = 'round';
@@ -1125,7 +1181,7 @@ function drawLabels<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
     for (const i of s.terminals) if (i !== nav.spine && labelShown(sc, i, room)) placeLabel(c, sc, i, s.y[i]!);
   }
   // A skewered title carries the spine's value in its own label.
-  if (nav.spine >= 0 && s.terminal[nav.spine] && !(sc.stem?.skewer && sc.title && !sc.folded)) {
+  if (nav.spine >= 0 && s.terminal[nav.spine] && !(sc.stem?.skewer && sc.title)) {
     c.font = `600 11px ${th.monoFont}`;
     c.fillStyle = th.spine;
     placeLabel(c, sc, nav.spine, s.y[nav.spine]!);
@@ -1144,7 +1200,7 @@ function drawTrail<T>(c: CanvasRenderingContext2D, sc: Scene<T>, trail: readonly
     // The root's label is the title, where it is: never run out to the spine's end.
     if (!(i >= 0 && i < t.size) || i === s.root || !s.navigable(i) || sc.button?.(i)) continue;
     // A value rolled into a skewered title is already in its label.
-    if (i === nav.spine && sc.stem?.skewer && sc.title && !sc.folded) continue;
+    if (i === nav.spine && sc.stem?.skewer && sc.title) continue;
     c.globalAlpha = alpha;
     const ep = s.effParent[i]!;
     if (s.terminal[i] || ep < 0) {

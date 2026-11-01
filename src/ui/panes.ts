@@ -57,6 +57,12 @@ export interface PaneView {
   readonly options: { readonly title?: string; readonly size?: string };
   /** Its height at natural size with no cap (see `Cladoscope.naturalHeight`). */
   readonly naturalHeight?: number;
+  /** Where its title's line runs, from its top (see `Cladoscope.titleY`): a folded box shows that row. */
+  readonly titleY?: number;
+  /** Measure its container again, after a change of size it must see now (see `Cladoscope.resize`). */
+  resize?(): void;
+  /** How long its transitions take, in milliseconds: folding and unfolding take as long. */
+  readonly transitionTime?: number;
   readonly simplified: { readonly root: number };
   readonly tree: { children(i: number): readonly number[] };
   setFolded(on: boolean | 'preview', title?: string): void;
@@ -109,6 +115,8 @@ export interface PanesOptions {
 
 /** A folded element's height: its title's row, for a title of the default size. */
 const FOLDED_PX = 26;
+/** Where a view draws a title at its top-left, from its top (see `TITLE_INSET` in the renderer). */
+const TITLE_TOP = 8;
 const TITLE_PX = 10.5;
 
 /**
@@ -255,6 +263,9 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
     return (v.tree.children(s.root).length + EXTRA_LANES) * LANE_PX + title + 16;
   }
   const folded = (b: Built) => FOLDED_PX + b.titlePx - TITLE_PX;
+  // How far a folded view's content is lifted, so its title's line sits in the folded row where a
+  // title at the top-left would: the box shrinks to the label where it sits, on its stem.
+  const lift = (b: Built) => (b.view?.titleY === undefined ? 0 : Math.max(0, Math.round(b.view.titleY - TITLE_TOP - b.titlePx / 2)));
   // A view sized by the page: a natural-sized one, which reports its natural height.
   const sized = (b: Built) => (b.node.size ?? 'natural') === 'natural' && b.view?.options.size === 'natural' && b.view.naturalHeight !== undefined;
   const flexy = (b: Built) => sized(b) && b.length === 0;
@@ -270,7 +281,7 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
 
   const set = (b: Built, state: State) => {
     if (state === b.state) return;
-    const { box, host } = b;
+    const { box, host } = b, before = { height: box.offsetHeight, top: host.style.top || '0px' };
     if (b.state === 'open' && !host.style.height) {
       // Keep the view's size while folded, so unfolding is immediate.
       host.style.height = b.frozenPx = `${host.offsetHeight}px`;
@@ -295,11 +306,27 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
       // Popped up: over the neighbours, at the minimum, the label where it was.
       // An HTML element's title is its own, above the host: the host pops up below it.
       const title = b.view ? 0 : (box.firstElementChild as HTMLElement | null)?.hasAttribute('data-title') ? (box.firstElementChild as HTMLElement).offsetHeight : 0;
-      if (state === 'peek') Object.assign(hs, { position: 'absolute', top: `${title}px`, left: '0', right: '0', zIndex: '10', ...(b.frozen ? { height: `${minOf(b)}px` } : {}) });
-      else Object.assign(hs, { position: 'relative', top: '', left: '', right: '', zIndex: '', ...(b.frozen ? { height: b.frozenPx } : {}) });
+      if (state === 'peek') {
+        Object.assign(hs, { position: 'absolute', left: '0', right: '0', zIndex: '10', ...(b.frozen ? { height: `${minOf(b)}px` } : {}) });
+        // At its new size at once, so the label stays where it was.
+        b.view?.resize?.();
+        hs.top = `${title - lift(b)}px`;
+      } else Object.assign(hs, { position: 'relative', top: `${-lift(b)}px`, left: '', right: '', zIndex: '', ...(b.frozen ? { height: b.frozenPx } : {}) });
     }
     if (state === 'open') box.style.flex = flex(b.node.size, true);
     b.view?.setFolded(state === 'open' ? false : state === 'peek' ? 'preview' : true, b.node.title);
+    animateFold(b, before);
+  };
+
+  // Folding and unfolding as one movement with the view's own: the box eases between its heights,
+  // the content between its lifts, so the title slides along its row while the tree opens or
+  // closes on either side of it, and the neighbours give or take the room as it goes.
+  const animateFold = (b: Built, before: { height: number; top: string }) => {
+    const ms = b.view?.transitionTime ?? 0, { box, host } = b;
+    if (ms <= 0 || typeof box.animate !== 'function') return;
+    const opts = { duration: ms, easing: 'cubic-bezier(0.65, 0, 0.35, 1)' };
+    box.animate([{ height: `${before.height}px`, overflow: 'hidden' }, { height: `${box.offsetHeight}px`, overflow: 'hidden' }], opts);
+    host.animate([{ top: before.top }, { top: host.style.top || '0px' }], opts);
   };
 
   // A press on the label: unfold a folded element; fold an open one with its focus there already,

@@ -138,6 +138,23 @@ describe('panes', () => {
     expect(cap()).toBe('320px');
   });
 
+  it('show a folded view’s title where it lies on its stem, and unfold it from there', async () => {
+    const container = new FakeElement({ width: 300, height: 400 });
+    let view!: Cladoscope<Node>;
+    const p = panes(container as unknown as HTMLElement, { layout: 'column', children: [
+      { id: 'x', size: 'fill', min: 80, make: (host) => (view = new Cladoscope(host, tree(), { title: 'x', orientation: 'right' })) },
+    ] });
+    p.fold('x', true);
+    await settle();
+    // The root's stem runs across the middle: the content is lifted so its line sits in the row.
+    const lift = Math.round(view.titleY - 8 - 10.5 / 2);
+    expect(lift).toBeGreaterThan(20);
+    expect(hostOf(container, 0).style.top).toBe(`${-lift}px`);
+    pointer.click(view.canvas as unknown as FakeElement, [30, view.titleY]);
+    await settle();
+    expect([p.folded('x'), hostOf(container, 0).style.top]).toEqual([false, '']);
+  });
+
   it('grow a folded element open, folding another, and step back', () => {
     const { p, state } = setup(200);
     expect(state()).toBe('open open folded');
