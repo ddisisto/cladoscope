@@ -57,9 +57,54 @@ Each group answers one question. **Navigation:** where moves go and what's remem
 | Button group | one fork of zero-length action leaves | the labels at the fork |
 | 2D grid | swept with Shift as well | |
 
+## One focus
+
+Agreed 2026-11-01, to build (see the roadmap). The page has one focus, wherever the person is working, so colour goes only where attention is.
+
+- **The active element** is the one last engaged by any input: the pointer arriving, a click or a touch, a press on its title, or keyboard focus (Tab) reaching it. Only it draws its spine in the spine colour, the **present**.
+- **Past, present and future.** Every other element draws its spine as the **past**: like the ghost, but dimmer. The ghost (`ghost`, a preview of where a click would go) is the **future**, and only the active element shows one. An element is never drawn with both a past and a future.
+- **Idle behaviour** (`idle`), what an element does when it stops being active:
+  - `park`: its focus returns to its root or fork (as the dial does now), and its spine follows choices made elsewhere live. Simple controls park: dials, the panel, the dataset.
+  - `stay`: its focus stays where it was, and its spine holds its path even when the shared memory changes under it; a brief glow round its edge shows that something changed. Engaged again, it keeps its own path, and its next choice writes the memory as usual.
+  - `lock`: as `stay`, and its path in the shared memory is locked: other views can navigate there freely, but their choices on it don't reach the memory, and the locking element glows when one is refused. Main locks. A click on the element (its title or anywhere in it) engages it and releases the lock. See [navigation](navigation.md#shared-memory-and-subtree-views).
+- **Titles:** every element has a title drawn on its canvas, a target of its own standing for its tree's root. A press on it engages the element with its focus on the existing spine (so a lost pointer track costs nothing); on an element already engaged there, it grows it (see Growth). It gives touch and the keyboard a target that means "this element".
+
+## Specs
+
+Agreed 2026-11-01. A **spec** is a named set of settings: a reference to another spec it's based on, and the settings it changes over that. The name came from a friend who saw a circle of random data and thought of character specs in video games.
+
+- **What it covers:** anything that conforms to the options API, a whole element's options or any part of them (a "subtle lens" spec applies to any element's lens). No other constraint: a spec is a reference, and whatever it describes can be rendered.
+- **Cascade:** an element's settings are its own changes, over its spec, over its pane's spec, over the panes above, over the library's defaults.
+- **Edits stay local** until saved: changing a setting after choosing a spec is a local override; *save* writes it into the spec, changing every element that uses it; *save as* makes a new spec. Save, save as and load arrive with the context menu.
+- **Self-hosting:** an element's spec is itself a setting, a fork whose leaves are the specs, with its local changes on top; *save as* adds a leaf. The good looks we have now (the panel, the dial, the dataset, the page controls) become the first specs.
+- Not to be confused with the control templates above (`navList`, `dial`, `popOut`), which are code.
+
+## Panes
+
+Agreed 2026-11-01. The window divides into **panes**: boxes of elements, described as data, drawn by the page however it likes (the demo: CSS flex). The library holds the description, resolves each element's spec through it, and keeps the one focus across all of it; it never lays out the page.
+
+```
+pane    = { layout: 'row' | 'column' | 'accordion', spec, children: [element | pane] }
+element = { id, title, tree, spec } | { id, title, html }
+```
+
+- **A pane's settings** are its spec, which its elements inherit, and its own few: the layout and a size hint per child (`natural`, `fill` or a fixed size). Sizing is left to CSS: no layout engine.
+- **Not everything is a tree:** an element can be plain HTML (text entry, pasted data, prose, errors), with a title but no focus or spine. Later the same might go inside lanes or a widened spine.
+- **Accordion** is a pane's layout, not a feature of its own: with one focus, the active element opens and the others fold to their titles. So the column never scrolls: semantic zoom beats scrollbars.
+- **Later, a pane is a tree:** as data, the description can be shown and edited in a cladoscope, its lanes the boxes. The whole project is making things that are trees into interfaces, this one included.
+
+## Growth
+
+Agreed 2026-11-01; the details of steps and volume are settled when it's built.
+
+- **Down grows, up shrinks:** the wheel (or a swipe) down over an element's title grows it, into whatever space it has or can take; up shrinks it back towards its own root. A press on the title of an element already engaged grows it one step.
+- **Steps double** its size about its anchored spine while it fits its pane; when the next step would overflow, the last step fills the pane (a fade, since the spine has to move). With a fixed volume each doubling raises it a level (6 dB, as a halving of branch length lowers one); a fitted volume grows by itself.
+- **Panes grow too:** past its pane's edge, an element asks its pane, which grows within its parent by folding its neighbours to their titles, up to the whole page. The element that wants the room asks for it; main growing replaces the title's show-or-hide of the column.
+- **The way back:** Esc and the pointer's back button (or back gesture, otherwise unused) step back one growth level; the page title restores the whole layout. At an element's minimum, back may later pass through to something else.
+
 ## The page
 
-Agreed 2026-10-30 and being built (see the roadmap): the title, Page and Dataset are built; the Toolbox and Options are still HTML. Everything on the page is a tree, and everything exists to serve the main view, so nothing takes room from it.
+Agreed 2026-10-30, and being reshaped by the sections above: the title, Page and Dataset are built; the Toolbox and Options are still HTML. Everything on the page is a tree, and everything exists to serve the main view, so nothing takes room from it.
 
 ```
 title   |  main
@@ -69,17 +114,17 @@ column  |
  ...    |
 ```
 
-- **Title:** top-left, the project's name (a logo later): a view of one zero-length action, on a transparent background. Running it shows or hides the column, so there is always a way back to it; with the column hidden it sits over main's corner, and a narrow window starts that way. It reads as a button until per-node label styling gives it a title's size.
+- **Title:** top-left, the project's name (a logo later): a view of one zero-length action, on a transparent background. Running it shows or hides the column for now (later: restores the layout, see Growth), so there is always a way back to it; with the column hidden it sits over main's corner, and a narrow window starts that way. It reads as a button until per-node label styling gives it a title's size.
 - **Main:** all the remaining width and height. Everything about it lives on it, quietly (see view chrome).
-- **Column:** a maximum width; split into sections, each a heading and one or more elements; hidden on a narrow viewport or by the title.
-  - **Page:** a row of page-level actions, a view of zero-length leaves with `activate` opening downward at its natural height, two-line labels, on the page's own background with no border: page controls, not data (Reset panel, Reset all, Copy defaults; later templates and store defaults).
-  - **Dataset:** the recipe as a tree, `dataset/` in the settings memory (so it's saved, reset and copied with the rest): **Shape** (a radio: Birth–death, Uneven rates, Bursts, Comb, Wide forks, Directory; the tests keep every generator), **Leaves** (a log slider of 19 values from 10 to 10k, tiered like the options tree: 10, 100, 1k, 10k full length; 20, 50, 200, 500, 2k, 5k a tier shorter; 15, 30, 70, 150, 300, 700, 1.5k, 3k, 7k shorter again; free input later), and **New tree** (an action, a new seed); 100 leaves of Birth–death by default. One view in a growing pop-out (see Templates), the panel's look (`midBranch` included, as in every control: see [navigation](navigation.md#moves)) with a fitted volume and no floor: about four lanes at rest (a 90 px cap), growing to twice that over the sections below while in use. Later loading (Newick, JSON hierarchy and CSV rows, by paste, upload or drop, errors with line and column, a choice of which fields become labels). The data the recipe makes is always a distinct tree, shown in main; pasted text stays HTML.
+- **Column:** a maximum width, split into sections, each a heading and one or more elements; hidden on a narrow viewport or by the title. To become a pane with an accordion layout.
+  - **Page:** a row of page-level actions, a view of zero-length leaves with `activate` opening downward at its natural height, two-line labels, on the page's own background with no border: page controls, not data (Reset panel, Reset all, Copy defaults; later specs and store defaults).
+  - **Dataset:** the recipe as a tree, `dataset/` in the settings memory (so it's saved, reset and copied with the rest): **Shape** (a radio: Birth–death, Uneven rates, Bursts, Comb, Wide forks, Directory, and later **This page**; the tests keep every generator), **Leaves** (a log slider of 19 values from 10 to 10k, tiered like the options tree: 10, 100, 1k, 10k full length; 20, 50, 200, 500, 2k, 5k a tier shorter; 15, 30, 70, 150, 300, 700, 1.5k, 3k, 7k shorter again; free input later), and **New tree** (an action, a new seed); 100 leaves of Birth–death by default. One view in a growing pop-out (see Templates), the panel's look (`midBranch` included, as in every control: see [navigation](navigation.md#moves)) with a fitted volume and no floor: about four lanes at rest (a 90 px cap), growing to twice that over the sections below while in use. Later loading (Newick, JSON hierarchy and CSV rows, by paste, upload or drop, errors with line and column, a choice of which fields become labels). The data the recipe makes is always a distinct tree, shown in main; pasted text stays HTML.
+    - **This page** as data: the page's own description (panes, elements, specs, settings) as a tree in main, a snapshot taken when chosen. Safe because main shows it with its own private memory and no way to write it back: it must never share the settings memory, or navigating it would change what it shows.
   - **Toolbox:** tools for the main view: the bend dial, and for now Fit focus, Fit all and branch labels as HTML; the rest to be decided.
   - **Options** (until the context menu): which element's options, and the nav list at its natural height, capped.
-- **Context menu** on any element: a pop-up beside its target, dimming everything else until dismissed (Esc or a click outside), built from zero-length buttons: *edit* (the options panel for that element, in the pop-up), *reset this*, *copy config*, *paste config*; later *save / save as / load* templates. Fit focus and fit all go in main's.
-- **Titles and labels:** section headings and control labels are plain HTML for now. Main is titled for the data it shows, which scales to tabs later.
-- **View chrome** on main: its title in a corner, a dim "?" holding the help text, and optionally the hover info in a small box in a corner; the status bar goes.
-- **Natural size:** each small view takes the height its shown tree needs (item count and label widths; see [geometry](geometry.md#camera)), so sections stack without clipping; the column sets the width, and scrolls when the sections overflow it.
+- **Context menu** on any element: a pop-up beside its target, dimming everything else until dismissed (Esc or a click outside), built from zero-length buttons: *edit* (the options panel for that element, in the pop-up), *reset this*, *copy config*, *paste config*; *save*, *save as* and *load* specs. Fit focus and fit all go in main's.
+- **Titles and labels:** section headings are plain HTML for now; every element gets a title on its canvas (see One focus). Main is titled for the data it shows, which scales to tabs later.
+- **View chrome** on main: a dim "?" holding the help text, and optionally the hover info in a small box in a corner; the status bar goes.
+- **Natural size:** each small view takes the height its shown tree needs (item count and label widths; see [geometry](geometry.md#camera)), so sections stack without clipping; the column sets the width.
 - **Pop-outs:** anything that opens out over the base layer (the dial, a section that grows on interaction, a pop-up) is boxed while it's out, so it's clear where it ends, and blends into the page at rest.
-- **No scrollbars where avoidable:** semantic zoom is better. Sequential sections, like the column's, compress into an accordion or tab group: each section's view at a volume that shows only its heading, expanding on use, collapsing others only when room runs out. To design with or after templates.
-- **Escapes:** Esc and a click outside dismiss a pop-up; Ctrl+Shift+Backspace resets the panel; the title brings the column back.
+- **Escapes:** Esc and a click outside dismiss a pop-up; Esc and back step back a growth level; Ctrl+Shift+Backspace resets the panel; the title brings the column back.
