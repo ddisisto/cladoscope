@@ -176,6 +176,8 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
       } else {
         box.appendChild(host);
         b.view = c.make(host);
+        // The element's title, for a view without its own: shown on its stem, and while folded.
+        b.view.setFolded(false, c.title);
         offs.push(b.view.on('titlepress', (e) => toggle(b, e.atRoot)));
       }
       box.addEventListener('pointerenter', () => {

@@ -6,7 +6,7 @@ What's next, in order. One line per item, linking to the design docs for detail.
 
 The page as a tree ([ui](design/ui.md#one-focus)):
 
-1. **The label at the root:** on the root's stem (its own length) before the first fork, anywhere on the spine when parked, else at the top; clicks before the first fork land on the root; folded, the label lies over the stem ([ui](design/ui.md#the-label-at-the-root)).
+1. **The label at the root, the rest:** the root's own length laid out as its stem (before depth 0), so a designer sets a label's room; folded, the label lies over the stem where it sits and the box shrinks to it ([ui](design/ui.md#the-label-at-the-root)).
 2. **Lengths in the page tree:** folding by the interest cut on the page tree; title sizes by length tier ([ui](design/ui.md#lengths-in-the-page-tree)).
 3. **Growth:** wheel down over a title grows, up shrinks (a press on the label folds and unfolds, see Panes); panes grow by folding neighbours; Esc steps back ([ui](design/ui.md#growth)).
 4. **Context menu:** a dimmed pop-up beside its target, with the options panel as *edit*, and *save*, *save as* and *load* specs; the Options section goes.

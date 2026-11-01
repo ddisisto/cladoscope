@@ -591,17 +591,64 @@ export class Cladoscope<T = unknown> {
   /**
    * Fold the view to its title, or unfold it: folded, only the title is drawn, after the focus ring,
    * and nothing below it can be pointed at. The view keeps its size, layout and spine, so unfolding
-   * is immediate. `title` is shown while folded if the view has none of its own. `preview`: still
+   * is immediate. `title` is shown while folded if the view has none of its own, and on the root's
+   * stem when there's room (see `title`). `preview`: still
    * folded, with the focus ring at the title, but the tree drawn below it and usable, as while
    * popped up over its neighbours.
    */
   setFolded(on: boolean | 'preview', title?: string): void {
+    if ((title ?? '') !== this.foldTitle) this.kick();
     this.foldTitle = title ?? '';
     if (on === this.folded_) return;
     this.folded_ = on;
     this.setHover(-1);
     this.setGhost(-1, true);
     this.kick();
+  }
+
+  // The first real fork on the spine, from the root down: the root's stem runs up to it.
+  private firstFork(): number {
+    const s = this.simplified_;
+    let i = s.root;
+    for (;;) {
+      const kids = s.effChildren(i);
+      if (kids.length !== 1) return i;
+      i = kids[0]!;
+    }
+  }
+
+  // Where the title can sit on the spine, when the spine runs across (see `Scene.stem`): the root's
+  // stem, from the canvas's edge to the first fork; parked at the root, the whole spine is the
+  // root's, so the longest clear stretch of it between forks, the stem included.
+  private stem(): { x0: number; x1: number; y: number; gap: number } | null {
+    const s = this.simplified_, r = s.root, n = this.nav;
+    if (r < 0 || r >= this.x.length) return null;
+    const P = projectionFor(this.shown(), this.currentShape(), this.anchor()), u = this.x[r]!, first = s.y[this.firstFork()]!;
+    const [ax, ay] = P.point(u, first), [bx, by] = P.point(u, first - 1e-3);
+    if (Math.abs(by - ay) > Math.abs(bx - ax) * 1e-3 || bx === ax || ay < 0 || ay > this.height) return null;
+    const clip = (x: number) => Math.max(0, Math.min(this.width, x)), gap = this.spineGap();
+    let best = { x0: bx < ax ? 0 : this.width, x1: clip(ax), y: ay, gap };
+    if (n.focus === r && n.spine >= 0) {
+      // Stretches between the forks along the spine, down to its end.
+      const stops = [first, ...this.spinePath().filter((i) => s.effChildren(i).length > 1 && s.y[i]! > first).map((i) => s.y[i]!), s.y[n.spine]!];
+      for (let k = 1; k < stops.length; k++) {
+        const x0 = clip(P.point(u, stops[k - 1]!)[0]), x1 = clip(P.point(u, stops[k]!)[0]);
+        if (Math.abs(x1 - x0) > Math.abs(best.x1 - best.x0)) best = { x0, x1, y: ay, gap };
+      }
+    }
+    return best;
+  }
+
+  // A click on the stem, before the first fork, lands on the root: the label. With nearest-pick,
+  // anywhere before the fork's depth does.
+  private onStem(x: number, y: number): boolean {
+    const s = this.simplified_, r = s.root;
+    if (r < 0 || r >= this.x.length) return false;
+    const P = projectionFor(this.shown(), this.currentShape(), this.anchor()), [, v] = P.invert(x, y);
+    if (v >= s.y[this.firstFork()]!) return false;
+    if (this.opts.nearest) return true;
+    const [px, py] = P.point(this.x[r]!, v);
+    return Math.hypot(x - px, y - py) <= Math.max(7, this.spineGap() / 2 + 4);
   }
 
   // The nodes from below the root down to the spine's end.
@@ -997,6 +1044,7 @@ export class Cladoscope<T = unknown> {
     if (!this.tree_.size || this.folded_ === true) return null;
     // A button is hit anywhere in its box.
     for (const b of this.buttonBoxes) if (x >= b.x0 - 2 && x <= b.x1 + 2 && y >= b.y0 - 2 && y <= b.y1 + 2 && b.node < this.tree_.size) return { node: b.node, at: this.simplified_.y[b.node]! };
+    if (this.onStem(x, y)) return { node: this.simplified_.root, at: this.simplified_.y[this.simplified_.root]! };
     // With lanes drawn, the whole lane is the target; picking the nearest, anywhere is.
     const nearest = this.opts.nearest === true;
     if (nearest || (this.opts.draw?.lanes ?? 'none') !== 'none') {
@@ -1598,7 +1646,9 @@ export class Cladoscope<T = unknown> {
       backdrop: (this.backdrop ||= backdropColour(c, this.container, this.theme.background, resolveTheme(null, this.opts.scheme).background)),
       presence: this.presence.value,
       glow: this.glowStart >= 0 ? 1 - Math.min(1, (performance.now() - this.glowStart) / GLOW_MS) : 0,
-      title: this.opts.title || (this.folded_ !== false && this.foldTitle) || null,
+      title: this.opts.title || this.foldTitle || null,
+      titleTop: !!this.opts.title || this.folded_ !== false,
+      stem: this.folded_ === false ? this.stem() : null,
       folded: this.folded_,
       held: this.nav.spine >= 0 && this.nav.spine !== this.simplified_.root,
       foldPath: this.folded_ !== false ? this.spinePath().map((i) => (label ? label(i, tree) : String(tree.key(i)))) : [],

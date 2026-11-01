@@ -110,10 +110,10 @@ element = { id, title, spec?, size?, make(host) → view } | { id, title, html }
 Agreed 2026-11-02. An element's label is its root, structurally, and it sits on the root's **stem**: the stretch of spine before the first fork, its length the root's own branch length (ignored today for a whole tree's root, which sits at 0; a subtree view's root has one). The stem is the label's room, and an underline tying the label to what it heads.
 
 - **Lengths are placements:** a designer makes room for a long label by lengthening the stem, as anywhere else in the tree. A designer is a user who navigates decisions and sets placements and lengths along the way; a user then just sets volumes.
-- **Where it goes:** parked (the focus at the root), anywhere along the spine with room, since the whole spine is the root's then, and it's what a haphazard click lands on; otherwise on the stem, before the first real fork, if it fits; otherwise, or when the stem is out of view, at the top-left as now.
-- **Clicks before the first fork land on the root,** not the nearest finest step: the root is the label, which is the fold toggle (a second click, as above).
-- **Folded,** the label lies over the stem, not above or below it, and the box shrinks to it where it sits, the tree folding away on either side. Something that grows from the centre shifts the spine within as it unfolds: a transition to do well.
-- **The dial** hides its title in its window today; on its stem, the title shows wherever the stem is in view.
+- **Where it goes:** parked (the focus at the root), the longest clear stretch of the spine between forks, since the whole spine is the root's then, and it's what a haphazard click lands on; otherwise on the stem, before the first real fork, if it fits; otherwise, or when the stem is out of view, at the top-left. Centred on its stretch, just above the line, which underlines it, with 10 px either side. Only where the spine runs across (left to right or back): an upright spine keeps the title at the top-left. A view whose title comes from its pane element (the dial's) shows it only on the spine, or while folded, and keeps no row for it.
+- **Clicks before the first fork land on the root,** not the nearest finest step: on the spine there, or with nearest-pick anywhere before the fork's depth. The root is the label, which is the fold toggle (a second click, as above).
+- **Folded,** the label lies over the stem, not above or below it, and the box shrinks to it where it sits, the tree folding away on either side. Something that grows from the centre shifts the spine within as it unfolds: a transition to do well. Not built yet: a folded view still shows its label at the top-left, and the stem is only what's on screen before the first fork, since the root's own length isn't laid out yet (it would sit at negative depth).
+- **The dial** shows "Bend" on its spine while parked.
 
 ### Lengths in the page tree
 

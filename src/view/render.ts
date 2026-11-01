@@ -58,6 +58,13 @@ export interface Scene<T> {
   held?: boolean;
   /** A folded view's labels down its spine, below the root: its title rolls up through them. */
   foldPath?: string[];
+  /**
+   * The root's stem as drawn: the spine on screen before its first real fork, when it runs across
+   * (left to right or back), from the canvas's edge to the fork. The title sits on it when it fits.
+   */
+  stem?: { x0: number; x1: number; y: number; gap: number } | null;
+  /** Whether the title may fall back to the top-left corner, where it has a row of its own. */
+  titleTop?: boolean;
   /** Filled with the title's box on screen, for hit-testing. */
   titleBox?: { x0: number; y0: number; x1: number; y1: number } | null;
   /** Leaves drawn as buttons (actions, see `activate`), or null for none. */
@@ -106,7 +113,7 @@ export function drawScene<T>(c: CanvasRenderingContext2D, scene: Scene<T>): void
     }
   } else {
     drawTree(c, sc);
-    if (scene.title) drawTitle(c, scene, scene.title, presence);
+    if (scene.title && !drawStemTitle(c, scene, scene.title, presence) && scene.titleTop !== false) drawTitle(c, scene, scene.title, presence);
   }
   if (scene.glow) drawGlow(c, scene, scene.glow);
 }
@@ -174,6 +181,34 @@ function drawTitle<T>(c: CanvasRenderingContext2D, sc: Scene<T>, text: string, p
   c.restore();
   // A folded view's ring is part of its title.
   if (sc.titleBox !== undefined) sc.titleBox = { x0: x - 4 - indent, y0: y - 4, x1: x + w + 4, y1: y + 10.5 + 4 };
+}
+
+/** Room either side of a title on its stem. */
+const STEM_PAD = 10;
+
+// The title on the root's stem, just above the line, which underlines it; false if it doesn't fit.
+function drawStemTitle<T>(c: CanvasRenderingContext2D, sc: Scene<T>, text: string, presence: number): boolean {
+  const s = sc.stem, th = sc.theme;
+  if (!s) return false;
+  c.save();
+  c.font = `600 10.5px ${th.font}`;
+  const w = c.measureText(text).width, room = Math.abs(s.x1 - s.x0);
+  if (w + STEM_PAD * 2 > room) {
+    c.restore();
+    return false;
+  }
+  const x = (s.x0 + s.x1) / 2 - w / 2, y = s.y - s.gap / 2 - 3;
+  c.textAlign = 'left';
+  c.textBaseline = 'bottom';
+  c.lineJoin = 'round';
+  c.lineWidth = 3;
+  c.strokeStyle = sc.backdrop ?? th.background;
+  c.strokeText(text, x, y);
+  c.fillStyle = mixColours(c, th.muted, th.ink, presence);
+  c.fillText(text, x, y);
+  c.restore();
+  if (sc.titleBox !== undefined) sc.titleBox = { x0: x - 4, y0: y - 10.5 - 4, x1: x + w + 4, y1: s.y + s.gap / 2 + 4 };
+  return true;
 }
 
 function drawGlow<T>(c: CanvasRenderingContext2D, sc: Scene<T>, glow: number): void {

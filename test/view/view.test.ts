@@ -686,8 +686,19 @@ describe('one focus', () => {
     expect([other.view.active, key(other.view.focus)]).toEqual([true, 'r']);
     other.view.setOptions({ title: '' });
     await settle();
-    pointer.click(other.canvas, [12, 12]);
+    pointer.click(other.canvas, [12, 200]);
     expect(key(other.view.focus)).not.toBe('r');
+  });
+
+  it('lands a click before the first fork on the root, which is its label', async () => {
+    const { other } = await two({ nearest: true });
+    pointer.click(other.canvas, [12, 200]);
+    await settle();
+    expect(key(other.view.focus)).not.toBe('r');
+    // Above the root's fork, at the top of the view, where nearest-pick would otherwise find a branch.
+    pointer.click(other.canvas, [200, 2]);
+    await settle();
+    expect(key(other.view.focus)).toBe('r');
   });
 });
 
