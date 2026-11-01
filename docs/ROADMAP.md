@@ -6,14 +6,16 @@ What's next, in order. One line per item, linking to the design docs for detail.
 
 The page as a tree ([ui](design/ui.md#one-focus)):
 
-1. **Length and volume as one measure,** with Growth: lengths say how much of an element to show (1 in full at 0 dB, small a slice, 0 flex); a pane's volume cuts by level; growing raises an element's level 6 dB a step, wheel down over a title grows and up shrinks, panes grow by folding neighbours, Esc steps back. Design first: size from level, title sizes, the demo's lengths ([ui](design/ui.md#lengths-in-the-page-tree), [growth](design/ui.md#growth)).
-2. **The stem as real length:** the root's own length laid out, content offset by it; bent into an underline where the spine is upright; folded, the label lies over the stem; a simple fork's roll-up from the right ([ui](design/ui.md#the-label-at-the-root)).
+1. **Length and volume as one measure,** with Growth: a view's height is its natural height times its length times 2^((growth − volume)/6), length 0 flex; a pane's volume; wheel over a title grows and shrinks in 6 dB steps, Esc steps back; a sample page of combinations ([ui](design/ui.md#lengths-in-the-page-tree), [growth](design/ui.md#growth)).
+2. **The stem as real length:** the root's own length laid out, content offset by it; bent into an underline where the spine is upright; folded, the label lies over the stem; a simple fork's label skewered whether engaged or parked, its roll-up from the right ([ui](design/ui.md#the-label-at-the-root)).
 3. **Context menu:** a dimmed pop-up beside its target, with the options panel as *edit*, and *save*, *save as* and *load* specs; the Options section goes.
 4. **Toolbox:** the rest of the tools as views (fits and branch labels are HTML for now).
 5. **View chrome:** main's "?" for help, an optional hover box; the status bar goes.
 
 ## Next
 
+- **Text on a stem:** a single-branch tree's length against its text's: a title, or notes wrapped in the branch's room ([ui](design/ui.md#lengths-in-the-page-tree)).
+- **Growth past a pane:** the last step filling the pane, panes growing within their parents, main growing in place of the column's show-or-hide ([ui](design/ui.md#growth)).
 - **Library needs for controls:** labels on internal nodes and per-node label styling (a title-sized label first); an accessible DOM mirror (`role="tree"` or the control's role, `aria-activedescendant` following the focus; the role's standard keys win).
 - **Options tidy:** regroup as options grow (Navigation and Input split, [ui](design/ui.md#option-groups)); reach for each drawn thing, not only lanes (branches, the spine's line, lanes, labels), with labels their own thing: at the tip, or aligned at the full depth; store defaults; paste config needs the reverse of `readOptions` (options to memory entries).
 
