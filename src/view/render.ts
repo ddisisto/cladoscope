@@ -230,9 +230,12 @@ function drawUnderline<T>(c: CanvasRenderingContext2D, sc: Scene<T>, b: { x0: nu
   c.strokeStyle = sc.theme.spine;
   c.lineWidth = 2.4 * (sc.draw.weight ?? 1);
   if (ry > y + 2) {
+    // A construction line: a hairline in square-ended dashes, faint.
     c.save();
-    c.setLineDash([2, 4]);
-    c.globalAlpha = 0.5;
+    c.setLineDash([5, 3]);
+    c.lineCap = 'butt';
+    c.lineWidth = 1;
+    c.globalAlpha = 0.4;
     c.beginPath();
     c.moveTo(x, y);
     c.lineTo(rx - d * r, y);
