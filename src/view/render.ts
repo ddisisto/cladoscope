@@ -708,7 +708,9 @@ function placeLabel<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, v: 
   }
   const path = s.terminal[i] ? sc.rollUp?.(i) : null;
   if (path?.length) {
-    const { parts, width } = rollUpParts(c, sc.label, (n) => s.tree.isLeaf(n), i, path, halo ? Infinity : sc.labelRoom);
+    // A strip's labels run along depth, so they have up to the canvas's edge; a bent view's, the margin's width.
+    const edge = P.bend < STRIP ? { right: sc.canvasWidth - pt[0], left: pt[0], down: sc.canvasHeight - pt[1], up: pt[1] }[P.orientation] - 7 - 4 : sc.labelRoom;
+    const { parts, width } = rollUpParts(c, sc.label, (n) => s.tree.isLeaf(n), i, path, halo ? Infinity : edge);
     drawRollUp(c, sc, parts, c.textAlign === 'right' ? -width : 0, halo);
     c.restore();
     return;
