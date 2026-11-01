@@ -449,8 +449,9 @@ function drawTree<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
   // The pointer's spine, held over the live one wherever they differ.
   if (held) strokeSpine(spinePath(ghost).p, th.ink, 0.85, true);
 
-  // Neighbour markers on both axes, then the focus. Sideways neighbours sit
-  // on the level line; the parent and child sit on the spine.
+  // Neighbour markers on both axes, then the focus, which is drawn last, over the labels.
+  // Sideways neighbours sit on the level line; the parent and child sit on the spine.
+  let focusRing: (() => void) | null = null;
   if (f >= 0) {
     const marker = (n: number, v: number, colour: string) => {
       P.point(x[n]!, v, pt);
@@ -490,12 +491,15 @@ function drawTree<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
       }
     }
     const fv = nav.sideways === 'cut' && nav.cutBelow && !nav.midBranch ? Math.min(cutV, s.y[f]!) : fy;
-    if (onSpine(f)) for (const q of bandEdges(fv)) ring(q, 5, th.spine, 2.2, true);
-    else ring(P.point(x[f]!, fv, pt), 7, th.spine, 2.5, true);
+    focusRing = () => {
+      if (onSpine(f)) for (const q of bandEdges(fv)) ring(q, 5, th.spine, 2.2, true);
+      else ring(P.point(x[f]!, fv, pt), 7, th.spine, 2.5, true);
+    };
   }
   c.restore();
 
   if (draw.tipLabels !== false) drawLabels(c, sc);
+  focusRing?.();
   if (sc.branchLabel) drawBranchLabels(c, sc, sc.branchLabel);
   if (sc.trail?.length) drawTrail(c, sc, sc.trail);
 }
@@ -778,7 +782,8 @@ function placeLabel<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, v: 
     text = squash.text;
     halo = true;
     c.strokeStyle = sc.theme.background;
-    c.lineWidth = 3;
+    // Thick enough to read over the spine's line and its glow.
+    c.lineWidth = 5;
     c.lineJoin = 'round';
   }
   if (path?.length) {
