@@ -151,6 +151,8 @@ interface Built {
   /** Height fixed while folded, so the view underneath keeps its size. */
   frozen: boolean;
   frozenPx: string;
+  /** A flex view's height held while open: it gives it back only when others need the room. */
+  held: number;
   over: boolean;
   dwell?: ReturnType<typeof setTimeout>;
 }
@@ -201,7 +203,7 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
       host.style.position = 'relative';
       el.appendChild(box);
       const length = path.reduce((l, q) => l * (q.length ?? 1), c.length ?? 1), volume = path.reduce((v, q) => v + (q.volume ?? 0), 0);
-      const b: Built = { node: c, path, box, host, state: 'open', frozen: false, frozenPx: '', over: false, length, volume, growth: 0, wheel: { travel: 0, time: 0 }, titlePx: titleSize(length) };
+      const b: Built = { node: c, path, box, host, state: 'open', frozen: false, frozenPx: '', held: 0, over: false, length, volume, growth: 0, wheel: { travel: 0, time: 0 }, titlePx: titleSize(length) };
       if ('html' in c) {
         if (c.title) {
           const t = document.createElement('div');
@@ -276,6 +278,10 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
     }
     b.state = state;
     box.setAttribute('data-state', state);
+    if (state !== 'open') {
+      b.held = 0;
+      host.style.minHeight = '';
+    }
     const hs = host.style;
     if (state === 'open') {
       box.style.height = box.style.overflow = '';
@@ -416,8 +422,13 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
         b.host.style.maxHeight = `${least(b) + give}px`;
         left -= give;
       }
+      // A flex view holds the room it has, never shrinking as its own tree does, only as others need it.
       const takers = open.filter(flexy);
-      for (const b of takers) b.host.style.maxHeight = `${Math.min(b.view!.naturalHeight!, least(b) + left / takers.length)}px`;
+      for (const b of takers) {
+        const room = least(b) + left / takers.length;
+        b.held = Math.min(room, Math.max(b.held, b.view!.naturalHeight!));
+        b.host.style.maxHeight = b.host.style.minHeight = `${b.held}px`;
+      }
     };
     fit(root, rootEl);
   }

@@ -121,6 +121,23 @@ describe('panes', () => {
     expect([short.p.folded('menu'), short.p.folded('y')]).toEqual([true, false]);
   });
 
+  it('let a flex view hold its room as its tree shrinks, giving it back only when others need it', () => {
+    const container = new FakeElement({ width: 300, height: 1000 });
+    let view!: Cladoscope<Node>;
+    const p = panes(container as unknown as HTMLElement, { layout: 'column', children: [
+      { id: 'menu', min: 80, length: 0, make: (host) => (view = sizedView(host, 'menu')) },
+      { id: 'x', size: 'fill', min: 80, make: (host) => new Cladoscope(host, tree(), { title: 'x' }) },
+    ] });
+    const n = view.naturalHeight, cap = () => hostOf(container, 0).style.maxHeight;
+    expect(cap()).toBe(`${n}px`);
+    Object.defineProperty(view, 'naturalHeight', { value: 100 });
+    p.layout();
+    expect(cap()).toBe(`${n}px`);
+    (container.children[0] as FakeElement).style.height = '400px';
+    p.layout();
+    expect(cap()).toBe('320px');
+  });
+
   it('grow a folded element open, folding another, and step back', () => {
     const { p, state } = setup(200);
     expect(state()).toBe('open open folded');
