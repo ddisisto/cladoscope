@@ -622,23 +622,23 @@ export class Cladoscope<T = unknown> {
   }
 
   // Where the title can sit on the spine, when the spine runs across (see `Scene.stem`): the root's
-  // stem, from the canvas's edge to the first fork; parked at the root, the whole spine is the
-  // root's, so the longest clear stretch of it between forks, the stem included.
-  private stem(): { x0: number; x1: number; y: number; gap: number } | null {
+  // stem, from the canvas's edge to the first fork; or, with the focus at the root and no fork
+  // between it and the spine's end, anchored at the root and skewered by the line, the value at
+  // the far tip.
+  private stem(): { x0: number; x1: number; y: number; gap: number; skewer?: boolean } | null {
     const s = this.simplified_, r = s.root, n = this.nav;
     if (r < 0 || r >= this.x.length) return null;
     const P = projectionFor(this.shown(), this.currentShape(), this.anchor()), u = this.x[r]!, first = s.y[this.firstFork()]!;
     const [ax, ay] = P.point(u, first), [bx, by] = P.point(u, first - 1e-3);
     if (Math.abs(by - ay) > Math.abs(bx - ax) * 1e-3 || bx === ax || ay < 0 || ay > this.height) return null;
     const clip = (x: number) => Math.max(0, Math.min(this.width, x)), gap = this.spineGap();
-    let best = { x0: bx < ax ? 0 : this.width, x1: clip(ax), y: ay, gap };
-    if (n.focus === r && n.spine >= 0) {
-      // Stretches between the forks along the spine, down to its end.
-      const stops = [first, ...this.spinePath().filter((i) => s.effChildren(i).length > 1 && s.y[i]! > first).map((i) => s.y[i]!), s.y[n.spine]!];
-      for (let k = 1; k < stops.length; k++) {
-        const x0 = clip(P.point(u, stops[k - 1]!)[0]), x1 = clip(P.point(u, stops[k]!)[0]);
-        if (Math.abs(x1 - x0) > Math.abs(best.x1 - best.x0)) best = { x0, x1, y: ay, gap };
-      }
+    let best: { x0: number; x1: number; y: number; gap: number; skewer?: boolean } = { x0: bx < ax ? 0 : this.width, x1: clip(ax), y: ay, gap };
+    // Only a spine that runs straight from the root to a value at its tip, as a setting's does.
+    if (n.focus === r && n.spine >= 0 && n.spine !== r && !this.spinePath().some((i) => s.effChildren(i).length > 1)) {
+      const x0 = clip(P.point(u, s.y[r]!)[0]), x1 = clip(P.point(u, s.y[n.spine]!)[0]);
+      // Room past the focus ring at the root.
+      const ring = Math.sign(x1 - x0) * 12;
+      if (Math.abs(x1 - x0) > Math.abs(best.x1 - best.x0)) best = { x0: x0 + ring, x1, y: ay, gap, skewer: true };
     }
     return best;
   }

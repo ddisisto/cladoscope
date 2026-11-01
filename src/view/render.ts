@@ -62,7 +62,7 @@ export interface Scene<T> {
    * The root's stem as drawn: the spine on screen before its first real fork, when it runs across
    * (left to right or back), from the canvas's edge to the fork. The title sits on it when it fits.
    */
-  stem?: { x0: number; x1: number; y: number; gap: number } | null;
+  stem?: { x0: number; x1: number; y: number; gap: number; skewer?: boolean } | null;
   /** Whether the title may fall back to the top-left corner, where it has a row of its own. */
   titleTop?: boolean;
   /** The title's size in CSS pixels. Defaults to 10.5. */
@@ -201,7 +201,8 @@ function drawStemTitle<T>(c: CanvasRenderingContext2D, sc: Scene<T>, text: strin
     c.restore();
     return false;
   }
-  const x = (s.x0 + s.x1) / 2 - w / 2, y = s.y - s.gap / 2 - 3;
+  // Skewered: from the root along the line, the value at the far tip; underlined: centred above it.
+  const x = s.skewer ? (s.x1 > s.x0 ? s.x0 : s.x0 - w) : (s.x0 + s.x1) / 2 - w / 2, y = s.skewer ? s.y + px / 2 - 1 : s.y - s.gap / 2 - 3;
   c.textAlign = 'left';
   c.textBaseline = 'bottom';
   c.lineJoin = 'round';
@@ -1015,7 +1016,8 @@ function drawTrail<T>(c: CanvasRenderingContext2D, sc: Scene<T>, trail: readonly
   c.save();
   c.textBaseline = 'middle';
   for (const { node: i, alpha } of trail) {
-    if (!(i >= 0 && i < t.size) || !s.navigable(i) || sc.button?.(i)) continue;
+    // The root's label is the title, where it is: never run out to the spine's end.
+    if (!(i >= 0 && i < t.size) || i === s.root || !s.navigable(i) || sc.button?.(i)) continue;
     c.globalAlpha = alpha;
     const ep = s.effParent[i]!;
     if (s.terminal[i] || ep < 0) {
