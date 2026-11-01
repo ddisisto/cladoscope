@@ -84,17 +84,31 @@ A **spec** is a named set of settings: a reference to another spec it's based on
 
 ## Panes
 
-Agreed 2026-11-01. The window divides into **panes**: boxes of elements, described as data, drawn by the page however it likes (the demo: CSS flex). The library holds the description, resolves each element's spec through it, and keeps the one focus across all of it; it never lays out the page.
+Agreed 2026-11-02. The window divides into **panes**: boxes of elements, described as data, drawn by the page however it likes (the demo: CSS flex). The library holds the description, builds the boxes (`data-layout` and `data-state` attributes for the page's CSS), resolves each element's spec through its panes, and keeps the one focus across all of it; it never decides sizes beyond each element's minimum.
 
 ```
-pane    = { layout: 'row' | 'column' | 'accordion', spec, children: [element | pane] }
-element = { id, title, tree, spec } | { id, title, html }
+pane    = { layout: 'row' | 'column', spec?, children: [element | pane] }
+element = { id, title, spec?, size?, make(host) → view } | { id, title, html }
 ```
 
-- **A pane's settings** are its spec, which its elements inherit, and its own few: the layout and a size hint per child (`natural`, `fill` or a fixed size). Sizing is left to CSS: no layout engine.
-- **Not everything is a tree:** an element can be plain HTML (text entry, pasted data, prose, errors), with a title but no focus or spine. Later the same might go inside lanes or a widened spine.
-- **Accordion** is a pane's layout, not a feature of its own: with one focus, the active element opens and the others fold to their titles. So the column never scrolls: semantic zoom beats scrollbars.
-- **Later, a pane is a tree:** as data, the description can be shown and edited in a cladoscope, its lanes the boxes. The whole project is making things that are trees into interfaces, this one included.
+- **Rows and columns only:** grids are nested panes. Things inside respond to the room they get, and may jostle, with care: nothing changes shape under the pointer except as below.
+- **`make(host)`** builds the element's view (a menu, a dial, a pop-out, a plain view) in the box the library gives it; the library binds its spec and adds it to the page's one focus. The description stays part code until "This page as data" needs it whole (perhaps as an action that calls the same `make` into its own subtree, with its own memory).
+- **A pane's settings** are its spec, which its elements inherit (between an element's spec and its defaults in the cascade), and a size hint per child (`natural`, `fill` or a fixed size). Nothing chooses a pane's spec from the interface until the context menu.
+- **Not everything is a tree:** an element can be plain HTML (text entry, pasted data, prose, errors; for now the toolbox's buttons), with a title but no focus or spine. Later the same might go inside lanes or a widened spine.
+
+### Minimum size and folding
+
+- **An element's label is its root,** structurally. Each element shows its focus ring exactly once: inside the tree, or at the label when the focus is at the root or the tree is folded away. The active element draws it live, the others as the past, so only one is ever lit.
+- **Minimum size:** by default enough to show the tree's top-level structure in full plus a few lanes (about three), and the title row. The dial's minimum is its window; buttons take their natural size.
+- **Below its minimum, an element folds:** the title holds its place and size, the tree folds away, and the focus ring sits at the label. A folded element still holds its spine.
+- **Design constraint:** the smallest screen that shows a pane has room for every element in it at its minimum. Bigger screens show more; switching layouts by size comes later. When room runs short, elements larger than their minimum shrink to it first; then they fold, furthest from the active element first.
+- **Dwelling on a folded element** pops it up at its minimum size, floating over its neighbours so nothing else moves. **A click on the label** toggles it folded or unfolded, only if the focus is already there (at the root); folding moves the ring to the label and the pane reflows, but the floating pop-up stays until the focus leaves it entirely. The pointer shows how it could change things, minimally; the click commits.
+- **The dial** hides its own label in its window; its pop-up shows the title at the top of the floating frame.
+
+### Controls that grow
+
+- **The menu and the dataset are controls, like the dial:** at rest they're their minimum size and don't change shape until something in them changes; then they open to twice that over their neighbours, the spine fixed and the growth peripheral, until dismissed. The options panel stops resizing itself to its natural size.
+- **Leaving changes nothing,** except what's already transitory: a dial or a pop-out closing after its linger.
 
 ## Growth
 
@@ -119,7 +133,7 @@ column  |
 
 - **Title:** top-left, the project's name (a logo later): a view of one zero-length action, on a transparent background. Running it shows or hides the column for now (later: restores the layout, see Growth), so there is always a way back to it; with the column hidden it sits over main's corner, and a narrow window starts that way. It reads as a button until per-node label styling gives it a title's size.
 - **Main:** all the remaining width and height. Everything about it lives on it, quietly (see view chrome).
-- **Column:** a maximum width, split into sections, each a heading and one or more elements; hidden on a narrow viewport or by the title. To become a pane with an accordion layout.
+- **Column:** a maximum width, split into sections, each a heading and one or more elements; hidden on a narrow viewport or by the title. To become a column pane of elements, each at least its minimum, so it never scrolls.
   - **Page:** a row of page-level actions, a view of zero-length leaves with `activate` opening downward at its natural height, two-line labels, on the page's own background with no border: page controls, not data (Reset panel, Reset all, Copy defaults; later store defaults).
   - **Dataset:** the recipe as a tree, `dataset/` in the settings memory (so it's saved, reset and copied with the rest): **Shape** (a radio: Birth–death, Uneven rates, Bursts, Comb, Wide forks, Directory, and later **This page**; the tests keep every generator), **Leaves** (a log slider of 19 values from 10 to 10k, tiered like the options tree: 10, 100, 1k, 10k full length; 20, 50, 200, 500, 2k, 5k a tier shorter; 15, 30, 70, 150, 300, 700, 1.5k, 3k, 7k shorter again; free input later), and **New tree** (an action, a new seed); 100 leaves of Birth–death by default. One view in a growing pop-out (see Templates), the panel's look (`midBranch` included, as in every control: see [navigation](navigation.md#moves)) with a fitted volume and no floor: about four lanes at rest (a 90 px cap), growing to twice that over the sections below while in use. Later loading (Newick, JSON hierarchy and CSV rows, by paste, upload or drop, errors with line and column, a choice of which fields become labels). The data the recipe makes is always a distinct tree, shown in main; pasted text stays HTML.
     - **This page** as data: the page's own description (panes, elements, specs, settings) as a tree in main, a snapshot taken when chosen. Safe because main shows it with its own private memory and no way to write it back: it must never share the settings memory, or navigating it would change what it shows.

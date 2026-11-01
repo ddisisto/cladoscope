@@ -6,7 +6,7 @@ What's next, in order. One line per item, linking to the design docs for detail.
 
 The page as a tree ([ui](design/ui.md#one-focus)):
 
-1. **Panes:** the page as boxes of elements (row, column, accordion), drawn by the demo with CSS; the column becomes an accordion pane, so it never scrolls; a pane's spec joins the cascade between an element's spec and its defaults ([ui](design/ui.md#panes)).
+1. **Panes:** the page as rows and columns of elements, drawn by the demo with CSS; elements at least their minimum (top-level structure plus a few lanes), folding to their label below it, furthest from the active element first; dwelling pops a folded one up, a click on its label folds or unfolds; the menu and dataset rest at their minimum and open to twice it; a pane's spec joins the cascade ([ui](design/ui.md#panes)).
 2. **Growth:** wheel down over a title grows, up shrinks; a press on an engaged title grows; panes grow by folding neighbours; Esc steps back ([ui](design/ui.md#growth)).
 3. **Context menu:** a dimmed pop-up beside its target, with the options panel as *edit*, and *save*, *save as* and *load* specs; the Options section goes.
 4. **Toolbox:** the rest of the tools as views (fits and branch labels are HTML for now).
