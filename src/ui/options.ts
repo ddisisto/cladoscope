@@ -175,8 +175,18 @@ function setting<V extends OptionValue>(key: string, option: string, s: Setting<
   return { key, label: s.label, option, control: s.control, ...(s.relative ? { relative: true } : {}), children };
 }
 
-/** The options as plain data, keyed under `prefix`. */
-export function optionsHierarchy(prefix = 'cladoscope'): OptionNode {
+/** A choice of spec for an options tree (see `Specs`): the specs offered, and the default. */
+export interface SpecChoice {
+  specs: readonly { key: string; label: string }[];
+  /** The default spec's key; the first spec if left out. */
+  spec?: string;
+}
+
+/**
+ * The options as plain data, keyed under `prefix`. With `choice`, a `spec`
+ * fork comes first, a leaf per spec: the element's spec as a setting.
+ */
+export function optionsHierarchy(prefix = 'cladoscope', choice?: SpecChoice): OptionNode {
   const children = GROUPS.map(([g, label]): OptionNode => {
     const key = `${prefix}/${g}`;
     const nested = g === 'lens' ? LENS : g === 'draw' ? DRAW : g === 'interest' ? INTEREST : null;
@@ -188,12 +198,16 @@ export function optionsHierarchy(prefix = 'cladoscope'): OptionNode {
     }
     return { key, label, children: kids };
   });
+  if (choice?.specs.length) {
+    const def = choice.spec ?? choice.specs[0]!.key, key = `${prefix}/spec`;
+    children.unshift({ key, label: 'Spec', children: choice.specs.map((s) => ({ key: `${key}/${s.key}`, label: s.label, ...(s.key === def ? { default: true as const } : {}) })) });
+  }
   return { key: prefix, label: 'Options', children };
 }
 
-/** The options as a tree, keyed under `prefix`, with finer steps on shorter branches; show it in a Cladoscope with `order: 'insertion'`. */
-export function optionsTree(prefix = 'cladoscope'): Tree<OptionNode> {
-  return fromHierarchy(optionsHierarchy(prefix), { key: (d) => d.key, length: (d) => d.length ?? 1 });
+/** The options as a tree, keyed under `prefix` (with a spec fork, given `choice`), with finer steps on shorter branches; show it in a Cladoscope with `order: 'insertion'`. */
+export function optionsTree(prefix = 'cladoscope', choice?: SpecChoice): Tree<OptionNode> {
+  return fromHierarchy(optionsHierarchy(prefix, choice), { key: (d) => d.key, length: (d) => d.length ?? 1 });
 }
 
 /** Memory entries choosing every setting's default: seed a memory with them. */

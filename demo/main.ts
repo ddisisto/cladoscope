@@ -1,7 +1,8 @@
 // Bare demo for the view, built on the public API.
-import { Cladoscope, Memory, fromHierarchy, type CladoscopeOptions, type NodeKey, type Tree } from '../src/index.js';
-import { Page, bindOptions, dial as makeDial, navList, optionDefaults, optionLabel, optionsTree, popOut, type OptionNode } from '../src/ui/index.js';
+import { Cladoscope, Memory, fromHierarchy, type NodeKey, type Tree } from '../src/index.js';
+import { Page, Specs, bindOptions, bindSpec, dial as makeDial, navList, optionDefaults, optionLabel, optionsTree, popOut, type OptionNode } from '../src/ui/index.js';
 import { DEFAULTS } from './defaults.js';
+import { SPECS } from './specs.js';
 import { generate, type GenNode, type Shape } from '../test/fixtures/generators.js';
 
 const $ = <E extends HTMLElement>(id: string) => document.getElementById(id) as E;
@@ -39,42 +40,60 @@ const memory = () => {
 };
 
 // Every element's settings live in one memory, under its own prefix: the main view, the options
-// panel, the bend dial and the dataset's recipe. The demo's defaults are seeded first, then the
-// library's, then what was saved last time is applied over them.
-const elements = ['main', 'panel', 'dial', 'dataset'] as const;
+// panel, the bend dial, the dataset's recipe, and the page's controls (its buttons, the title and
+// the dataset's view). Each look is a spec (see specs.ts) with the element's own changes over it,
+// and only those changes are saved; the recipe has the demo's defaults instead of a spec.
+const elements = ['main', 'panel', 'dial', 'dataset', 'buttons', 'title', 'datasetView'] as const;
 type Element = (typeof elements)[number];
-const trees = { ...Object.fromEntries((['main', 'panel', 'dial'] as const).map((id) => [id, optionsTree(id)])), dataset: datasetTree } as Record<Element, Tree<OptionNode>>;
-const libraryDefaults = new Map(elements.flatMap((id) => optionDefaults(trees[id])));
-const defaultsFor = (id: Element): [NodeKey, NodeKey][] => {
-  const m = new Map(optionDefaults(trees[id]));
-  for (const [k, v] of DEFAULTS) if (k.startsWith(id + '/')) m.set(k, v);
-  return [...m];
-};
+const specs = new Specs(SPECS);
+const specOf: Record<Exclude<Element, 'dataset'>, string> = { main: 'main', panel: 'panel', dial: 'dial', buttons: 'control', title: 'title', datasetView: 'dataset' };
+const trees = {
+  ...Object.fromEntries(Object.entries(specOf).map(([id, spec]) => [id, optionsTree(id, { specs: specs.list, spec })])),
+  dataset: datasetTree,
+} as Record<Element, Tree<OptionNode>>;
 const settings = new Memory();
-for (const id of elements) settings.seed(defaultsFor(id));
 const STORE = 'cladoscope-demo-settings';
-try {
-  const saved = localStorage.getItem(STORE);
-  if (saved) settings.restore(JSON.parse(saved) as [NodeKey, NodeKey][]);
-} catch {
-  // No storage, or something unreadable in it: start from the defaults.
-}
-settings.on('change', () => {
+const read = (text: string | null): [NodeKey, NodeKey][] => {
   try {
-    localStorage.setItem(STORE, JSON.stringify(settings.snapshot()));
+    return text ? (JSON.parse(text) as [NodeKey, NodeKey][]) : [];
+  } catch {
+    // Something unreadable: start from the defaults.
+    return [];
+  }
+};
+let saved: [NodeKey, NodeKey][] = [];
+try {
+  saved = read(localStorage.getItem(STORE));
+} catch {
+  // No storage: settings won't survive a reload.
+}
+const specBindings = Object.fromEntries(elements.map((id) => [
+  id,
+  bindSpec(trees[id], settings, specs, id === 'dataset' ? { defaults: DEFAULTS.filter(([k]) => k.startsWith('dataset/')) } : {}),
+])) as Record<Element, ReturnType<typeof bindSpec>>;
+// Each element takes its own saved changes, without saving part way through.
+let loading = false;
+const load = (entries: [NodeKey, NodeKey][], ids: readonly Element[] = elements) => {
+  loading = true;
+  for (const id of ids) specBindings[id].load(entries.filter(([k]) => String(k).startsWith(id + '/')));
+  loading = false;
+  save();
+};
+const save = () => {
+  if (loading) return;
+  try {
+    localStorage.setItem(STORE, JSON.stringify(elements.flatMap((id) => specBindings[id].changes())));
   } catch {
     // Settings just won't survive a reload.
   }
-});
+};
+load(saved);
+settings.on('change', save);
 // Other tabs of the demo share the settings, so one tab never saves over another's changes.
 window.addEventListener('storage', (e) => {
-  if (e.key !== STORE || !e.newValue) return;
-  try {
-    settings.restore(JSON.parse(e.newValue) as [NodeKey, NodeKey][]);
-  } catch {
-    // Unreadable: keep this tab's settings.
-  }
+  if (e.key === STORE && e.newValue) load(read(e.newValue));
 });
+const libraryDefaults = new Map(elements.flatMap((id) => optionDefaults(trees[id])));
 
 // The page's one focus: whichever view was engaged last is active, and the rest go idle.
 const focus = new Page();
@@ -101,7 +120,7 @@ panelFor.addEventListener('change', () => {
 });
 
 const reset = (ids: readonly Element[]) => {
-  settings.restore(ids.flatMap(defaultsFor));
+  load([], ids);
   status(ids.length > 1 ? 'all reset' : `${ids[0]} reset`);
 };
 // An escape that doesn't depend on the panel, in case its settings make it unusable.
@@ -111,7 +130,8 @@ document.addEventListener('keydown', (e) => {
     reset(['panel']);
   }
 });
-// Every setting that differs from the library's default, as the contents of demo/defaults.ts.
+// Every setting that differs from the library's default, as the contents of demo/defaults.ts: the
+// main view's, the panel's and the dial's become their specs.
 const DEFAULTS_HEAD = [
   "// The demo's own defaults, seeded over the library's: [setting key, chosen value key] pairs, one",
   '// prefix per element. "Copy defaults" in the demo puts this file, for the current settings, on',
@@ -120,7 +140,7 @@ const DEFAULTS_HEAD = [
 ].join('\n');
 function copyDefaults() {
   const rows: string[] = [];
-  for (const id of elements) {
+  for (const id of ['main', 'panel', 'dial', 'dataset'] as const) {
     const t = trees[id];
     for (let i = 0; i < t.size; i++) {
       const key = t.key(i), end = settings.get(key);
@@ -143,12 +163,9 @@ const pageTree = fromHierarchy<OptionNode>(
   { key: 'page', label: 'Page', children: Object.entries(ACTIONS).map(([k, [label]]) => ({ key: `page/${k}`, label, length: 0 })) },
   { key: (d) => d.key, length: (d) => d.length ?? 1 },
 );
-// Controls that live on the page: buttons at their natural size, still, with nothing but the tree drawn.
-const PAGE_CONTROL: CladoscopeOptions<OptionNode> = {
-  label: optionLabel, order: 'insertion', size: 'natural', anchor: 'still', follow: false, pan: false,
-  activate: true, draw: { axis: false, cut: false, markers: false, weight: 2 },
-};
-const page = new Cladoscope<OptionNode>($('page'), pageTree, { ...PAGE_CONTROL, orientation: 'down' });
+// Controls that live on the page: their looks are their specs.
+const page = new Cladoscope<OptionNode>($('page'), pageTree, { label: optionLabel });
+bindOptions(page, trees.buttons, settings);
 focus.add(page);
 page.on('activate', (e) => ACTIONS[String(pageTree.key(e.node)).slice('page/'.length) as keyof typeof ACTIONS]?.[1]());
 let statusTimer = 0;
@@ -182,11 +199,11 @@ const reload = () => {
   readout();
 };
 // The dataset section: the recipe in a pop-out that grows over the sections below while in use.
-// It looks like the options panel, but with no floor to the fitted volume, so growing shows more.
-const dataset = popOut($('dataset'), (host) => navList(host, datasetTree, settings, {
-  ...PAGE_CONTROL, title: 'Dataset', orientation: 'right', wheel: 'navigate', nearest: true, midBranch: true,
-  lens: { depth: 1.5, leaf: 1.25, shape: 'smooth', centre: 'pointer' }, interest: { volume: -Infinity, fit: true },
-}));
+const dataset = popOut($('dataset'), (host) => {
+  const v = navList(host, datasetTree, settings, { title: 'Dataset' });
+  bindOptions(v, trees.datasetView, settings);
+  return v;
+});
 focus.add(dataset.view);
 let made = [recipe().shape, recipe().leaves].join();
 settings.on('change', () => {
@@ -218,7 +235,8 @@ const app = document.querySelector<HTMLElement>('.app')!;
 const showColumn = (on: boolean) => app.classList.toggle('collapsed', !on);
 showColumn(window.innerWidth >= 760);
 const titleTree = fromHierarchy<OptionNode>({ key: 'title', label: '', children: [{ key: 'title/column', label: 'Cladoscope', length: 0 }] }, { key: (d) => d.key, length: (d) => d.length ?? 1 });
-const title = new Cladoscope<OptionNode>($('title'), titleTree, { ...PAGE_CONTROL, orientation: 'right' });
+const title = new Cladoscope<OptionNode>($('title'), titleTree, { label: optionLabel });
+bindOptions(title, trees.title, settings);
 title.canvas.setAttribute('aria-label', 'Cladoscope: show or hide the column');
 title.on('activate', () => showColumn(app.classList.contains('collapsed')));
 focus.add(title);

@@ -6,12 +6,11 @@ What's next, in order. One line per item, linking to the design docs for detail.
 
 The page as a tree ([ui](design/ui.md#one-focus)):
 
-1. **Specs:** named settings, a reference plus changes, cascading element, pane, library; the current looks as the first specs; the spec choice as a setting ([ui](design/ui.md#specs)).
-2. **Panes:** the page as boxes of elements (row, column, accordion), drawn by the demo with CSS; the column becomes an accordion pane, so it never scrolls ([ui](design/ui.md#panes)).
-3. **Growth:** wheel down over a title grows, up shrinks; a press on an engaged title grows; panes grow by folding neighbours; Esc steps back ([ui](design/ui.md#growth)).
-4. **Context menu:** a dimmed pop-up beside its target, with the options panel as *edit*, and *save*, *save as* and *load* specs; the Options section goes.
-5. **Toolbox:** the rest of the tools as views (fits and branch labels are HTML for now).
-6. **View chrome:** main's "?" for help, an optional hover box; the status bar goes.
+1. **Panes:** the page as boxes of elements (row, column, accordion), drawn by the demo with CSS; the column becomes an accordion pane, so it never scrolls; a pane's spec joins the cascade between an element's spec and its defaults ([ui](design/ui.md#panes)).
+2. **Growth:** wheel down over a title grows, up shrinks; a press on an engaged title grows; panes grow by folding neighbours; Esc steps back ([ui](design/ui.md#growth)).
+3. **Context menu:** a dimmed pop-up beside its target, with the options panel as *edit*, and *save*, *save as* and *load* specs; the Options section goes.
+4. **Toolbox:** the rest of the tools as views (fits and branch labels are HTML for now).
+5. **View chrome:** main's "?" for help, an optional hover box; the status bar goes.
 
 ## Next
 

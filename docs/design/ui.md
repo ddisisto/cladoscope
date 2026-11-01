@@ -1,10 +1,10 @@
 # A self-similar interface
 
-Cladoscopes configuring cladoscopes: every option is a choice in a tree, so the controls are views of the same kind as the data view, with the same rendering, navigation and memory. Code: `src/ui/` (`options.ts`, `templates.ts`; the `cladoscope/ui` entry point), the demo (`demo/main.ts`, `demo/index.html`, `demo/defaults.ts`). The wider idea is in [`../vision.md`](../vision.md).
+Cladoscopes configuring cladoscopes: every option is a choice in a tree, so the controls are views of the same kind as the data view, with the same rendering, navigation and memory. Code: `src/ui/` (`options.ts`, `templates.ts`, `specs.ts`, `page.ts`; the `cladoscope/ui` entry point), the demo (`demo/main.ts`, `demo/index.html`, `demo/defaults.ts`, `demo/specs.ts`). The wider idea is in [`../vision.md`](../vision.md).
 
 ## Model
 
-- **A setting is a fork; its value is the fork's remembered leaf.** One `Memory` holds every setting, defaults seeded into it, saved state a snapshot applied over the seed. Settings never forget.
+- **A setting is a fork; its value is the fork's remembered leaf.** One `Memory` holds every setting: an element's defaults and spec written into it, its saved local changes over them (see [Specs](#specs)). Settings never forget.
 - **Data and code:** the tree is data (every option, its place, label, order, branch length, default, a plain value on each leaf). Code holds what a choice does (one generic binding, mostly "set this view option"), generators that expand ranges into leaves, and everything that isn't a discrete choice.
 - **Not trees:** text entry (pasting data, search), drop zones, prose, errors and readouts stay ordinary HTML.
 - **Data and controls are separate trees for now:** loading data replaces the data tree, which would otherwise disturb the settings. Joining them ("the main view is a component too") can come later.
@@ -36,7 +36,7 @@ Three views worth keeping as starting points. Their settings live in the demo's 
 
 ## The demo's settings
 
-One settings memory holds every element's settings under its own prefix (`main/`, `panel/`, `dial/`, and the recipe under `dataset/`). Defaults: the library's, then `demo/defaults.ts` over them, then what was saved in `localStorage`. Demo tabs share settings live through `storage` events. The page's button group runs Reset panel, Reset all and Copy defaults. Reset panel (also Ctrl+Shift+Backspace) and Reset all are the escapes; Copy defaults puts the settings that differ from the library's on the clipboard as the contents of `demo/defaults.ts`.
+One settings memory holds every element's settings under its own prefix: `main/`, `panel/`, `dial/`, the recipe under `dataset/`, and the page's controls under `buttons/`, `title/` and `datasetView/` (the dataset's view, its look apart from its recipe). Each look is a spec over the library's defaults (see [Specs](#specs)); the recipe has `demo/defaults.ts`'s entries as defaults instead. Only local changes are saved in `localStorage`, so a changed spec or default reaches every element that hasn't changed that setting itself; a saved snapshot from before specs reads as changes, the entries matching the defaults dropping out. Demo tabs share settings live through `storage` events. The page's button group runs Reset panel, Reset all and Copy defaults. Reset panel (also Ctrl+Shift+Backspace) and Reset all are the escapes; Copy defaults puts the main view's, the panel's, the dial's and the recipe's settings that differ from the library's on the clipboard as the contents of `demo/defaults.ts`, whose entries for the three views are their specs.
 
 ## Actions
 
@@ -72,12 +72,14 @@ Agreed 2026-11-01; built. The page has one focus, wherever the person is working
 
 ## Specs
 
-Agreed 2026-11-01. A **spec** is a named set of settings: a reference to another spec it's based on, and the settings it changes over that. The name came from a friend who saw a circle of random data and thought of character specs in video games.
+A **spec** is a named set of settings: a reference to another spec it's based on, and the settings it changes over that. The name came from a friend who saw a circle of random data and thought of character specs in video games. Code: `Specs`, `bindSpec` (`src/ui/specs.ts`).
 
-- **What it covers:** anything that conforms to the options API, a whole element's options or any part of them (a "subtle lens" spec applies to any element's lens). No other constraint: a spec is a reference, and whatever it describes can be rendered.
-- **Cascade:** an element's settings are its own changes, over its spec, over its pane's spec, over the panes above, over the library's defaults.
-- **Edits stay local** until saved: changing a setting after choosing a spec is a local override; *save* writes it into the spec, changing every element that uses it; *save as* makes a new spec. Save, save as and load arrive with the context menu.
-- **Self-hosting:** an element's spec is itself a setting, a fork whose leaves are the specs, with its local changes on top; *save as* adds a leaf. The good looks we have now (the panel, the dial, the dataset, the page controls) become the first specs.
+- **What it covers:** anything that conforms to the options API, a whole element's options or any part of them. A spec's settings are `[setting, value]` pairs relative to an element's prefix (`['lens/depth', '2']`), so a "subtle lens" spec applies to any element's lens. Settings an element's tree doesn't have are skipped.
+- **Cascade:** an element's settings are its own local changes, over its spec (its bases first, then its own), over its defaults (the tree's, then any given to `bindSpec`). The pane level (over its pane's spec, over the panes above) arrives with [panes](#panes).
+- **The memory holds the result.** `bindSpec(tree, memory, specs)` writes the cascade into the shared memory, so views, bindings and nav lists read settings as before. A local change is any setting whose value differs from what the cascade below gives; a setting changed back to the spec's value is no change. `changes()` is what to save, `load(changes)` applies saved ones (none resets the element, spec choice included).
+- **Choosing a spec keeps local changes:** the settings that came from the old spec are replaced by the new one's, and the element's own changes stay on top. A spec redefined (`specs.define`) reaches every element using it, or a spec based on it, the same way.
+- **Edits stay local** until saved: *save* writes them into the spec, changing every element that uses it; *save as* makes a new spec. Save, save as and load arrive with the context menu.
+- **Self-hosting:** an element's spec is itself a setting, a `spec` fork first in its options tree (`optionsTree(prefix, { specs, spec })`), a leaf per spec, the element's own the default; *save as* will add a leaf. The demo's first specs are the looks it had: Main view, Options panel and Dial (from `demo/defaults.ts`), Page control, Title (based on Page control, opening rightwards), and Dataset (based on Options panel, with no floor to the fitted volume, a smooth lens and no trails), in `demo/specs.ts`.
 - Not to be confused with the control templates above (`navList`, `dial`, `popOut`), which are code.
 
 ## Panes
@@ -118,7 +120,7 @@ column  |
 - **Title:** top-left, the project's name (a logo later): a view of one zero-length action, on a transparent background. Running it shows or hides the column for now (later: restores the layout, see Growth), so there is always a way back to it; with the column hidden it sits over main's corner, and a narrow window starts that way. It reads as a button until per-node label styling gives it a title's size.
 - **Main:** all the remaining width and height. Everything about it lives on it, quietly (see view chrome).
 - **Column:** a maximum width, split into sections, each a heading and one or more elements; hidden on a narrow viewport or by the title. To become a pane with an accordion layout.
-  - **Page:** a row of page-level actions, a view of zero-length leaves with `activate` opening downward at its natural height, two-line labels, on the page's own background with no border: page controls, not data (Reset panel, Reset all, Copy defaults; later specs and store defaults).
+  - **Page:** a row of page-level actions, a view of zero-length leaves with `activate` opening downward at its natural height, two-line labels, on the page's own background with no border: page controls, not data (Reset panel, Reset all, Copy defaults; later store defaults).
   - **Dataset:** the recipe as a tree, `dataset/` in the settings memory (so it's saved, reset and copied with the rest): **Shape** (a radio: Birth–death, Uneven rates, Bursts, Comb, Wide forks, Directory, and later **This page**; the tests keep every generator), **Leaves** (a log slider of 19 values from 10 to 10k, tiered like the options tree: 10, 100, 1k, 10k full length; 20, 50, 200, 500, 2k, 5k a tier shorter; 15, 30, 70, 150, 300, 700, 1.5k, 3k, 7k shorter again; free input later), and **New tree** (an action, a new seed); 100 leaves of Birth–death by default. One view in a growing pop-out (see Templates), the panel's look (`midBranch` included, as in every control: see [navigation](navigation.md#moves)) with a fitted volume and no floor: about four lanes at rest (a 90 px cap), growing to twice that over the sections below while in use. Later loading (Newick, JSON hierarchy and CSV rows, by paste, upload or drop, errors with line and column, a choice of which fields become labels). The data the recipe makes is always a distinct tree, shown in main; pasted text stays HTML.
     - **This page** as data: the page's own description (panes, elements, specs, settings) as a tree in main, a snapshot taken when chosen. Safe because main shows it with its own private memory and no way to write it back: it must never share the settings memory, or navigating it would change what it shows.
   - **Toolbox:** tools for the main view: the bend dial, and for now Fit focus, Fit all and branch labels as HTML; the rest to be decided.
