@@ -103,23 +103,27 @@ describe('pointer', () => {
   it('leaves a trail of labels where it passes, held while pointed at, then fading', async () => {
     const { view, canvas } = makeView(tree, { order: 'insertion', trails: 250, label: (i) => String(key(i)) });
     await settle();
-    // Trail labels are the only text drawn with a halo.
+    // Every label is haloed, and trail labels are drawn after the rest: what a frame draws past
+    // the tip labels drawn with nothing pointed at.
     const haloed: string[] = [];
     (view as unknown as { ctx: { strokeText: (t: string) => void } }).ctx.strokeText = (t) => haloed.push(t);
-    const drawn = () => {
+    const frame = () => {
       haloed.length = 0;
       vi.advanceTimersByTime(16);
       return [...haloed];
     };
+    (view as unknown as { kick(): void }).kick();
+    const tips = frame().length;
+    expect(tips).toBe(3);
+    const drawn = () => frame().slice(tips);
     pointer.move(canvas, onBranch(view, ix('d')));
     pointer.move(canvas, onBranch(view, ix('b')));
     expect(drawn()).toEqual(['d', 'b']);
     // Still pointed at, b stays; d fades out, and frames stop once it has gone.
     vi.advanceTimersByTime(300);
-    expect(drawn()).toEqual([]);
+    expect(frame()).toEqual([]);
     view.setOptions({ bend: 0 });
-    vi.advanceTimersByTime(16);
-    expect(haloed).toEqual(['b']);
+    expect(drawn()).toEqual(['b']);
     pointer.leave(canvas);
     vi.advanceTimersByTime(300);
     expect(drawn()).toEqual([]);

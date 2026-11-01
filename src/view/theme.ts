@@ -134,3 +134,17 @@ export function mixColours(c: CanvasRenderingContext2D, a: string, b: string, t:
   const m = (k: number) => p[k]! + (q[k]! - p[k]!) * t;
   return `rgba(${Math.round(m(0))}, ${Math.round(m(1))}, ${Math.round(m(2))}, ${(m(3) * alpha).toFixed(3)})`;
 }
+
+/**
+ * What labels are haloed with: the background, or where it's see-through (a `transparent`
+ * background showing the page), the nearest ancestor's background colour, else `fallback`.
+ */
+export function backdropColour(c: CanvasRenderingContext2D, el: Element | null, background: string, fallback: string): string {
+  const solid = (css: string) => (rgba(c, css)?.[3] ?? 0) > 0.5;
+  if (solid(background)) return background;
+  for (let e = el; e; e = e.parentElement) {
+    const v = getComputedStyle(e).getPropertyValue('background-color').trim();
+    if (v && solid(v)) return v;
+  }
+  return fallback;
+}

@@ -28,7 +28,7 @@ import { lensWarps, NO_LENS, type Lens, type LensWarps } from './lens.js';
 import { blendWarps, composeWarps, logWarp, type Warp } from '../layout/warp.js';
 import { buttonSize, drawScene, rollUpParts, type ButtonBox, type Scene } from './render.js';
 import { Tween } from './tween.js';
-import { resolveTheme, type Scheme, type Theme } from './theme.js';
+import { backdropColour, resolveTheme, type Scheme, type Theme } from './theme.js';
 
 export interface CladoscopeOptions<T> {
   /** Sibling order. Defaults to `deepest-first`; growing trees usually want `insertion`. */
@@ -368,6 +368,8 @@ export class Cladoscope<T = unknown> {
   private readonly listeners: Listeners = { change: new Set(), focuschange: new Set(), spinechange: new Set(), proposalchange: new Set(), hover: new Set(), activate: new Set(), engage: new Set(), activechange: new Set() };
   private opts: CladoscopeOptions<T>;
   private theme: Theme;
+  // What labels are haloed with, found when first drawn after the theme is read.
+  private backdrop = '';
   private duration: number;
 
   private tree_: Tree<T>;
@@ -612,6 +614,7 @@ export class Cladoscope<T = unknown> {
   /** Read the theme again, e.g. after the page's `--cladoscope-*` properties change. */
   refreshTheme(): void {
     this.theme = resolveTheme(this.container, this.opts.scheme, this.opts.theme);
+    this.backdrop = '';
     this.forgetLabels();
     this.kick();
   }
@@ -1550,6 +1553,7 @@ export class Cladoscope<T = unknown> {
       canvasWidth: this.width,
       canvasHeight: this.height,
       frame: this.frame(this.sc.bend),
+      backdrop: (this.backdrop ||= backdropColour(c, this.container, this.theme.background, resolveTheme(null, this.opts.scheme).background)),
       presence: this.presence.value,
       glow: this.glowStart >= 0 ? 1 - Math.min(1, (performance.now() - this.glowStart) / GLOW_MS) : 0,
       title: this.opts.title ?? null,

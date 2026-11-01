@@ -45,6 +45,8 @@ export interface Scene<T> {
   presence?: number;
   /** The edge glow's strength, 0 to 1: the memory changed under a view holding its own spine. */
   glow?: number;
+  /** What text is haloed with, never see-through (see `backdropColour`). Defaults to the background. */
+  backdrop?: string;
   /** The view's title, drawn in the top-left corner, or null for none. */
   title?: string | null;
   /** Filled with the title's box on screen, for hit-testing. */
@@ -103,7 +105,7 @@ function drawTitle<T>(c: CanvasRenderingContext2D, sc: Scene<T>, text: string, p
   // Haloed, since it sits over whatever the tree draws there.
   c.lineJoin = 'round';
   c.lineWidth = 3;
-  c.strokeStyle = th.background;
+  c.strokeStyle = sc.backdrop ?? th.background;
   c.strokeText(text, x, y);
   c.fillStyle = mixColours(c, th.muted, th.ink, presence);
   c.fillText(text, x, y);
@@ -598,12 +600,11 @@ function placeBranchLabel<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: numbe
     c.textBaseline = up[0]! * side[0] + up[1]! * side[1] > 0 ? 'bottom' : 'top';
     c.fillStyle = trail ? th.ink : th.muted;
   }
-  if (trail) {
-    c.strokeStyle = th.background;
-    c.lineWidth = 3;
-    c.lineJoin = 'round';
-    c.strokeText(fitted, 0, 0);
-  }
+  // Every label is haloed, so it reads over whatever it's drawn on.
+  c.strokeStyle = sc.backdrop ?? th.background;
+  c.lineWidth = 3;
+  c.lineJoin = 'round';
+  c.strokeText(fitted, 0, 0);
   c.fillText(fitted, 0, 0);
   c.restore();
   return true;
@@ -674,14 +675,14 @@ export function rollUpParts(c: CanvasRenderingContext2D, label: (i: number) => s
 }
 
 // Draws a rolled-up label left to right from x0 on the current baseline, in the current fill.
-function drawRollUp<T>(c: CanvasRenderingContext2D, sc: Scene<T>, parts: readonly RollUpPart[], x0: number, halo = false): void {
+function drawRollUp<T>(c: CanvasRenderingContext2D, sc: Scene<T>, parts: readonly RollUpPart[], x0: number): void {
   const th = sc.theme, base = c.globalAlpha;
   c.textAlign = 'left';
   let x = x0;
   for (const p of parts) {
     if (p.kind === 'text') {
       c.globalAlpha = base * (p.dim ? 0.6 : 1);
-      if (halo) c.strokeText(p.text, x, 0);
+      c.strokeText(p.text, x, 0);
       // The fork's own name carries its haze.
       if (p === parts[0]) glowText(c, sc, p.node, p.text, x);
       else c.fillText(p.text, x, 0);
@@ -763,11 +764,10 @@ function placeLabel<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, v: 
     c.rotate(a);
     c.textAlign = 'left';
   }
-  if (halo) {
-    c.strokeStyle = sc.theme.background;
-    c.lineWidth = 3;
-    c.lineJoin = 'round';
-  }
+  // Every label is haloed, so it reads over whatever it's drawn on.
+  c.strokeStyle = sc.backdrop ?? sc.theme.background;
+  c.lineWidth = 3;
+  c.lineJoin = 'round';
   const path = s.terminal[i] ? sc.rollUp?.(i) : null;
   // Squashed labels, before anything is placed, since they may start back over the branch.
   let text = s.terminal[i] ? sc.label(i) : (sc.branchLabel?.(i) ?? sc.label(i));
@@ -780,17 +780,14 @@ function placeLabel<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, v: 
     // Rotated, x runs outward, or inward where the text was flipped to stay upright.
     c.translate((c.textAlign === 'right' ? -1 : 1) * (squash.start - 7), 0);
     text = squash.text;
-    halo = true;
-    c.strokeStyle = sc.theme.background;
     // Thick enough to read over the spine's line and its glow.
     c.lineWidth = 5;
-    c.lineJoin = 'round';
   }
   if (path?.length) {
     // A strip's labels run along depth, so they have up to the canvas's edge; a bent view's, the margin's width.
     const edge = P.bend < STRIP ? { right: sc.canvasWidth - pt[0], left: pt[0], down: sc.canvasHeight - pt[1], up: pt[1] }[P.orientation] - 7 - 4 : sc.labelRoom;
     const { parts, width } = rollUpParts(c, sc.label, (n) => s.tree.isLeaf(n), i, path, halo ? Infinity : edge);
-    drawRollUp(c, sc, parts, c.textAlign === 'right' ? -width : 0, halo);
+    drawRollUp(c, sc, parts, c.textAlign === 'right' ? -width : 0);
     c.restore();
     return;
   }
@@ -799,7 +796,7 @@ function placeLabel<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, v: 
     drawButton(c, sc, i, text, pt, o);
     return;
   }
-  if (halo) c.strokeText(text, 0, 0);
+  c.strokeText(text, 0, 0);
   glowText(c, sc, i, text, 0);
   c.restore();
 }
