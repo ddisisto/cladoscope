@@ -593,6 +593,21 @@ describe('update after a cut', () => {
   });
 });
 
+describe('locked memory', () => {
+  it("navigates freely on another's locked path, its choices unremembered and its spine its own", () => {
+    const memory = new Memory(), t = fromHierarchy<N>(data, { key: (d) => d.k, length: (d) => d.len });
+    const s = simplify(orderTree(t, 'insertion')), a = new Navigator(s, { memory }), b = new Navigator(s, { memory });
+    const ix = (k: string) => t.indexOf(k), key = (i: number) => (i < 0 ? null : t.key(i));
+    a.setSpine(ix('c2x'));
+    memory.lock(['r', 'c', 'c2'], a);
+    b.focusOn(ix('c3'));
+    expect([memory.get('r'), memory.get('c')]).toEqual(['c2x', 'c2x']);
+    // Up to c, whose locked entry still leads to c2x: b's spine stays where b chose.
+    b.toParent();
+    expect([key(b.focus), key(b.spine)]).toEqual(['c', 'c3']);
+  });
+});
+
 describe('memoryPath', () => {
   it('follows the memory below a node through hidden nodes to where it stops', () => {
     const { t, nav, ix, key } = setup();

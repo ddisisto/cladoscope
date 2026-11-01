@@ -23,7 +23,7 @@ export type { Warp } from './layout/warp.js';
 export { Navigator } from './nav/navigator.js';
 export type { FocusOptions, NavigatorOptions, SidewaysMode } from './nav/navigator.js';
 export { Memory } from './nav/memory.js';
-export type { MemoryChangeEvent } from './nav/memory.js';
+export type { MemoryChangeEvent, MemoryRefusedEvent } from './nav/memory.js';
 export { Cladoscope } from './view/cladoscope.js';
 export type { ActivateEvent, ActiveChangeEvent, ChangeEvent, CladoscopeEvents, CladoscopeOptions, Direction, FocusChangeEvent, HoverEvent, ProposalChangeEvent, SpineChangeEvent } from './view/cladoscope.js';
 export { laneOf } from './view/lane.js';

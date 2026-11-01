@@ -644,6 +644,27 @@ describe('one focus', () => {
     expect([key(other.view.focus), key(other.view.spine)]).toEqual(['c', 'c']);
   });
 
+  it('locks its path while idle: choices there are refused, it glows, and engaging releases it', async () => {
+    const { one, other } = await two({ idle: 'lock' });
+    const memory = other.view.navigator.memory, glow = () => (other.view as unknown as { glowStart: number }).glowStart;
+    other.canvas.dispatch('pointerenter');
+    other.view.focusOn(ix('c'));
+    one.canvas.dispatch('pointerenter');
+    one.view.focusOn(ix('b'));
+    expect(glow()).toBeGreaterThanOrEqual(0);
+    await settle();
+    // One goes where it chose; the memory and the locking view keep c.
+    expect([key(one.view.spine), memory.get('a'), memory.get('r'), key(other.view.spine)]).toEqual(['b', 'c', 'c', 'c']);
+    other.canvas.dispatch('pointerenter');
+    expect(memory.lockedBy('a')).toBeUndefined();
+    // Staying rather than locking, it leaves the other's choices alone.
+    other.view.setOptions({ idle: 'stay' });
+    one.canvas.dispatch('pointerenter');
+    one.view.focusOn(ix('d'));
+    one.view.focusOn(ix('b'));
+    expect(memory.get('a')).toBe('b');
+  });
+
   it('shows the ghost only while active', async () => {
     const { other } = await two({ ghost: true });
     const ghost = () => key((other.view as unknown as { ghostEnd: number }).ghostEnd);

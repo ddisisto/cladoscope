@@ -508,11 +508,12 @@ export class Navigator<T = unknown> {
 
   // Whether the memory at node n still leads to the spine's end, or says
   // nothing. Only a shared memory disagrees: a choice made elsewhere wins over
-  // a spine left from before it.
+  // a spine left from before it. An entry someone else has locked isn't a new
+  // choice, and this navigator's own choices there were refused, so its spine stands.
   private agrees(n: number): boolean {
     if (n === this.sp) return true;
-    const t = this.s.tree, k = this.mem.get(t.key(n));
-    if (k === undefined) return true;
+    const t = this.s.tree, key = t.key(n), k = this.mem.get(key), by = this.mem.lockedBy(key);
+    if (k === undefined || (by !== undefined && by !== this)) return true;
     const e = t.indexOf(k);
     return e < 0 || this.s.navNode(e) === this.sp;
   }

@@ -110,8 +110,9 @@ export interface CladoscopeOptions<T> {
    * default) moves the focus to the root, so the spine follows choices made elsewhere live, and
    * brings it back to the same depth along the spine when engaged again; `stay` keeps the focus
    * and holds the spine where it is whatever the memory does, glowing round its edge when the
-   * memory changes under it; `lock` is `stay` for now (locking its path arrives with
-   * `Memory.lock`). A view on its own is always active, so this only matters on a page.
+   * memory changes under it; `lock` is `stay`, and also locks its spine's path in the memory
+   * (see `Memory.lock`), so other views' choices there are refused (it glows when one is) until
+   * it's engaged again. A view on its own is always active, so this only matters on a page.
    */
   idle?: 'park' | 'stay' | 'lock';
   /**
@@ -559,12 +560,22 @@ export class Cladoscope<T = unknown> {
     this.active_ = on;
     this.presence.to(on ? 1 : 0, performance.now(), this.duration * 0.4);
     if (!on) this.setGhost(-1);
+    this.relock();
     if (this.parks()) {
       if (on) this.unpark();
       else this.park();
     }
     this.kick();
     this.emit('activechange', { active: on });
+  }
+
+  // Hold the spine's path in the memory while idle with `lock`, and let it go otherwise.
+  private relock(): void {
+    const mem = this.nav.memory, t = this.tree_, sp = this.nav.spine;
+    if (this.active_ || this.opts.idle !== 'lock' || sp < 0) return mem.unlock(this.nav);
+    const keys: NodeKey[] = [];
+    for (let a = t.parent(sp); a >= 0; a = t.parent(a)) keys.push(t.key(a));
+    mem.lock(keys, this.nav);
   }
 
   private parks(): boolean {
@@ -619,7 +630,10 @@ export class Cladoscope<T = unknown> {
     if (next.duration !== undefined) this.duration = next.duration;
     if ('keyboard' in next) this.canvas.tabIndex = next.keyboard === false ? -1 : 0;
     if (next.sideways && next.sideways !== prev.sideways) this.nav.setSideways(next.sideways);
-    if ('idle' in next && !this.active_ && this.parks()) this.park();
+    if ('idle' in next && !this.active_) {
+      this.relock();
+      if (this.parks()) this.park();
+    }
     if ('midBranch' in next && !!next.midBranch !== !!prev.midBranch) this.nav.setMidBranch(!!next.midBranch);
     if ('wrap' in next && !!next.wrap !== !!prev.wrap) this.nav.setWrap(!!next.wrap);
     // A new orientation turns the whole picture, and a new anchor changes what the camera means,
@@ -984,10 +998,22 @@ export class Cladoscope<T = unknown> {
     if (this.nav.memory !== this.watched) {
       this.unwatch();
       this.watched = this.nav.memory;
-      this.unwatch = this.watched.on('change', (e) => {
+      const offChange = this.watched.on('change', (e) => {
         this.memoryVersion++;
         this.memoryChanged(e);
       });
+      const offRefused = this.watched.on('refused', (e) => {
+        if (e.owner !== this.nav) return;
+        this.glowStart = performance.now();
+        this.kick();
+      });
+      const mem = this.watched;
+      this.unwatch = () => {
+        offChange();
+        offRefused();
+        mem.unlock(this.nav);
+      };
+      this.relock();
     }
     this.relayout(animate);
   }
@@ -1383,6 +1409,8 @@ export class Cladoscope<T = unknown> {
       this.fadeSpine = previousSpine;
       this.fadeStart = performance.now();
     }
+    // An idle view's locked path follows its spine, if something moves it.
+    if (spined && !this.active_) this.relock();
     if (spined) this.emit('spinechange', { spine, previous: previousSpine });
     if (proposed) this.emit('proposalchange', { proposal, previous: previousProposal });
     if (focused || spined) this.emit('change', { focus, spine });

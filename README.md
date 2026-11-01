@@ -54,7 +54,7 @@ memory.on('change', () => save(memory.snapshot())); // plain [key, end] pairs
 const panel = new Cladoscope(el, settingsTree, { memory });
 ```
 
-Views that share a memory follow each other's choices: when one view chooses inside another's focus, the other's spine moves there, and its focus stays put. A view can show one subtree with `root`; its focus stays inside, and its choices still reach every view above. Sharing a memory needs stable, unique keys (pass `key` to `fromHierarchy` or `fromRows`); the default keys are insertion indices. Keep one memory per tree and pass it with `setTree(tree, { memory })` to switch trees without losing choices.
+Views that share a memory follow each other's choices: when one view chooses inside another's focus, the other's spine moves there, and its focus stays put. A view can show one subtree with `root`; its focus stays inside, and its choices still reach every view above. Sharing a memory needs stable, unique keys (pass `key` to `fromHierarchy` or `fromRows`); the default keys are insertion indices. Keep one memory per tree and pass it with `setTree(tree, { memory })` to switch trees without losing choices. `memory.lock(keys, owner)` makes entries writable only by `owner` (writes naming it as their source), refusing everyone else's with a `refused` event: a read-only tree, or a view holding its path (see `idle`).
 
 ## Options
 
@@ -73,7 +73,7 @@ All can be changed later with `view.setOptions({...})`. From `cladoscope/ui`, `o
 | `root` | Show one subtree. |
 | `lens` | Magnify around the focus: `{ depth, leaf }`. |
 | `trace`, `wrap`, `midBranch`, `sideways` | Navigation behaviour, as above. |
-| `idle` | On a page (`Page` from `cladoscope/ui`, which makes the view last engaged active and draws the others' spines dimmed, as the past), what an idle view does: `park` (the default) moves its focus to the root, following choices made elsewhere, and back to the same depth when engaged; `stay` holds its spine, glowing round its edge when the memory changes under it; `lock` is `stay` until locks arrive. |
+| `idle` | On a page (`Page` from `cladoscope/ui`, which makes the view last engaged active and draws the others' spines dimmed, as the past), what an idle view does: `park` (the default) moves its focus to the root, following choices made elsewhere, and back to the same depth when engaged; `stay` holds its spine, glowing round its edge when the memory changes under it; `lock` also locks its spine's path in the memory (`Memory.lock`), refusing other views' choices there until it's engaged again. |
 | `title` | A title in the top-left corner, in a row of its own: a press on it engages the view without picking anything. |
 | `interest` | `{ volume }` in dB: fold away detail far from the focus. Each node's level is 6 dB down per halving of its branch length from the longest, 6 dB more per fork from the path, and up or down by the room the lens gives it (`lensGain`, in 6 dB steps). Below the volume it is cut, again as the focus moves. The path through the focus to the spine's end (the current choice) the nearest siblings of the focus and the end, and wherever the next sideways move would go without the cut always stay; folded forks show what they hide as a haze. With `fit: true` the volume is a floor, raised until the shown tree fits the view at 20 px a slot. Off by default. |
 | `ghost` | While hovering, show the spine a click would make: the layout follows the pointer, the live spine dims, and the camera stays put until a click. Off by default. |

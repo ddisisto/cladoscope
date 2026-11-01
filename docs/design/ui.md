@@ -59,7 +59,7 @@ Each group answers one question. **Navigation:** where moves go and what's remem
 
 ## One focus
 
-Agreed 2026-11-01; built except locks (see the roadmap). The page has one focus, wherever the person is working, so colour goes only where attention is.
+Agreed 2026-11-01; built. The page has one focus, wherever the person is working, so colour goes only where attention is.
 
 - **The active element** is the one last engaged by any input: the pointer arriving, a click or a touch, a press on its title, or keyboard focus (Tab) reaching it. Only it draws its spine in the spine colour, the **present**.
 - **Past, present and future.** Every other element draws its spine as the **past**: like the ghost, but dimmer. The ghost (`ghost`, a preview of where a click would go) is the **future**, and only the active element shows one. An element is never drawn with both a past and a future.
