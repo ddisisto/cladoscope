@@ -49,6 +49,7 @@ export const DEFAULTS: [string, string][] = [
   ['dial/lens/shape', 'dial/lens/shape/smooth'],
   ['dial/lens/centre', 'dial/lens/centre/pointer'],
   ['dial/interest/volume', 'dial/interest/volume/-21'],
+  ['dial/draw/reach', 'dial/draw/reach/tip'],
   ['dial/draw/axis', 'dial/draw/axis/false'],
   ['dial/draw/markers', 'dial/draw/markers/false'],
   ['dial/draw/weight', 'dial/draw/weight/2'],
