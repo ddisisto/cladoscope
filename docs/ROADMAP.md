@@ -6,8 +6,8 @@ What's next, in order. One line per item, linking to the design docs for detail.
 
 The page as a tree ([ui](design/ui.md#one-focus)):
 
-1. **The label at the root, the rest:** the root's own length laid out as its stem (before depth 0), so a designer sets a label's room; folded, the label lies over the stem where it sits and the box shrinks to it ([ui](design/ui.md#the-label-at-the-root)).
-2. **Growth:** wheel down over a title grows, up shrinks (a press on the label folds and unfolds, see Panes); panes grow by folding neighbours; Esc steps back ([ui](design/ui.md#growth)).
+1. **Length and volume as one measure,** with Growth: lengths say how much of an element to show (1 in full at 0 dB, small a slice, 0 flex); a pane's volume cuts by level; growing raises an element's level 6 dB a step, wheel down over a title grows and up shrinks, panes grow by folding neighbours, Esc steps back. Design first: size from level, title sizes, the demo's lengths ([ui](design/ui.md#lengths-in-the-page-tree), [growth](design/ui.md#growth)).
+2. **The stem as real length:** the root's own length laid out, content offset by it; bent into an underline where the spine is upright; folded, the label lies over the stem; a simple fork's roll-up from the right ([ui](design/ui.md#the-label-at-the-root)).
 3. **Context menu:** a dimmed pop-up beside its target, with the options panel as *edit*, and *save*, *save as* and *load* specs; the Options section goes.
 4. **Toolbox:** the rest of the tools as views (fits and branch labels are HTML for now).
 5. **View chrome:** main's "?" for help, an optional hover box; the status bar goes.
