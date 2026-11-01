@@ -10,7 +10,7 @@ The page as a tree ([ui](design/ui.md#one-focus)):
 2. **Locks in the memory:** `Memory.lock(keys, owner)`, writes from other views refused, so stay and lock hold their paths and trees can be read-only ([navigation](design/navigation.md#shared-memory-and-subtree-views)).
 3. **Specs:** named settings, a reference plus changes, cascading element, pane, library; the current looks as the first specs; the spec choice as a setting ([ui](design/ui.md#specs)).
 4. **Panes:** the page as boxes of elements (row, column, accordion), drawn by the demo with CSS; the column becomes an accordion pane, so it never scrolls ([ui](design/ui.md#panes)).
-5. **Growth:** wheel down over a title grows, up shrinks; a press on an engaged title grows; panes grow by folding neighbours; Esc and back step back ([ui](design/ui.md#growth)).
+5. **Growth:** wheel down over a title grows, up shrinks; a press on an engaged title grows; panes grow by folding neighbours; Esc steps back ([ui](design/ui.md#growth)).
 6. **Context menu:** a dimmed pop-up beside its target, with the options panel as *edit*, and *save*, *save as* and *load* specs; the Options section goes.
 7. **Toolbox:** the rest of the tools as views (fits and branch labels are HTML for now).
 8. **View chrome:** main's "?" for help, an optional hover box; the status bar goes.

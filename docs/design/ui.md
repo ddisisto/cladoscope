@@ -100,7 +100,7 @@ Agreed 2026-11-01; the details of steps and volume are settled when it's built.
 - **Down grows, up shrinks:** the wheel (or a swipe) down over an element's title grows it, into whatever space it has or can take; up shrinks it back towards its own root. A press on the title of an element already engaged grows it one step.
 - **Steps double** its size about its anchored spine while it fits its pane; when the next step would overflow, the last step fills the pane (a fade, since the spine has to move). With a fixed volume each doubling raises it a level (6 dB, as a halving of branch length lowers one); a fitted volume grows by itself.
 - **Panes grow too:** past its pane's edge, an element asks its pane, which grows within its parent by folding its neighbours to their titles, up to the whole page. The element that wants the room asks for it; main growing replaces the title's show-or-hide of the column.
-- **The way back:** Esc and the pointer's back button (or back gesture, otherwise unused) step back one growth level; the page title restores the whole layout. At an element's minimum, back may later pass through to something else.
+- **The way back:** Esc steps back one growth level, as do shrinking and the page title, which restores the whole layout. The pointer's back button and back gesture are left alone for now: what back should mean needs more thought.
 
 ## The page
 
@@ -127,4 +127,4 @@ column  |
 - **View chrome** on main: a dim "?" holding the help text, and optionally the hover info in a small box in a corner; the status bar goes.
 - **Natural size:** each small view takes the height its shown tree needs (item count and label widths; see [geometry](geometry.md#camera)), so sections stack without clipping; the column sets the width.
 - **Pop-outs:** anything that opens out over the base layer (the dial, a section that grows on interaction, a pop-up) is boxed while it's out, so it's clear where it ends, and blends into the page at rest.
-- **Escapes:** Esc and a click outside dismiss a pop-up; Esc and back step back a growth level; Ctrl+Shift+Backspace resets the panel; the title brings the column back.
+- **Escapes:** Esc and a click outside dismiss a pop-up; Esc steps back a growth level; Ctrl+Shift+Backspace resets the panel; the title brings the column back.
