@@ -12,11 +12,24 @@
 ## How we work
 
 - **Small, verified commits**, each with tests where the code is testable: `npm run typecheck` and `npm test` pass before every commit.
-- **Tests are for behaviour that matters and could break:** invariants (no crossings, exact inverses), navigation rules, regressions we've actually hit, and pinning behaviour before a refactor. Coverage is not a goal; don't test what's trivially true or a dependency's own behaviour. Commit messages: a subject line, then a short bulleted body of what changed and why.
+- **Tests are for behaviour that matters and could break:** invariants (no crossings, exact inverses), navigation rules, regressions we've actually hit, and pinning behaviour before a refactor. Coverage is not a goal; don't test what's trivially true or a dependency's own behaviour.
+- **A new test must fail without the change it covers:** run it once with the fix taken out. A test that passes either way (a click that lands on the root anyway) pins nothing.
+- **Commit messages:** a subject line, then a short bulleted body of what changed and why, naming the main functions or files touched, so `git log -5 --stat` and the bodies are enough to pick the code back up after a compact.
+- **Look at the thing itself:** test as directly as possible, in the browser and through the public API. If that's harder than it should be, say so: it probably points to an earlier call worth revisiting.
 - **Check view changes in the browser**, not only in tests: the demo (`npm run dev`, localhost:5173) through the Chrome tools. The user tests in the browser too and reports what they see.
 - **Go ahead when the next step is clear**; stop and ask when a spec is unclear or a decision belongs to the user.
-- **Test the demo directly:** clicking controls and changing settings in Chrome is fine; the user resets on entry. `demo/defaults.ts` is the user's to edit; settings changed in the demo are experiments, so say when a default should change rather than changing it.
+- **Test the demo directly:** clicking controls and changing settings in Chrome is fine; the user resets on entry. `demo/defaults.ts` is the user's to edit; settings changed in the demo are experiments, so say when a default should change rather than changing it. The user tests too, in another browser (a held-out check), and reports what they can reproduce.
+- **Keep memory and these notes current as you go:** when something is learned (a tool quirk, a preference, how the demo behaves), update the memory or this file then and there, and tell the user after.
+- **Check idle views as well as the active one:** an idle view draws a copy of its scene in the past's theme (dimmed, no spine colour), so anything drawn from or written back to the scene can differ between the two.
 - If the page behaves like old code after a `git checkout`, the Vite server may be serving a stale module: check `curl localhost:5173/@fs/<absolute path>` and restart it.
+
+## The demo, for testing
+
+- **Window size decides what folds:** the column folds by height. At the first browser use in a turn, set the Chrome window to 1000×900 if the tools allow it (else ask the user to), and note the viewport with findings.
+- **Reset all** (the Page buttons) on entry, as the user does: settings persist in `localStorage`.
+- **A parked view's first press on its title folds it:** its focus is already at the root, the label. An engaged view's first press brings the focus there; the second folds.
+- **A folded element pops up while pointed at,** and stays up until focus leaves it: click a blank part of the page to close it.
+- **The dial is a revealing pop-out:** its canvas is five windows tall, shifted up two, and clipped to its slot, so anything measuring the dial's canvas must add that offset.
 
 ## Conventions
 
