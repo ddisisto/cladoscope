@@ -68,6 +68,8 @@ export interface Scene<T> {
    */
   /** The root's stem, as a distance before it: the spine runs on along it, in place of a short stub. */
   stemLength?: number;
+  /** An upright spine with the title at the top-left: the stem bends into an underline below it, in place of the stub. */
+  underline?: boolean;
   stem?: { x0: number; x1: number; y: number; gap: number; skewer?: boolean; value?: string; ring?: number } | null;
   /** Whether the title may fall back to the top-left corner, where it has a row of its own. */
   titleTop?: boolean;
@@ -123,7 +125,10 @@ export function drawScene<T>(c: CanvasRenderingContext2D, scene: Scene<T>): void
     }
   } else {
     drawTree(c, sc);
-    if (scene.title && !drawStemTitle(c, scene, scene.title, presence) && scene.titleTop !== false) drawTitle(c, scene, scene.title, presence);
+    if (scene.title && !drawStemTitle(c, scene, scene.title, presence) && scene.titleTop !== false) {
+      drawTitle(c, scene, scene.title, presence);
+      if (scene.underline && scene.titleBox) drawUnderline(c, sc, presence, scene.titleBox);
+    }
   }
   if (scene.glow) drawGlow(c, scene, scene.glow);
 }
@@ -206,6 +211,34 @@ function drawTitle<T>(c: CanvasRenderingContext2D, sc: Scene<T>, text: string, p
   c.restore();
   // A folded view's ring is part of its title.
   if (sc.titleBox !== undefined) sc.titleBox = { x0: x - 4 - indent, y0: y - 4, x1: x + w + 4, y1: y + px + 4 };
+}
+
+/** The radius of an upright stem's bend into the title's underline, at most. */
+const BEND_PX = 6;
+
+// An upright stem bent into the title's underline: up from the root, round, and along below the
+// title, so the label still has its length under it and the line ties it to the tree it heads.
+function drawUnderline<T>(c: CanvasRenderingContext2D, sc: Scene<T>, presence: number, b: { x0: number; x1: number; y1: number }): void {
+  const s = sc.simplified, th = sc.theme;
+  if (s.root < 0) return;
+  const [rx, ry] = sc.projection.point(sc.x[s.root]!, 0), y = b.y1 - 2;
+  if (!(ry > y + 2)) return;
+  // To the far end of the title from the root, passing under it.
+  const toLeft = rx > (b.x0 + b.x1) / 2, end = toLeft ? b.x0 + 4 : b.x1 - 4, d = toLeft ? -1 : 1;
+  const r = Math.min(BEND_PX, (ry - y) / 2, Math.abs(rx - end) / 2);
+  c.save();
+  c.lineCap = 'round';
+  c.lineJoin = 'round';
+  c.strokeStyle = th.spine;
+  c.globalAlpha = 0.5 + 0.5 * presence;
+  c.lineWidth = 1.6 * (sc.draw.weight ?? 1);
+  c.beginPath();
+  c.moveTo(rx, ry);
+  c.lineTo(rx, y + r);
+  c.arcTo(rx, y, rx + d * r, y, r);
+  c.lineTo(end, y);
+  c.stroke();
+  c.restore();
 }
 
 /** Room either side of a title on its stem. */
@@ -582,7 +615,7 @@ function drawTree<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
     if (sc.stemLength) {
       P.point(x[a]!, -sc.stemLength, pt);
       p.lineTo(pt[0], pt[1]);
-    } else {
+    } else if (!sc.underline) {
       P.point(x[a]!, 0, pt);
       p.lineTo(pt[0] - o[0] * 18, pt[1] - o[1] * 18);
     }

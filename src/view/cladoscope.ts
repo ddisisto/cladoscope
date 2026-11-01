@@ -1691,6 +1691,7 @@ export class Cladoscope<T = unknown> {
       titleSize: this.opts.titleSize ?? TITLE_PX,
       stem: this.folded_ === false ? this.stem() : null,
       stemLength: this.stemLength(this.sc.bend),
+      underline: this.folded_ === false && !!this.opts.title && this.sc.bend < STRIP && (this.opts.orientation ?? 'down') === 'down',
       folded: this.folded_,
       held: this.nav.spine >= 0 && this.nav.spine !== this.simplified_.root,
       foldPath: this.folded_ !== false ? this.spinePath().map((i) => (label ? label(i, tree) : String(tree.key(i)))) : [],
