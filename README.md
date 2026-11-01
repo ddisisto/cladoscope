@@ -73,6 +73,8 @@ All can be changed later with `view.setOptions({...})`. From `cladoscope/ui`, `o
 | `root` | Show one subtree. |
 | `lens` | Magnify around the focus: `{ depth, leaf }`. |
 | `trace`, `wrap`, `midBranch`, `sideways` | Navigation behaviour, as above. |
+| `idle` | On a page (`Page` from `cladoscope/ui`, which makes the view last engaged active and draws the others' spines dimmed, as the past), what an idle view does: `park` (the default) moves its focus to the root, following choices made elsewhere, and back to the same depth when engaged; `stay` holds its spine, glowing round its edge when the memory changes under it; `lock` is `stay` until locks arrive. |
+| `title` | A title in the top-left corner, in a row of its own: a press on it engages the view without picking anything. |
 | `interest` | `{ volume }` in dB: fold away detail far from the focus. Each node's level is 6 dB down per halving of its branch length from the longest, 6 dB more per fork from the path, and up or down by the room the lens gives it (`lensGain`, in 6 dB steps). Below the volume it is cut, again as the focus moves. The path through the focus to the spine's end (the current choice) the nearest siblings of the focus and the end, and wherever the next sideways move would go without the cut always stay; folded forks show what they hide as a haze. With `fit: true` the volume is a floor, raised until the shown tree fits the view at 20 px a slot. Off by default. |
 | `ghost` | While hovering, show the spine a click would make: the layout follows the pointer, the live spine dims, and the camera stays put until a click. Off by default. |
 | `trails` | Pointer trails: every node the pointer passes shows its label, room or not, held while pointed at and fading over this many milliseconds after, newest on top. 0 (off) by default. |
@@ -82,7 +84,7 @@ All can be changed later with `view.setOptions({...})`. From `cladoscope/ui`, `o
 | `scheme`, `theme`, `colourClades` | Light, dark or system colours, overrides (also CSS custom properties `--cladoscope-*`; a `transparent` background shows the page), clade colouring. |
 | `keyboard`, `keys`, `pointer`, `wheel`, `duration` | Input and animation. |
 
-Events (`view.on(type, fn)`, returning an unsubscribe function): `change` (focus or spine), `focuschange`, `spinechange`, `proposalchange`, `hover`, `activate`.
+Events (`view.on(type, fn)`, returning an unsubscribe function): `change` (focus or spine), `focuschange`, `spinechange`, `proposalchange`, `hover`, `activate`, `engage` (input reached the view), `activechange`.
 
 ## Lower layers
 

@@ -7,7 +7,7 @@ import type { Frame } from './camera.js';
 import type { DrawOptions } from './cladoscope.js';
 import { depthTicks, gridTicks } from './helpers.js';
 import { laneOf } from './lane.js';
-import type { Theme } from './theme.js';
+import { mixColours, type Theme } from './theme.js';
 
 /** Decibels below the volume over which a folded fork's haze fades to faint. */
 const HAZE_RANGE = 30;
@@ -38,6 +38,17 @@ export interface Scene<T> {
   volume?: number;
   /** The last spine, fading out after a change. */
   fading?: { spine: number; alpha: number } | null;
+  /**
+   * How present the view is, 0 to 1: 1 for the page's active element, whose spine is drawn in the
+   * spine colour; 0 for the past, drawn like the ghost but dimmer. Defaults to 1.
+   */
+  presence?: number;
+  /** The edge glow's strength, 0 to 1: the memory changed under a view holding its own spine. */
+  glow?: number;
+  /** The view's title, drawn in the top-left corner, or null for none. */
+  title?: string | null;
+  /** Filled with the title's box on screen, for hit-testing. */
+  titleBox?: { x0: number; y0: number; x1: number; y1: number } | null;
   /** Leaves drawn as buttons (actions, see `activate`), or null for none. */
   button?: ((i: number) => boolean) | null;
   /** The button last run, and how far its pulse has gone, 0 to 1. */
@@ -65,7 +76,54 @@ export interface Scene<T> {
 const STRIP = 1e-6;
 const LABEL_MIN_PX = 11;
 
-export function drawScene<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
+export function drawScene<T>(c: CanvasRenderingContext2D, scene: Scene<T>): void {
+  const presence = scene.presence ?? 1;
+  // The past: everything drawn in the spine colour is drawn in ink instead, dimmer than the ghost.
+  const sc = presence < 1 ? { ...scene, theme: pastTheme(c, scene.theme, presence) } : scene;
+  drawTree(c, sc);
+  if (scene.title) drawTitle(c, scene, scene.title, presence);
+  if (scene.glow) drawGlow(c, scene, scene.glow);
+}
+
+function pastTheme(c: CanvasRenderingContext2D, th: Theme, presence: number): Theme {
+  const { halo: _halo, ...rest } = th, t = 1 - presence;
+  return { ...rest, spine: mixColours(c, th.spine, th.ink, t, 1 - 0.6 * t) };
+}
+
+/** Where a view's title sits: inset from the canvas's top-left corner. */
+const TITLE_INSET = 8;
+
+function drawTitle<T>(c: CanvasRenderingContext2D, sc: Scene<T>, text: string, presence: number): void {
+  const th = sc.theme;
+  c.save();
+  c.font = `600 10.5px ${th.font}`;
+  c.textAlign = 'left';
+  c.textBaseline = 'top';
+  const w = c.measureText(text).width, x = TITLE_INSET, y = TITLE_INSET;
+  // Haloed, since it sits over whatever the tree draws there.
+  c.lineJoin = 'round';
+  c.lineWidth = 3;
+  c.strokeStyle = th.background;
+  c.strokeText(text, x, y);
+  c.fillStyle = mixColours(c, th.muted, th.ink, presence);
+  c.fillText(text, x, y);
+  c.restore();
+  if (sc.titleBox !== undefined) sc.titleBox = { x0: x - 4, y0: y - 4, x1: x + w + 4, y1: y + 10.5 + 4 };
+}
+
+function drawGlow<T>(c: CanvasRenderingContext2D, sc: Scene<T>, glow: number): void {
+  const W = sc.canvasWidth, H = sc.canvasHeight;
+  c.save();
+  c.strokeStyle = sc.theme.spine;
+  for (const [width, alpha] of [[8, 0.18], [2, 0.7]] as const) {
+    c.globalAlpha = alpha * glow;
+    c.lineWidth = width;
+    c.strokeRect(width / 2, width / 2, W - width, H - width);
+  }
+  c.restore();
+}
+
+function drawTree<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
   const { simplified: s, nav, x, projection: P, theme: th } = sc;
   const t = s.tree, strip = P.bend < STRIP;
   // Cleared first, so a transparent background shows the page behind.

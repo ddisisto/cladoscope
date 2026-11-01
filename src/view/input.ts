@@ -35,6 +35,10 @@ export interface InputTarget {
   focusDrag(x: number, y: number): void;
   /** The focus drag ended: released at this canvas point, or cancelled (null). */
   focusDragEnd(at: [number, number] | null): void;
+  /** Input reached the canvas: the pointer arriving, a press, the wheel, a key, or keyboard focus. */
+  engaged(): void;
+  /** Whether this canvas point is on the view's title, where a press engages the view and picks nothing. */
+  onTitle(x: number, y: number): boolean;
 }
 
 // Arrow keys follow the orientation: along the depth axis is parent/child, across it is sideways.
@@ -86,6 +90,7 @@ export function listen(t: InputTarget, signal: AbortSignal): void {
 
   const onKey = (e: KeyboardEvent): void => {
     const o = t.options;
+    if (o.keyboard !== false) t.engaged();
     if (e.key === 'Escape' && press?.focus && press.live) {
       press.live = false;
       t.focusDragEnd(null);
@@ -127,6 +132,7 @@ export function listen(t: InputTarget, signal: AbortSignal): void {
     const o = t.options;
     if (o.pointer === false) return;
     e.preventDefault();
+    t.engaged();
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? cv.getBoundingClientRect().height : 1;
     const dy = e.deltaY * unit, dx = e.deltaX * unit;
     if (e.ctrlKey || o.wheel === 'zoom') {
@@ -150,9 +156,13 @@ export function listen(t: InputTarget, signal: AbortSignal): void {
 
   const onPointerDown = (e: PointerEvent): void => {
     if (t.options.pointer === false || e.button !== 0) return;
+    t.engaged();
     cv.focus({ preventScroll: true });
+    const at = local(e);
+    // The title only engages the view.
+    if (t.onTitle(...at)) return;
     cv.setPointerCapture(e.pointerId);
-    const at = local(e), p = { id: e.pointerId, x: e.clientX, y: e.clientY, dragged: false, focus: t.onFocus(...at), live: true };
+    const p = { id: e.pointerId, x: e.clientX, y: e.clientY, dragged: false, focus: t.onFocus(...at), live: true };
     press = p;
     unhold();
     if (p.focus) return;
@@ -228,4 +238,6 @@ export function listen(t: InputTarget, signal: AbortSignal): void {
     press = null;
   }, { signal });
   cv.addEventListener('pointerleave', () => t.pointerLeft(), { signal });
+  cv.addEventListener('pointerenter', () => t.options.pointer !== false && t.engaged(), { signal });
+  cv.addEventListener('focus', () => t.engaged(), { signal });
 }

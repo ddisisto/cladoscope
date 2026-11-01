@@ -98,3 +98,39 @@ export function resolveTheme(el: Element | null, scheme: Scheme = 'auto', overri
   if (!theme.clades.length) theme.clades = base.clades;
   return theme;
 }
+
+const parsed = new Map<string, [number, number, number, number] | null>();
+
+// A CSS colour as RGBA, read back through a canvas context, which normalises any colour it
+// accepts to `#rrggbb` or `rgba(...)`; null if it can't be read.
+function rgba(c: CanvasRenderingContext2D, css: string): [number, number, number, number] | null {
+  let v = parsed.get(css);
+  if (v !== undefined) return v;
+  c.save();
+  c.fillStyle = '#000';
+  c.fillStyle = css;
+  const s = String(c.fillStyle);
+  c.restore();
+  const hex = /^#([0-9a-f]{6})$/i.exec(s), fn = /^rgba?\(([^)]+)\)$/i.exec(s);
+  if (hex) {
+    const n = parseInt(hex[1]!, 16);
+    v = [n >> 16, (n >> 8) & 255, n & 255, 1];
+  } else if (fn) {
+    const p = fn[1]!.split(',').map((x) => parseFloat(x));
+    v = p.length >= 3 && p.every(Number.isFinite) ? [p[0]!, p[1]!, p[2]!, p[3] ?? 1] : null;
+  } else v = null;
+  if (parsed.size > 256) parsed.clear();
+  parsed.set(css, v);
+  return v;
+}
+
+/**
+ * Colour `a` blended towards `b` by `t` (0 is `a`), with its alpha scaled by `alpha`. Colours the
+ * context can't read switch halfway instead.
+ */
+export function mixColours(c: CanvasRenderingContext2D, a: string, b: string, t: number, alpha = 1): string {
+  const p = rgba(c, a), q = rgba(c, b);
+  if (!p || !q) return t < 0.5 ? a : b;
+  const m = (k: number) => p[k]! + (q[k]! - p[k]!) * t;
+  return `rgba(${Math.round(m(0))}, ${Math.round(m(1))}, ${Math.round(m(2))}, ${(m(3) * alpha).toFixed(3)})`;
+}

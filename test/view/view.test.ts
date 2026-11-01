@@ -5,7 +5,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fromHierarchy } from '../../src/model/build.js';
 import { Memory } from '../../src/nav/memory.js';
 import { bindOptions, optionDefaults, optionsTree } from '../../src/ui/options.js';
-import type { CladoscopeEvents } from '../../src/view/cladoscope.js';
+import { Page } from '../../src/ui/page.js';
+import type { CladoscopeEvents, CladoscopeOptions } from '../../src/view/cladoscope.js';
 import { generate } from '../fixtures/generators.js';
 import { makeView, onBranch, pointer, settle, useFakeDom, type FakeElement } from './dom.js';
 
@@ -592,6 +593,76 @@ describe('shared memory', () => {
     expect(key(sub.view.focus)).toBe('a');
     await settle();
     expect(key(whole.view.spine)).toBe('b');
+  });
+});
+
+describe('one focus', () => {
+  async function two(options: CladoscopeOptions<N> = {}) {
+    const memory = new Memory(), page = new Page();
+    const one = makeView(tree, { order: 'insertion', memory }), other = makeView(tree, { order: 'insertion', memory, midBranch: true, ...options });
+    page.add(one.view);
+    page.add(other.view);
+    await settle();
+    return { page, one, other };
+  }
+
+  it('makes the view last engaged active, and every other idle', async () => {
+    const { page, one, other } = await two();
+    expect([one.view.active, other.view.active]).toEqual([true, false]);
+    other.canvas.dispatch('pointerenter');
+    expect([one.view.active, other.view.active, page.active === other.view]).toEqual([false, true, true]);
+    one.canvas.dispatch('keydown', { key: 'ArrowRight' });
+    expect([one.view.active, other.view.active]).toEqual([true, false]);
+    page.remove(other.view);
+    expect(other.view.active).toBe(true);
+  });
+
+  it('parks idle, following choices made elsewhere, and engages again at the depth it left', async () => {
+    const { one, other } = await two();
+    other.canvas.dispatch('pointerenter');
+    other.view.focusOn(ix('c'), { at: 1.5 });
+    one.canvas.dispatch('pointerenter');
+    expect(key(other.view.focus)).toBe('r');
+    one.view.focusOn(ix('b'));
+    await settle();
+    expect(key(other.view.spine)).toBe('b');
+    other.canvas.dispatch('pointerenter');
+    expect([key(other.view.focus), other.view.navigator.focusDistance]).toEqual(['b', 1.5]);
+  });
+
+  it('stays idle: holds its spine when the memory moves under it, glowing, and keeps it when engaged', async () => {
+    const { one, other } = await two({ idle: 'stay' });
+    other.canvas.dispatch('pointerenter');
+    other.view.focusOn(ix('c'));
+    one.canvas.dispatch('pointerenter');
+    one.view.focusOn(ix('b'));
+    await Promise.resolve();
+    expect([key(other.view.focus), key(other.view.spine)]).toEqual(['c', 'c']);
+    expect((other.view as unknown as { glowStart: number }).glowStart).toBeGreaterThanOrEqual(0);
+    other.canvas.dispatch('pointerenter');
+    await settle();
+    expect([key(other.view.focus), key(other.view.spine)]).toEqual(['c', 'c']);
+  });
+
+  it('shows the ghost only while active', async () => {
+    const { other } = await two({ ghost: true });
+    const ghost = () => key((other.view as unknown as { ghostEnd: number }).ghostEnd);
+    pointer.move(other.canvas, onBranch(other.view, ix('d')));
+    expect(ghost()).toBe(null);
+    other.canvas.dispatch('pointerenter');
+    pointer.move(other.canvas, onBranch(other.view, ix('d')));
+    expect(ghost()).toBe('d');
+  });
+
+  it('engages on a press on its title, picking nothing', async () => {
+    // Picking the nearest branch, a click anywhere else would pick something.
+    const { other } = await two({ title: 'Tree', nearest: true });
+    pointer.click(other.canvas, [12, 12]);
+    expect([other.view.active, key(other.view.focus)]).toEqual([true, 'r']);
+    other.view.setOptions({ title: '' });
+    await settle();
+    pointer.click(other.canvas, [12, 12]);
+    expect(key(other.view.focus)).not.toBe('r');
   });
 });
 

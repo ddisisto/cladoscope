@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Memory } from '../../src/nav/memory.js';
 import { dial, navList, popOut, type PopOut, type PopOutOptions } from '../../src/ui/templates.js';
 import type { OptionNode } from '../../src/ui/options.js';
+import { Page } from '../../src/ui/page.js';
 import { optionDefaults, optionsTree } from '../../src/ui/options.js';
 import { FakeElement, settle, useFakeDom } from '../view/dom.js';
 
@@ -96,6 +97,22 @@ describe('dial', () => {
     expect(hs.clipPath).toBe('inset(-16px)');
     canvas.dispatch('pointerleave');
     expect(hs.clipPath).toBe('inset(120px 0 round 0px)');
+  });
+
+  it('on a page, engages and parks with the page rather than the pointer', async () => {
+    const settings = new Memory(optionDefaults(options)), page = new Page();
+    const other = navList(new FakeElement() as unknown as HTMLElement, options, settings);
+    page.add(other);
+    const d = dial(new FakeElement({ width: 150, height: 60 }) as unknown as HTMLElement, options, 'v/layout/bend', settings, { ...look, page });
+    const view = d.view, canvas = view.canvas as unknown as FakeElement, root = view.simplified.root;
+    expect([view.active, view.focus]).toEqual([false, root]);
+    canvas.dispatch('pointerenter');
+    expect([view.active, view.focus]).toEqual([true, view.spine]);
+    // Leaving isn't engaging anything else.
+    canvas.dispatch('pointerleave');
+    expect(view.focus).toBe(view.spine);
+    (other.canvas as unknown as FakeElement).dispatch('pointerenter');
+    expect([view.active, view.focus]).toEqual([false, root]);
   });
 
   it('leaves its window as it found it on destroy', () => {

@@ -1,6 +1,6 @@
 // Bare demo for the view, built on the public API.
 import { Cladoscope, Memory, fromHierarchy, type CladoscopeOptions, type NodeKey, type Tree } from '../src/index.js';
-import { bindOptions, dial as makeDial, navList, optionDefaults, optionLabel, optionsTree, popOut, type OptionNode } from '../src/ui/index.js';
+import { Page, bindOptions, dial as makeDial, navList, optionDefaults, optionLabel, optionsTree, popOut, type OptionNode } from '../src/ui/index.js';
 import { DEFAULTS } from './defaults.js';
 import { generate, type GenNode, type Shape } from '../test/fixtures/generators.js';
 
@@ -76,16 +76,27 @@ window.addEventListener('storage', (e) => {
   }
 });
 
-const view = new Cladoscope<GenNode>($('stage'), newTree(), { label: (i) => 'n' + i, memory: memory() });
+// The page's one focus: whichever view was engaged last is active, and the rest go idle.
+const focus = new Page();
+const dataTitle = () => {
+  const { shape, leaves } = recipe();
+  return `${SHAPES.find(([v]) => v === shape)?.[1] ?? shape} · ${leaves} leaves`;
+};
+const view = new Cladoscope<GenNode>($('stage'), newTree(), { label: (i) => 'n' + i, memory: memory(), title: dataTitle() });
+focus.add(view);
 const mainBinding = bindOptions(view, trees.main, settings);
 settings.on('change', () => readout());
 
 // The options panel shows any element's options tree, itself included, as a menu. Fork names run
 // along their branches. Its own look comes from its own settings, under `panel/`.
-const opts = navList($('opts'), trees.main, settings);
+const panelFor = $<HTMLSelectElement>('panelFor');
+const panelTitle = () => panelFor.selectedOptions[0]?.textContent ?? '';
+const opts = navList($('opts'), trees.main, settings, { title: panelTitle() });
 const panelBinding = bindOptions(opts, trees.panel, settings);
-$('panelFor').addEventListener('change', (e) => {
-  opts.setTree(trees[(e.target as HTMLSelectElement).value as Element], { memory: settings });
+focus.add(opts);
+panelFor.addEventListener('change', () => {
+  opts.setTree(trees[panelFor.value as Element], { memory: settings });
+  opts.setOptions({ title: panelTitle() });
   panelBinding.apply();
 });
 
@@ -138,6 +149,7 @@ const PAGE_CONTROL: CladoscopeOptions<OptionNode> = {
   activate: true, draw: { axis: false, cut: false, markers: false, weight: 2 },
 };
 const page = new Cladoscope<OptionNode>($('page'), pageTree, { ...PAGE_CONTROL, orientation: 'down' });
+focus.add(page);
 page.on('activate', (e) => ACTIONS[String(pageTree.key(e.node)).slice('page/'.length) as keyof typeof ACTIONS]?.[1]());
 let statusTimer = 0;
 function status(text: string) {
@@ -157,13 +169,14 @@ function readout() {
   $('r-simp').textContent = s.combs.length ? `${s.combs.reduce((a, c) => a + c.absorbed.length, 0)} forks folded` : 'off';
 }
 // Handy from the console.
-Object.assign(window, { view, opts, page, settings });
+Object.assign(window, { view, opts, page, settings, focus });
 view.on('change', readout);
 view.on('hover', (e) => ($('r-hover').textContent = e.node < 0 ? '–' : `n${e.node} at ${e.at.toFixed(3)}`));
 readout();
 
 const reload = () => {
   view.setTree(newTree(), { memory: memory() });
+  view.setOptions({ title: dataTitle() });
   // Settings measured in tree distance follow the new tree's depth.
   mainBinding.apply();
   readout();
@@ -171,9 +184,10 @@ const reload = () => {
 // The dataset section: the recipe in a pop-out that grows over the sections below while in use.
 // It looks like the options panel, but with no floor to the fitted volume, so growing shows more.
 const dataset = popOut($('dataset'), (host) => navList(host, datasetTree, settings, {
-  ...PAGE_CONTROL, orientation: 'right', wheel: 'navigate', nearest: true, midBranch: true,
+  ...PAGE_CONTROL, title: 'Dataset', orientation: 'right', wheel: 'navigate', nearest: true, midBranch: true,
   lens: { depth: 1.5, leaf: 1.25, shape: 'smooth', centre: 'pointer' }, interest: { volume: -Infinity, fit: true },
 }));
+focus.add(dataset.view);
 let made = [recipe().shape, recipe().leaves].join();
 settings.on('change', () => {
   const now = [recipe().shape, recipe().leaves].join();
@@ -188,7 +202,7 @@ dataset.view.on('activate', () => {
 
 // The bend dial: the main view's bend setting alone, turning under its window (see `dial`). Its own
 // look comes from its settings, under `dial/`.
-const dial = makeDial($('dialWindow'), trees.main, 'main/layout/bend', settings, { duration: 260 });
+const dial = makeDial($('dialWindow'), trees.main, 'main/layout/bend', settings, { duration: 260, page: focus });
 bindOptions(dial.view, trees.dial, settings);
 Object.assign(window, { dialView: dial.view, dataset });
 
@@ -207,5 +221,6 @@ const titleTree = fromHierarchy<OptionNode>({ key: 'title', label: '', children:
 const title = new Cladoscope<OptionNode>($('title'), titleTree, { ...PAGE_CONTROL, orientation: 'right' });
 title.canvas.setAttribute('aria-label', 'Cladoscope: show or hide the column');
 title.on('activate', () => showColumn(app.classList.contains('collapsed')));
+focus.add(title);
 
 view.canvas.focus();

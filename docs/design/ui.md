@@ -59,7 +59,7 @@ Each group answers one question. **Navigation:** where moves go and what's remem
 
 ## One focus
 
-Agreed 2026-11-01, to build (see the roadmap). The page has one focus, wherever the person is working, so colour goes only where attention is.
+Agreed 2026-11-01; built except locks (see the roadmap). The page has one focus, wherever the person is working, so colour goes only where attention is.
 
 - **The active element** is the one last engaged by any input: the pointer arriving, a click or a touch, a press on its title, or keyboard focus (Tab) reaching it. Only it draws its spine in the spine colour, the **present**.
 - **Past, present and future.** Every other element draws its spine as the **past**: like the ghost, but dimmer. The ghost (`ghost`, a preview of where a click would go) is the **future**, and only the active element shows one. An element is never drawn with both a past and a future.
@@ -67,6 +67,7 @@ Agreed 2026-11-01, to build (see the roadmap). The page has one focus, wherever 
   - `park`: its focus returns to its root or fork (as the dial does now), and its spine follows choices made elsewhere live. Simple controls park: dials, the panel, the dataset.
   - `stay`: its focus stays where it was, and its spine holds its path even when the shared memory changes under it; a brief glow round its edge shows that something changed. Engaged again, it keeps its own path, and its next choice writes the memory as usual.
   - `lock`: as `stay`, and its path in the shared memory is locked: other views can navigate there freely, but their choices on it don't reach the memory, and the locking element glows when one is refused. Main locks. A click on the element (its title or anywhere in it) engages it and releases the lock. See [navigation](navigation.md#shared-memory-and-subtree-views).
+- **`Page`** (`cladoscope/ui`) holds the one focus: `page.add(view)` (the first added starts active), and each view emits `engage` on any input (pointer arriving, press, wheel, key, keyboard focus), on which the page makes it active (`view.setActive`, `activechange`) and every other idle. It never lays anything out. A dial takes the page as an option; on its own, it's active while the pointer or keyboard focus is on it, as before. The demo puts every view on one page: main locks (`demo/defaults.ts`), the rest park.
 - **Titles:** every element has a title drawn on its canvas, a target of its own standing for its tree's root. A press on it engages the element with its focus on the existing spine (so a lost pointer track costs nothing); on an element already engaged there, it grows it (see Growth). It gives touch and the keyboard a target that means "this element".
 
 ## Specs
@@ -123,7 +124,7 @@ column  |
   - **Toolbox:** tools for the main view: the bend dial, and for now Fit focus, Fit all and branch labels as HTML; the rest to be decided.
   - **Options** (until the context menu): which element's options, and the nav list at its natural height, capped.
 - **Context menu** on any element: a pop-up beside its target, dimming everything else until dismissed (Esc or a click outside), built from zero-length buttons: *edit* (the options panel for that element, in the pop-up), *reset this*, *copy config*, *paste config*; *save*, *save as* and *load* specs. Fit focus and fit all go in main's.
-- **Titles and labels:** section headings are plain HTML for now; every element gets a title on its canvas (see One focus). Main is titled for the data it shows, which scales to tabs later.
+- **Titles and labels:** section headings are plain HTML for now; elements have titles on their canvases (see One focus): main is titled for the data it shows ("Birth–death · 100 leaves"), which scales to tabs later; the panel for the element it edits; the dataset's title replaces its heading. Not yet the dial (its 60 px window has no room beside the value) nor the page controls (the title and the Page row, which are headings themselves).
 - **View chrome** on main: a dim "?" holding the help text, and optionally the hover info in a small box in a corner; the status bar goes.
 - **Natural size:** each small view takes the height its shown tree needs (item count and label widths; see [geometry](geometry.md#camera)), so sections stack without clipping; the column sets the width.
 - **Pop-outs:** anything that opens out over the base layer (the dial, a section that grows on interaction, a pop-up) is boxed while it's out, so it's clear where it ends, and blends into the page at rest.

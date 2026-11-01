@@ -26,7 +26,7 @@ import { listen } from './input.js';
 import { laneAt, laneOf, type Lane } from './lane.js';
 import { lensWarps, NO_LENS, type Lens, type LensWarps } from './lens.js';
 import { blendWarps, composeWarps, logWarp, type Warp } from '../layout/warp.js';
-import { buttonSize, drawScene, rollUpParts, type ButtonBox } from './render.js';
+import { buttonSize, drawScene, rollUpParts, type ButtonBox, type Scene } from './render.js';
 import { Tween } from './tween.js';
 import { resolveTheme, type Scheme, type Theme } from './theme.js';
 
@@ -105,6 +105,20 @@ export interface CladoscopeOptions<T> {
   wrap?: boolean;
   /** How sideways moves pick a level, with `midBranch`. */
   sideways?: SidewaysMode;
+  /**
+   * What the view does while it isn't the page's active element (see `active`): `park` (the
+   * default) moves the focus to the root, so the spine follows choices made elsewhere live, and
+   * brings it back to the same depth along the spine when engaged again; `stay` keeps the focus
+   * and holds the spine where it is whatever the memory does, glowing round its edge when the
+   * memory changes under it; `lock` is `stay` for now (locking its path arrives with
+   * `Memory.lock`). A view on its own is always active, so this only matters on a page.
+   */
+  idle?: 'park' | 'stay' | 'lock';
+  /**
+   * A title, drawn in the top-left corner: a target that engages the view without picking
+   * anything in it. Left out, none.
+   */
+  title?: string;
   /**
    * Navigation memory to read and write (see `Memory`), kept across new
    * trees. Defaults to a private one, cleared with each new tree. Read only
@@ -276,6 +290,11 @@ export interface HoverEvent {
   at: number;
 }
 
+export interface ActiveChangeEvent {
+  /** Whether the view is now the page's active element (see `Cladoscope.active`). */
+  active: boolean;
+}
+
 export interface CladoscopeEvents {
   /** The focus or the spine changed. */
   change: ChangeEvent;
@@ -288,6 +307,10 @@ export interface CladoscopeEvents {
   hover: HoverEvent;
   /** A move down had nowhere deeper to go, and ran a leaf (see `activate`). */
   activate: ActivateEvent;
+  /** Input reached the view (the pointer arriving, a press, the wheel, a key, keyboard focus): a page makes it active. */
+  engage: Record<string, never>;
+  /** The view became the page's active element, or stopped being it (see `setActive`). */
+  activechange: ActiveChangeEvent;
 }
 
 type Listeners = { [K in keyof CladoscopeEvents]: Set<(e: CladoscopeEvents[K]) => void> };
@@ -297,6 +320,10 @@ const SLOT_PX = 20;
 /** How near the focus ring, in CSS pixels, a press starts dragging the focus. */
 const FOCUS_GRAB_PX = 14;
 const DEPTH_PX = 40;
+/** How long the edge glow takes to fade, in milliseconds. */
+const GLOW_MS = 900;
+/** Room a title takes above the plot, in CSS pixels. */
+const TITLE_ROOM = 16;
 
 /**
  * Margins around the plot, in CSS pixels, leaving room for the axis and, on
@@ -334,7 +361,7 @@ export class Cladoscope<T = unknown> {
   readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
   private readonly resizeObserver: ResizeObserver;
-  private readonly listeners: Listeners = { change: new Set(), focuschange: new Set(), spinechange: new Set(), proposalchange: new Set(), hover: new Set(), activate: new Set() };
+  private readonly listeners: Listeners = { change: new Set(), focuschange: new Set(), spinechange: new Set(), proposalchange: new Set(), hover: new Set(), activate: new Set(), engage: new Set(), activechange: new Set() };
   private opts: CladoscopeOptions<T>;
   private theme: Theme;
   private duration: number;
@@ -417,6 +444,14 @@ export class Cladoscope<T = unknown> {
   private hover = -1;
   // Nodes the pointer has passed, oldest first, and when it left each (-1 while it's still there).
   private trail: { node: number; left: number }[] = [];
+  // The page's one focus: whether this is the active element, how present it's drawn (easing
+  // between 0 and 1), when the edge glow started, and the depth a parked focus left the spine at.
+  private active_ = true;
+  private readonly presence = new Tween<number>(1, (a, b, e) => a + (b - a) * e);
+  private glowStart = -1;
+  private parkedAt = NaN;
+  // The title's box as last drawn, for hit-testing.
+  private titleBox: { x0: number; y0: number; x1: number; y1: number } | null = null;
 
   constructor(
     readonly container: HTMLElement,
@@ -506,6 +541,53 @@ export class Cladoscope<T = unknown> {
     return this.opts;
   }
 
+  /**
+   * Whether the view is the page's active element: the one last engaged, the only one drawing its
+   * spine in the spine colour and showing a ghost. True until a page says otherwise (see `Page`).
+   */
+  get active(): boolean {
+    return this.active_;
+  }
+
+  /**
+   * Make the view the page's active element, or not. Going idle parks or holds the focus (see
+   * `idle`); engaged again, a parked focus comes back to the depth along the spine it left.
+   * Emits `activechange`.
+   */
+  setActive(on: boolean): void {
+    if (on === this.active_) return;
+    this.active_ = on;
+    this.presence.to(on ? 1 : 0, performance.now(), this.duration * 0.4);
+    if (!on) this.setGhost(-1);
+    if (this.parks()) {
+      if (on) this.unpark();
+      else this.park();
+    }
+    this.kick();
+    this.emit('activechange', { active: on });
+  }
+
+  private parks(): boolean {
+    return (this.opts.idle ?? 'park') === 'park';
+  }
+
+  // Park the focus at the root, remembering its depth.
+  private park(): void {
+    const n = this.nav, root = this.simplified_.root;
+    if (n.focus === root) return;
+    this.parkedAt = n.focusDistance;
+    this.focusOn(root);
+  }
+
+  // Bring a parked focus back to the depth it left the spine at, on the spine as it is now.
+  private unpark(): void {
+    const n = this.nav, s = this.simplified_, at = this.parkedAt;
+    if (n.focus !== s.root || n.spine < 0 || !Number.isFinite(at)) return;
+    let node = n.spine;
+    while (node !== s.root && s.y[s.effParent[node]!]! >= at) node = s.effParent[node]!;
+    if (node !== s.root) this.focusOn(node, { at: Math.min(at, s.y[node]!) });
+  }
+
   /** Listen for an event. Returns a function that stops listening. */
   on<K extends keyof CladoscopeEvents>(type: K, fn: (e: CladoscopeEvents[K]) => void): () => void {
     const set = this.listeners[type] as Set<typeof fn>;
@@ -537,6 +619,7 @@ export class Cladoscope<T = unknown> {
     if (next.duration !== undefined) this.duration = next.duration;
     if ('keyboard' in next) this.canvas.tabIndex = next.keyboard === false ? -1 : 0;
     if (next.sideways && next.sideways !== prev.sideways) this.nav.setSideways(next.sideways);
+    if ('idle' in next && !this.active_ && this.parks()) this.park();
     if ('midBranch' in next && !!next.midBranch !== !!prev.midBranch) this.nav.setMidBranch(!!next.midBranch);
     if ('wrap' in next && !!next.wrap !== !!prev.wrap) this.nav.setWrap(!!next.wrap);
     // A new orientation turns the whole picture, and a new anchor changes what the camera means,
@@ -551,12 +634,12 @@ export class Cladoscope<T = unknown> {
     else if (next.bend !== undefined || refit || ('trace' in next && next.trace !== prev.trace) || ('spineWidth' in next && next.spineWidth !== prev.spineWidth) || ('draw' in next && (next.draw?.lines === 'gutter') !== (prev.draw?.lines === 'gutter'))) this.relayout(true);
     else if ('lens' in next || 'midBranch' in next) this.retargetLens(true);
     // Labels set the margin they reach into.
-    if (('label' in next || 'activate' in next) && this.atFit) this.animateCamera(this.fitAllCamera());
+    if (('label' in next || 'activate' in next || ('title' in next && !!next.title !== !!prev.title)) && this.atFit) this.animateCamera(this.fitAllCamera());
     if (!this.atFit && pinned && next.bend !== undefined && next.bend !== prev.bend) {
       const now = this.focusScreen()!;
       this.animateCamera({ ...this.camTo, x: this.camTo.x + pinned[0] - now[0], y: this.camTo.y + pinned[1] - now[1] });
     }
-    if ('size' in next || 'label' in next || 'draw' in next) this.sizeBox(true);
+    if ('size' in next || 'label' in next || 'draw' in next || 'title' in next) this.sizeBox(true);
     this.afterChange();
   }
 
@@ -758,11 +841,18 @@ export class Cladoscope<T = unknown> {
       onFocus: (x, y) => this.onFocusRing(x, y),
       focusDrag: (x, y) => this.dragFocus(x, y),
       focusDragEnd: (at) => this.endFocusDrag(at),
+      engaged: () => this.emit('engage', {}),
+      onTitle: (x, y) => this.onTitle(x, y),
     }, signal);
     // Follow the page between light and dark, unless the scheme is fixed.
     if (typeof matchMedia === 'function') {
       matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => (this.opts.scheme ?? 'auto') === 'auto' && this.refreshTheme(), { signal });
     }
+  }
+
+  private onTitle(x: number, y: number): boolean {
+    const b = this.titleBox;
+    return !!b && x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1;
   }
 
   private clickAt(x: number, y: number): void {
@@ -812,6 +902,12 @@ export class Cladoscope<T = unknown> {
   // Hover, and the ghost, for what is under the pointer now.
   private pointed(): void {
     if (!this.pointer) return;
+    if (this.onTitle(this.pointer[0], this.pointer[1])) {
+      this.setHover(-1);
+      this.setGhost(-1);
+      this.canvas.style.cursor = 'pointer';
+      return;
+    }
     const hit = this.hitAt(this.pointer[0], this.pointer[1]);
     this.setHover(hit?.node ?? -1, hit?.at ?? 0);
     // The ghost lasts only while the pointer is on what it shows, and waits for moves to land.
@@ -828,7 +924,8 @@ export class Cladoscope<T = unknown> {
   private setGhost(end: number, force = false): void {
     if (end < 0 && this.ghostEnd < 0) return;
     if (!force && this.dragFrom) return;
-    if ((this.opts.ghost !== true && !force) || end === this.nav.spine) end = -1;
+    // Only the active element shows the future.
+    if ((!force && (this.opts.ghost !== true || !this.active_)) || end === this.nav.spine) end = -1;
     if (end === this.ghostEnd) return;
     this.ghostEnd = end;
     this.relayout(true);
@@ -1061,7 +1158,10 @@ export class Cladoscope<T = unknown> {
 
   private margins(bend = this.scTo.bend) {
     const strip = bend < STRIP;
-    return margins(this.opts.orientation ?? 'down', strip, this.opts.draw?.margins, strip ? this.labelReach() : 0, this.opts.draw?.axis !== false);
+    const m = margins(this.opts.orientation ?? 'down', strip, this.opts.draw?.margins, strip ? this.labelReach() : 0, this.opts.draw?.axis !== false);
+    // A title gets a row of its own above the plot.
+    if (this.opts.title) m.top += TITLE_ROOM;
+    return m;
   }
 
   private natural(bend = this.scTo.bend): boolean {
@@ -1177,13 +1277,28 @@ export class Cladoscope<T = unknown> {
       if (this.abort.signal.aborted) return;
       this.ghostEnd = -1;
       this.busy();
-      this.nav.sync(keys);
+      // Idle and holding its own spine, the view only glows if the memory moved away under it.
+      if (!this.active_ && !this.parks()) {
+        if (this.movedUnder(keys)) this.glowStart = performance.now();
+      } else this.nav.sync(keys);
       this.recut();
       // Remembered runs may have moved even where the spine has not.
       this.relayout(true);
       this.afterChange();
       this.kick();
     });
+  }
+
+  // Whether a memory change leads somewhere other than the spine from a node on it, inside the view.
+  private movedUnder(keys: Set<NodeKey>): boolean {
+    const n = this.nav, s = this.simplified_, t = this.tree_, sp = n.spine;
+    if (sp < 0) return false;
+    const end = t.key(sp);
+    for (let a = s.effParent[sp]!; a >= 0; a = s.effParent[a]!) {
+      const k = t.key(a);
+      if (keys.has(k) && n.memory.get(k) !== end) return true;
+    }
+    return false;
   }
 
   private navigated(): void {
@@ -1336,6 +1451,11 @@ export class Cladoscope<T = unknown> {
     let more = false;
     for (const tween of [this.layoutTween, this.lensTween, this.camTween]) if (tween.tick(now)) more = true;
     if (this.heightTween.tick(now)) more = true;
+    if (this.presence.tick(now)) more = true;
+    if (this.glowStart >= 0) {
+      if (now - this.glowStart < GLOW_MS) more = true;
+      else this.glowStart = -1;
+    }
     this.applyHeight();
     if (this.dipStart >= 0) {
       if (now - this.dipStart < this.dipSpan) more = true;
@@ -1370,7 +1490,7 @@ export class Cladoscope<T = unknown> {
     const c = this.ctx, tree = this.tree_;
     c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     const label = this.opts.label, branchLabel = this.opts.branchLabel;
-    drawScene(c, {
+    const scene: Scene<T> = {
       simplified: this.simplified_,
       nav: this.nav,
       x: this.x,
@@ -1399,6 +1519,12 @@ export class Cladoscope<T = unknown> {
       canvasWidth: this.width,
       canvasHeight: this.height,
       frame: this.frame(this.sc.bend),
-    });
+      presence: this.presence.value,
+      glow: this.glowStart >= 0 ? 1 - Math.min(1, (performance.now() - this.glowStart) / GLOW_MS) : 0,
+      title: this.opts.title ?? null,
+      titleBox: null,
+    };
+    drawScene(c, scene);
+    this.titleBox = scene.titleBox ?? null;
   }
 }

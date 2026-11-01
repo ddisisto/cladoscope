@@ -101,6 +101,7 @@ const TOP: { [K in keyof Top]-?: (Spec<Top>[K] & { group: Group }) | null } = {
   wrap: { group: 'navigation', ...toggle('Wrap round', false) },
   sideways: { group: 'navigation', ...radio('Sideways by', ['cut', 'depth'], 'cut') },
   trace: { group: 'navigation', ...toggle("Where you've been", true) },
+  idle: { group: 'navigation', ...radio('When idle', ['park', 'stay', 'lock'], 'park') },
   keyboard: { group: 'input', ...toggle('Keyboard', true) },
   keys: { group: 'input', ...radio('Keys', ['arrows', 'wasd'], 'arrows') },
   pointer: { group: 'input', ...toggle('Pointer', true) },
@@ -124,6 +125,7 @@ const TOP: { [K in keyof Top]-?: (Spec<Top>[K] & { group: Group }) | null } = {
   memory: null,
   label: null,
   branchLabel: null,
+  title: null,
   theme: null,
   // Left out so the view keeps its reduced-motion default.
   duration: null,

@@ -7,6 +7,7 @@ import type { Tree, NodeKey } from '../model/tree.js';
 import type { Memory } from '../nav/memory.js';
 import { Cladoscope, type CladoscopeOptions } from '../view/cladoscope.js';
 import type { OptionNode } from './options.js';
+import type { Page } from './page.js';
 
 /** A node's label in an options tree. */
 export const optionLabel = (i: number, tree: Tree<OptionNode>): string => tree.datum(i)?.label ?? '';
@@ -200,6 +201,11 @@ export interface DialOptions extends CladoscopeOptions<OptionNode> {
   extent?: number;
   /** Milliseconds the dial stays open after its value moves, if the pointer isn't on it. Defaults to 700. */
   linger?: number;
+  /**
+   * The page it's on, which engages it with the rest. Left out, it engages while the pointer or
+   * keyboard focus is on it, and is idle otherwise.
+   */
+  page?: Page;
 }
 
 export interface Dial {
@@ -218,11 +224,11 @@ export interface Dial {
  * when the value moves; its look is up to `options` (the demo's: a log
  * depth axis, a spine band showing the value, nearest-pick and midBranch).
  *
- * - **Parks** at the setting's fork while idle, so it follows choices made
- *   elsewhere, and **engages** on pointer or keyboard focus, just past the
- *   fork, where every value crosses, so nothing moves. It engages again
- *   where along the value's branch it was left, so the wheel keeps the last
- *   click's granularity.
+ * - **Parks** at the setting's fork while idle (see `idle`; it parks unless
+ *   told otherwise), so it follows choices made elsewhere, and the first time
+ *   it's engaged, its focus goes just past the fork, where every value
+ *   crosses, so nothing moves. It engages again where along the value's
+ *   branch it was left, so the wheel keeps the last click's granularity.
  * - **Opens out** to the whole dial when its value moves, and stays open
  *   while the pointer is on it.
  *
@@ -230,7 +236,7 @@ export interface Dial {
  * static. The dial fills its width.
  */
 export function dial(frame: HTMLElement, tree: Tree<OptionNode>, setting: NodeKey, memory: Memory, options: DialOptions = {}): Dial {
-  const { extent = 5, linger = 700, ...rest } = options;
+  const { extent = 5, linger = 700, page, ...rest } = options;
   const pop = popOut(frame, (host) => new Cladoscope<OptionNode>(host, tree, {
     label: optionLabel,
     branchLabel: optionLabel,
@@ -240,21 +246,21 @@ export function dial(frame: HTMLElement, tree: Tree<OptionNode>, setting: NodeKe
   }), { mode: 'reveal', opens: 'change', linger, extent });
   const view = pop.view, cv = view.canvas, abort = new AbortController(), signal = abort.signal;
 
-  let at = -1;
-  const engage = () => {
+  // Engaged with nowhere to go back to, the focus goes just past the fork.
+  const unactive = view.on('activechange', ({ active }) => {
     const s = view.simplified, sp = view.spine;
-    if (view.focus !== s.root || sp < 0) return;
+    if (!active || view.focus !== s.root || sp < 0) return;
     const lo = s.y[s.effParent[sp]!]!, hi = s.y[sp]!;
-    view.focusOn(sp, { at: at > lo ? Math.min(at, hi) : lo + (hi - lo) * 1e-6 });
-  };
-  const park = () => {
-    if (view.focus !== view.simplified.root) at = view.navigator.focusDistance;
-    view.move('root');
-  };
-  cv.addEventListener('pointerenter', engage, { signal });
-  cv.addEventListener('focus', engage, { signal });
-  cv.addEventListener('pointerleave', () => document.activeElement !== cv && park(), { signal });
-  cv.addEventListener('blur', park, { signal });
+    view.focusOn(sp, { at: lo + (hi - lo) * 1e-6 });
+  });
+  const unpage = page ? page.add(view) : null;
+  if (!page) {
+    view.setActive(false);
+    cv.addEventListener('pointerenter', () => view.setActive(true), { signal });
+    cv.addEventListener('focus', () => view.setActive(true), { signal });
+    cv.addEventListener('pointerleave', () => document.activeElement !== cv && view.setActive(false), { signal });
+    cv.addEventListener('blur', () => view.setActive(false), { signal });
+  }
 
   return {
     view,
@@ -262,6 +268,8 @@ export function dial(frame: HTMLElement, tree: Tree<OptionNode>, setting: NodeKe
     close: pop.close,
     destroy() {
       abort.abort();
+      unactive();
+      unpage?.();
       pop.destroy();
     },
   };

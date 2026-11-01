@@ -4,3 +4,5 @@ export { bindOptions, optionDefaults, optionsHierarchy, optionsTree, readOptions
 export type { Configurable, OptionControl, OptionNode, OptionValue, OptionsBinding } from './options.js';
 export { dial, navList, optionLabel, popOut } from './templates.js';
 export type { Dial, DialOptions, PopOut, PopOutOptions } from './templates.js';
+export { Page } from './page.js';
+export type { PageView } from './page.js';

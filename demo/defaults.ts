@@ -5,6 +5,7 @@ export const DEFAULTS: [string, string][] = [
   ['main/layout/order', 'main/layout/order/insertion'],
   ['main/navigation/midBranch', 'main/navigation/midBranch/true'],
   ['main/navigation/trace', 'main/navigation/trace/false'],
+  ['main/navigation/idle', 'main/navigation/idle/lock'],
   ['main/input/wheel', 'main/input/wheel/navigate'],
   ['main/input/ghost', 'main/input/ghost/true'],
   ['main/lens/depth', 'main/lens/depth/1.5'],
