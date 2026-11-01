@@ -1,6 +1,7 @@
-// The demo's own defaults, seeded over the library's: [setting key, chosen value key] pairs, one
-// prefix per element. "Copy defaults" in the demo puts this file, for the current settings, on
-// the clipboard.
+// The demo's defaults: [setting key, chosen value key] pairs, one prefix per element. The main
+// view's, the panel's and the dial's are the Data view, Menu and Dial specs (see specs.ts); the
+// dataset's are its recipe's defaults. "Copy defaults" in the demo puts this file, for the current
+// settings, on the clipboard.
 export const DEFAULTS: [string, string][] = [
   ['main/layout/order', 'main/layout/order/insertion'],
   ['main/navigation/midBranch', 'main/navigation/midBranch/true'],

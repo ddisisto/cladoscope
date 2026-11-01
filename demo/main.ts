@@ -46,7 +46,7 @@ const memory = () => {
 const elements = ['main', 'panel', 'dial', 'dataset', 'buttons', 'title', 'datasetView'] as const;
 type Element = (typeof elements)[number];
 const specs = new Specs(SPECS);
-const specOf: Record<Exclude<Element, 'dataset'>, string> = { main: 'main', panel: 'panel', dial: 'dial', buttons: 'control', title: 'title', datasetView: 'dataset' };
+const specOf: Record<Exclude<Element, 'dataset'>, string> = { main: 'data', panel: 'menu', dial: 'dial', buttons: 'buttonRow', title: 'buttonColumn', datasetView: 'menu' };
 const trees = {
   ...Object.fromEntries(Object.entries(specOf).map(([id, spec]) => [id, optionsTree(id, { specs: specs.list, spec })])),
   dataset: datasetTree,
@@ -133,9 +133,10 @@ document.addEventListener('keydown', (e) => {
 // Every setting that differs from the library's default, as the contents of demo/defaults.ts: the
 // main view's, the panel's and the dial's become their specs.
 const DEFAULTS_HEAD = [
-  "// The demo's own defaults, seeded over the library's: [setting key, chosen value key] pairs, one",
-  '// prefix per element. "Copy defaults" in the demo puts this file, for the current settings, on',
-  '// the clipboard.',
+  "// The demo's defaults: [setting key, chosen value key] pairs, one prefix per element. The main",
+  "// view's, the panel's and the dial's are the Data view, Menu and Dial specs (see specs.ts); the",
+  "// dataset's are its recipe's defaults. \"Copy defaults\" in the demo puts this file, for the current",
+  '// settings, on the clipboard.',
   '',
 ].join('\n');
 function copyDefaults() {

@@ -1,30 +1,29 @@
-// The demo's specs (see `Specs` in cladoscope/ui): the looks it has, each a named set of settings
-// relative to any element's prefix. The main view, the panel and the dial take theirs from
-// defaults.ts, so "Copy defaults" still writes them; the rest are here.
+// The demo's specs (see `Specs` in cladoscope/ui): its looks, each a named set of settings relative
+// to any element's prefix, and named for its most general form. Data view, Menu and Dial are the
+// main view's, the panel's and the dial's entries in defaults.ts, so "Copy defaults" still writes
+// them; the rest are here.
 import type { Spec } from '../src/ui/index.js';
 import { DEFAULTS } from './defaults.js';
 
 // An element's own entries in defaults.ts, as a spec.
-const fromDefaults = (id: string, label: string): Spec => ({
-  key: id,
+const fromDefaults = (id: string, key: string, label: string): Spec => ({
+  key,
   label,
   settings: DEFAULTS.filter(([k]) => k.startsWith(id + '/')).map(([k, v]) => [k.slice(id.length + 1), v.slice(k.length + 1)]),
 });
 
 export const SPECS: Spec[] = [
-  fromDefaults('main', 'Main view'),
-  fromDefaults('panel', 'Options panel'),
-  fromDefaults('dial', 'Dial'),
-  // Controls that live on the page: buttons at their natural size, still, with nothing but the tree drawn.
+  fromDefaults('main', 'data', 'Data view'),
+  fromDefaults('panel', 'menu', 'Menu'),
+  fromDefaults('dial', 'dial', 'Dial'),
+  // Buttons at their natural size, still, with nothing but the tree drawn.
   {
-    key: 'control',
-    label: 'Page control',
+    key: 'buttonRow',
+    label: 'Button row',
     settings: [
       ['layout/size', 'natural'], ['layout/order', 'insertion'], ['camera/anchor', 'still'], ['camera/follow', 'false'], ['camera/pan', 'false'],
       ['input/activate', 'true'], ['draw/axis', 'false'], ['draw/cut', 'false'], ['draw/markers', 'false'], ['draw/weight', '2'],
     ],
   },
-  { key: 'title', label: 'Title', base: 'control', settings: [['layout/orientation', 'right']] },
-  // The panel's look with no floor to the fitted volume, so growing shows more.
-  { key: 'dataset', label: 'Dataset', base: 'panel', settings: [['interest/volume', '-Infinity'], ['lens/shape', 'smooth'], ['appearance/trails', '0']] },
+  { key: 'buttonColumn', label: 'Button column', base: 'buttonRow', settings: [['layout/orientation', 'right']] },
 ];
