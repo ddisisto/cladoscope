@@ -249,9 +249,12 @@ export interface DrawOptions {
   weight?: number;
   /**
    * Room around the plot: true for room to fit the axis and the widest tip label,
-   * false for a small inset, or pixels on every side.
+   * false for a small inset, or pixels on every side. `squash` is false, with tip labels
+   * that would run off the canvas pulled back over their own branch, just far enough to fit
+   * (clipped at the fork above, and dodging the focus ring): for controls whose labels are
+   * short values rather than content.
    */
-  margins?: boolean | number;
+  margins?: boolean | number | 'squash';
 }
 
 export type Direction = 'parent' | 'child' | 'prev' | 'next' | 'root';
@@ -331,9 +334,9 @@ const TITLE_ROOM = 16;
  * their side of a strip, for tip labels reaching `labels` past the tips,
  * unless set.
  */
-function margins(o: Orientation, strip: boolean, set: boolean | number = true, labels = 0, axis = true) {
+function margins(o: Orientation, strip: boolean, set: boolean | number | 'squash' = true, labels = 0, axis = true) {
   if (set !== true) {
-    const m = set === false ? 8 : Math.max(0, set);
+    const m = typeof set === 'number' ? Math.max(0, set) : 8;
     return { left: m, right: m, top: m, bottom: m };
   }
   if (!strip) return { left: 72, right: 72, top: 72, bottom: 72 };

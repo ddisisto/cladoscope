@@ -765,6 +765,22 @@ function placeLabel<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, v: 
     c.lineJoin = 'round';
   }
   const path = s.terminal[i] ? sc.rollUp?.(i) : null;
+  // Squashed labels, before anything is placed, since they may start back over the branch.
+  let text = s.terminal[i] ? sc.label(i) : (sc.branchLabel?.(i) ?? sc.label(i));
+  const squash = !side && !path?.length && !sc.button?.(i) && s.terminal[i] && sc.draw.margins === 'squash' ? squashed(c, sc, i, v, pt, o, text) : null;
+  if (squash === false) {
+    c.restore();
+    return;
+  }
+  if (squash) {
+    // Rotated, x runs outward, or inward where the text was flipped to stay upright.
+    c.translate((c.textAlign === 'right' ? -1 : 1) * (squash.start - 7), 0);
+    text = squash.text;
+    halo = true;
+    c.strokeStyle = sc.theme.background;
+    c.lineWidth = 3;
+    c.lineJoin = 'round';
+  }
   if (path?.length) {
     // A strip's labels run along depth, so they have up to the canvas's edge; a bent view's, the margin's width.
     const edge = P.bend < STRIP ? { right: sc.canvasWidth - pt[0], left: pt[0], down: sc.canvasHeight - pt[1], up: pt[1] }[P.orientation] - 7 - 4 : sc.labelRoom;
@@ -773,7 +789,6 @@ function placeLabel<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, v: 
     c.restore();
     return;
   }
-  const text = s.terminal[i] ? sc.label(i) : (sc.branchLabel?.(i) ?? sc.label(i));
   if (sc.button?.(i)) {
     c.restore();
     drawButton(c, sc, i, text, pt, o);
@@ -793,6 +808,47 @@ function clipLabels<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
   if (vertical) c.rect(fr.left - 8, 0, fr.width + 16, sc.canvasHeight);
   else c.rect(0, fr.top - 8, sc.canvasWidth, fr.height + 16);
   c.clip();
+}
+
+/** How far back over its branch a squashed label may go to clear the focus ring, in CSS pixels. */
+const DODGE_PX = 20;
+
+/**
+ * Where a tip label starts with `margins: 'squash'`, as an offset along the outward direction
+ * from the tip (7 is the usual gap past it), and its text: pulled back over the branch just far
+ * enough to end inside the canvas, clipped at the fork above, and dodging the focus ring by up
+ * to 20 px. Null where it fits as usual; false where there's no room for it at all.
+ */
+function squashed<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, v: number, pt: readonly number[], o: readonly number[], text: string): { start: number; text: string } | null | false {
+  const { simplified: s, x, projection: P, nav } = sc;
+  // Distance from the tip to the canvas's edge along the outward direction.
+  let edge = Infinity;
+  for (const [p, d, hi] of [[pt[0]!, o[0]!, sc.canvasWidth], [pt[1]!, o[1]!, sc.canvasHeight]] as const) {
+    if (d > 1e-9) edge = Math.min(edge, (hi - p) / d);
+    else if (d < -1e-9) edge = Math.min(edge, -p / d);
+  }
+  edge -= 4;
+  const w = c.measureText(text).width;
+  if (7 + w <= edge) return null;
+  let start = edge - w;
+  // The focus ring on this branch: step back over it if that's a short way, else it draws over the label.
+  if (nav.focus === i) {
+    const f = P.point(x[i]!, nav.focusDistance), back = -Math.hypot(f[0] - pt[0]!, f[1] - pt[1]!);
+    const ring = [back - 9, back + 9];
+    if (start < ring[1]! && start + w > ring[0]! && start - (ring[0]! - w) <= DODGE_PX) start = ring[0]! - w;
+  }
+  // No further back than the fork above.
+  const p = s.effParent[i]!;
+  if (p >= 0) {
+    const q = P.point(x[i]!, Math.min(s.y[p]!, v)), fork = -Math.hypot(q[0] - pt[0]!, q[1] - pt[1]!) + 4;
+    if (start < fork) {
+      start = fork;
+      const cut = fit(c, text, edge - fork);
+      if (!cut) return false;
+      text = cut;
+    }
+  }
+  return { start, text };
 }
 
 function drawLabels<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {

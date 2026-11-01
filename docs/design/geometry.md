@@ -53,6 +53,7 @@ A **lane** is a node's own rectangle: its slots across, its branch along depth (
 ## Drawing
 
 `draw` holds what's drawn: `lines` (`branches`, `gutter`, `none`), `lanes` (`none`, `outline`, `fill`), `reach`, `axis`, `cut` (the dashed level line), `markers`, `tipLabels`, `margins`, `weight` (line widths ×).
+- **Squashed labels** (`margins: 'squash'`): no margin, as with `false`, and a tip label that would run off the canvas is pulled back over its own branch, haloed, just far enough to end 4 px inside the edge (measured along its outward direction, so a bent view's too), never further. It stops at the fork above, cut short with an ellipsis there, or dropped if not two letters fit (never the case on a dial, whose values all hang from one fork). A focus ring in the way is stepped over if that takes at most 20 px; otherwise the label sits over it. For controls whose labels are short values (the dial); where text is the content (the panel), margins stay on. Roll-ups and buttons are placed as usual.
 
 - **Band interior is for content:** with an open band, every line and mark stops at its near edge; the focus is marked on both edges.
 - **What's in play stands out:** lanes and edges are strongest below the focus, or, from a depth tip, across its fork out to the focus's depth (where sideways steps go); the rest is dimmer.

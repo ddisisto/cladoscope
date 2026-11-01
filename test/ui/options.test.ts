@@ -56,9 +56,9 @@ describe('options tree', () => {
 
   it('reads chosen leaves, scales distances, and ignores entries that lead nowhere', () => {
     const t = optionsTree('v'), m = new Memory(optionDefaults(t));
-    m.restore([['v/layout/bend', 'v/layout/bend/0.35'], ['v/draw/lines', 'v/draw/lines/gutter'], ['v/grid/grid', 'v/grid/grid/0.1'], ['v/navigation/wrap', 'v/navigation/wrap/true']]);
+    m.restore([['v/layout/bend', 'v/layout/bend/0.35'], ['v/draw/lines', 'v/draw/lines/gutter'], ['v/grid/grid', 'v/grid/grid/0.1'], ['v/navigation/wrap', 'v/navigation/wrap/true'], ['v/draw/margins', 'v/draw/margins/squash']]);
     const o = readOptions(t, m, { depth: 20 });
-    expect([o.bend, o.draw?.lines, o.grid, o.wrap]).toEqual([0.35, 'gutter', 2, true]);
+    expect([o.bend, o.draw?.lines, o.grid, o.wrap, o.draw?.margins]).toEqual([0.35, 'gutter', 2, true, 'squash']);
     m.restore([['v/layout/orientation', 'v/draw/lines/none'], ['v/layout/anchor', 'nowhere']]);
     expect([readOptions(t, m).orientation, readOptions(t, m).anchor]).toEqual(['down', 'spine']);
   });

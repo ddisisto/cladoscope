@@ -163,7 +163,7 @@ const DRAW: Spec<DrawOptions> = {
   tipLabels: toggle('Tip labels', true),
   rollUp: toggle('Roll-up', true),
   weight: { label: 'Line weight', control: 'slider', values: [0.5, 0.75, 1, 1.5, 2, 3], tier: byList([1, 2], [0.5, 1.5, 3]), default: 1, format: (v) => `${v}×` },
-  margins: { label: 'Margins', control: 'toggle', values: [true, false], default: true, format: (v) => (v ? 'on' : 'off') },
+  margins: { label: 'Margins', control: 'radio', values: [true, false, 'squash'], default: true, format: (v) => (v === 'squash' ? 'off, squash labels' : v ? 'on' : 'off') },
 };
 
 function setting<V extends OptionValue>(key: string, option: string, s: Setting<V>): OptionNode {

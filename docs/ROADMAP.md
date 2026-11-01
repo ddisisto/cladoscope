@@ -6,18 +6,17 @@ What's next, in order. One line per item, linking to the design docs for detail.
 
 The page as a tree ([ui](design/ui.md#one-focus)):
 
-1. **Labels that fit** (small, to settle first; [geometry](design/geometry.md#drawing)): a tip label with no room past its tip (the dial, with no margins) is drawn over its own branch, haloed, rather than cut. With no fork between it and the focus's depth, it moves back alongside the focus (after it if there's room, else before it, with some hysteresis); otherwise it starts where its parent fork's label would, cut at the canvas's edge, and moves fully into view under the pointer.
-2. **Specs:** named settings, a reference plus changes, cascading element, pane, library; the current looks as the first specs; the spec choice as a setting ([ui](design/ui.md#specs)).
-3. **Panes:** the page as boxes of elements (row, column, accordion), drawn by the demo with CSS; the column becomes an accordion pane, so it never scrolls ([ui](design/ui.md#panes)).
-4. **Growth:** wheel down over a title grows, up shrinks; a press on an engaged title grows; panes grow by folding neighbours; Esc steps back ([ui](design/ui.md#growth)).
-5. **Context menu:** a dimmed pop-up beside its target, with the options panel as *edit*, and *save*, *save as* and *load* specs; the Options section goes.
-6. **Toolbox:** the rest of the tools as views (fits and branch labels are HTML for now).
-7. **View chrome:** main's "?" for help, an optional hover box; the status bar goes.
+1. **Specs:** named settings, a reference plus changes, cascading element, pane, library; the current looks as the first specs; the spec choice as a setting ([ui](design/ui.md#specs)).
+2. **Panes:** the page as boxes of elements (row, column, accordion), drawn by the demo with CSS; the column becomes an accordion pane, so it never scrolls ([ui](design/ui.md#panes)).
+3. **Growth:** wheel down over a title grows, up shrinks; a press on an engaged title grows; panes grow by folding neighbours; Esc steps back ([ui](design/ui.md#growth)).
+4. **Context menu:** a dimmed pop-up beside its target, with the options panel as *edit*, and *save*, *save as* and *load* specs; the Options section goes.
+5. **Toolbox:** the rest of the tools as views (fits and branch labels are HTML for now).
+6. **View chrome:** main's "?" for help, an optional hover box; the status bar goes.
 
 ## Next
 
 - **Library needs for controls:** labels on internal nodes and per-node label styling (a title-sized label first); an accessible DOM mirror (`role="tree"` or the control's role, `aria-activedescendant` following the focus; the role's standard keys win).
-- **Options tidy:** regroup as options grow (Navigation and Input split, [ui](design/ui.md#option-groups)); store defaults; paste config needs the reverse of `readOptions` (options to memory entries).
+- **Options tidy:** regroup as options grow (Navigation and Input split, [ui](design/ui.md#option-groups)); reach for each drawn thing, not only lanes (branches, the spine's line, lanes, labels), with labels their own thing: at the tip, or aligned at the full depth; store defaults; paste config needs the reverse of `readOptions` (options to memory entries).
 
 ## Later
 
