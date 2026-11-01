@@ -11,7 +11,10 @@ import type { Page } from './page.js';
 /** How an element takes its pane's room: its own natural size, a share of what's left, or a fixed size in pixels. */
 export type SizeHint = 'natural' | 'fill' | number;
 
-export interface ViewElement {
+/** An element's or pane's branch length in the page tree: what matters is long (see `panes`). Defaults to 1. */
+type Length = { length?: number };
+
+export interface ViewElement extends Length {
   id: string;
   /** Shown while folded, if the view has no title of its own. */
   title?: string;
@@ -33,14 +36,14 @@ export interface ViewElement {
 }
 
 /** Plain HTML beside the trees: a title, but no focus or spine. */
-export interface HtmlElement {
+export interface HtmlElement extends Length {
   id: string;
   title?: string;
   size?: SizeHint;
   html: HTMLElement;
 }
 
-export interface Pane {
+export interface Pane extends Length {
   layout: 'row' | 'column';
   /** A spec its elements inherit, under their own (see `paneSpecs`). */
   spec?: string;
@@ -56,6 +59,7 @@ export interface PaneView {
   readonly simplified: { readonly root: number };
   readonly tree: { children(i: number): readonly number[] };
   setFolded(on: boolean | 'preview', title?: string): void;
+  setOptions(next: { titleSize?: number }): void;
   focusOn(node: number): unknown;
   on(type: 'titlepress', fn: (e: TitlePressEvent) => void): () => void;
   destroy(): void;
@@ -95,8 +99,17 @@ export interface PanesOptions {
   page?: Page;
 }
 
-/** A folded element's height: its title's row. */
+/** A folded element's height: its title's row, for a title of the default size. */
 const FOLDED_PX = 26;
+const TITLE_PX = 10.5;
+
+/**
+ * A title's size for a length, by tier as the options tree's dense values are (each tier a length
+ * 2^1.5 apart): 10.5 px at length 1, 2.5 px more or less a tier, within 8 to 18.
+ */
+export function titleSize(length: number): number {
+  return Math.max(8, Math.min(18, TITLE_PX + 2.5 * Math.round(Math.log2(length) / 1.5)));
+}
 /** Lanes a view shows at its minimum beyond its root's children. */
 const EXTRA_LANES = 3;
 const LANE_PX = 20;
@@ -107,6 +120,10 @@ type State = 'open' | 'folded' | 'peek';
 
 interface Built {
   node: ViewElement | HtmlElement;
+  /** The panes it's in, outermost first. */
+  path: Pane[];
+  /** Its title's size, by its length. */
+  titlePx: number;
   box: HTMLElement;
   host: HTMLElement;
   view?: PaneView;
@@ -123,8 +140,10 @@ interface Built {
 /**
  * Build the boxes for `root` in `container` and keep them: each element
  * at least its minimum, and in a column short of room, elements folding to
- * their titles, furthest from the page's active element first, and back
- * when room returns. A folded element holds its spine and shows its focus
+ * their titles, and back when room returns. What folds first is the interest
+ * cut on the page tree: the element with the lowest level, 6 dB down per
+ * halving of its length (and its panes'), and 6 dB more per fork from the
+ * page's active element; the active element never folds. A folded element holds its spine and shows its focus
  * ring at its label; dwelling on it pops it up at its minimum, over its
  * neighbours and with its label where it was, and a press on the label
  * unfolds it. A press on an open element's label puts the focus at its
@@ -140,7 +159,8 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
   const offs: (() => void)[] = [];
   const flex = (s: SizeHint | undefined, natural: boolean) => (s === 'fill' ? '1 1 0' : typeof s === 'number' ? `0 0 ${s}px` : natural ? '0 0 auto' : '1 1 0');
 
-  const build = (p: Pane, parent: HTMLElement): HTMLElement => {
+  const build = (p: Pane, parent: HTMLElement, above: Pane[] = []): HTMLElement => {
+    const path = [...above, p];
     const el = document.createElement('div');
     el.setAttribute('data-pane', '');
     el.setAttribute('data-layout', p.layout);
@@ -151,7 +171,7 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
     parent.appendChild(el);
     for (const c of p.children) {
       if (isPane(c)) {
-        build(c, el);
+        build(c, el, path);
         continue;
       }
       const box = document.createElement('div'), host = document.createElement('div');
@@ -162,12 +182,14 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
       host.setAttribute('data-host', '');
       host.style.position = 'relative';
       el.appendChild(box);
-      const b: Built = { node: c, box, host, state: 'open', frozen: false, frozenPx: '', over: false };
+      const length = path.reduce((l, q) => l * (q.length ?? 1), c.length ?? 1);
+      const b: Built = { node: c, path, box, host, state: 'open', frozen: false, frozenPx: '', over: false, titlePx: titleSize(length) };
       if ('html' in c) {
         if (c.title) {
           const t = document.createElement('div');
           t.setAttribute('data-title', '');
           t.textContent = c.title;
+          if (b.titlePx !== TITLE_PX) t.style.fontSize = `${b.titlePx}px`;
           t.addEventListener('click', () => toggle(b, true), { signal });
           box.appendChild(t);
         }
@@ -178,6 +200,7 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
         b.view = c.make(host);
         // The element's title, for a view without its own: shown on its stem, and while folded.
         b.view.setFolded(false, c.title);
+        if (b.titlePx !== TITLE_PX) b.view.setOptions({ titleSize: b.titlePx });
         offs.push(b.view.on('titlepress', (e) => toggle(b, e.atRoot)));
       }
       box.addEventListener('pointerenter', () => {
@@ -203,9 +226,10 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
     const n = b.node;
     if ('min' in n && n.min !== undefined) return n.min;
     if (!b.view) return b.box.scrollHeight;
-    const v = b.view, s = v.simplified, title = v.options.title ? 16 : 0;
+    const v = b.view, s = v.simplified, title = v.options.title ? b.titlePx + 5.5 : 0;
     return (v.tree.children(s.root).length + EXTRA_LANES) * LANE_PX + title + 16;
   }
+  const folded = (b: Built) => FOLDED_PX + b.titlePx - TITLE_PX;
   const natural = (b: Built) => (b.node.size ?? 'natural') === 'natural';
   const roomy = (b: Built) => natural(b) && 'cap' in b.node && b.node.cap === 'room';
   // The height an open element needs: a natural one its own, unless it takes the room it's left;
@@ -229,7 +253,7 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
       b.frozen = false;
       Object.assign(hs, { position: 'relative', top: '', left: '', right: '', zIndex: '' });
     } else {
-      box.style.height = `${FOLDED_PX}px`;
+      box.style.height = `${folded(b)}px`;
       box.style.flex = '0 0 auto';
       box.style.overflow = state === 'peek' ? 'visible' : 'hidden';
       // Popped up: over the neighbours, at the minimum, the label where it was.
@@ -263,6 +287,15 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
     // A natural view rests at no more than its minimum, which follows its tree.
     for (const b of all) if (b.view && natural(b) && !roomy(b)) b.host.style.maxHeight = `${minOf(b)}px`;
     const active = options.page?.active, at = all.findIndex((b) => b.view && (b.view as unknown) === active);
+    // The interest cut on the page tree (see interest.md): 6 dB down per halving of length, along
+    // the element's panes and its own, and 6 dB more per fork from the active element's path.
+    const dB = (l: number | undefined) => 6 * Math.log2(l ?? 1);
+    const level = (b: Built) => {
+      const a = all[at], len = b.path.reduce((t, p) => t + dB(p.length), dB(b.node.length));
+      let shared = 0;
+      if (a) while (shared < b.path.length && b.path[shared] === a.path[shared]) shared++;
+      return len - 6 * (b.path.length - shared + 1);
+    };
     const fit = (p: Pane, el: HTMLElement) => {
       const kids = p.children.map((c, i) => [c, el.children[i] as HTMLElement] as const);
       for (const [c, e] of kids) if (isPane(c)) fit(c, e);
@@ -272,18 +305,15 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
       const want = new Map(mine.map((b) => [b, b.pinned === 'folded' ? 'folded' : 'open'] as [Built, 'open' | 'folded']));
       // Panes inside take what they take; only elements fold here.
       let total = kids.reduce((t, [c, e]) => t + (isPane(c) ? e.offsetHeight : 0), 0);
-      for (const b of mine) total += want.get(b) === 'folded' ? FOLDED_PX : b.state === 'open' ? need(b) : minOf(b);
+      for (const b of mine) total += want.get(b) === 'folded' ? folded(b) : b.state === 'open' ? need(b) : minOf(b);
+      // The lowest level folds first; on a tie, the furthest from the active element, then the later.
+      const far = (b: Built) => (at < 0 ? 0 : Math.abs(all.indexOf(b) - at));
       const order = mine
         .filter((b) => want.get(b) === 'open' && b.pinned !== 'open' && all.indexOf(b) !== at)
-        .sort((a, b) => dist(b) - dist(a));
-      function dist(b: Built) {
-        const i = all.indexOf(b);
-        // Ties fold the later first.
-        return (at < 0 ? i : Math.abs(i - at)) + i * 1e-3;
-      }
+        .sort((a, b) => level(a) - level(b) || far(b) - far(a) || all.indexOf(b) - all.indexOf(a));
       for (const b of order) {
         if (total <= room) break;
-        total -= (b.state === 'open' ? need(b) : minOf(b)) - FOLDED_PX;
+        total -= (b.state === 'open' ? need(b) : minOf(b)) - folded(b);
         want.set(b, 'folded');
       }
       for (const b of mine) {

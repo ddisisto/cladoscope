@@ -126,6 +126,7 @@ const TOP: { [K in keyof Top]-?: (Spec<Top>[K] & { group: Group }) | null } = {
   label: null,
   branchLabel: null,
   title: null,
+  titleSize: null,
   theme: null,
   // Left out so the view keeps its reduced-motion default.
   duration: null,

@@ -119,8 +119,8 @@ Agreed 2026-11-02. An element's label is its root, structurally, and it sits on 
 
 Agreed 2026-11-02. The page description is a tree, so its branches have lengths: each element and pane has a `length` (1 by default).
 
-- **Folding is the interest cut on the page tree** (see [interest](interest.md)): an element's level is 6 dB down per halving of its length, and 6 dB more per fork from the active element's path; when a column is short of room, the lowest level folds first (the later first on a tie). A page's author says what matters by length: main long, the toolbox short.
-- **Title sizes follow length tiers,** as the options tree's dense values do: long elements get bigger headings.
+- **Folding is the interest cut on the page tree** (see [interest](interest.md)): an element's level is 6 dB down per halving of its length and of each pane's above it, and 6 dB more per fork from the active element's path (a sibling of the active element is one fork off); when a column is short of room, the lowest level folds first, and on a tie the furthest from the active element, then the later. A page's author says what matters by length: the demo's panel is long (2^1.5), its row of tools short (2^-1.5).
+- **Title sizes follow length tiers,** as the options tree's dense values do (`titleSize(length)`): 10.5 px at length 1, 2.5 px more or less a tier of 2^1.5, within 8 to 18, the length being the element's own times its panes'. Panes set a view's `titleSize`, an HTML title's font size, and a folded row's height to match.
 - **Volumes later:** an element's volume offset by its length, and volumes set at pane and page level.
 
 ### Controls that grow

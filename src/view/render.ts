@@ -65,6 +65,8 @@ export interface Scene<T> {
   stem?: { x0: number; x1: number; y: number; gap: number } | null;
   /** Whether the title may fall back to the top-left corner, where it has a row of its own. */
   titleTop?: boolean;
+  /** The title's size in CSS pixels. Defaults to 10.5. */
+  titleSize?: number;
   /** Filled with the title's box on screen, for hit-testing. */
   titleBox?: { x0: number; y0: number; x1: number; y1: number } | null;
   /** Leaves drawn as buttons (actions, see `activate`), or null for none. */
@@ -105,9 +107,9 @@ export function drawScene<T>(c: CanvasRenderingContext2D, scene: Scene<T>): void
       c.fillStyle = sc.theme.background;
       c.fillRect(0, 0, sc.canvasWidth, sc.canvasHeight);
     }
-    drawLabelRing(c, sc, !!scene.held);
+    drawLabelRing(c, sc, !!scene.held, scene.titleSize ?? 10.5);
     if (scene.title) {
-      c.font = `600 10.5px ${sc.theme.font}`;
+      c.font = `600 ${sc.titleSize ?? 10.5}px ${sc.theme.font}`;
       const room = sc.canvasWidth - TITLE_INSET * 2 - FOLDED_RING_ROOM;
       drawTitle(c, scene, rollUpTitle(scene.title, scene.foldPath ?? [], (t) => c.measureText(t).width, room), presence, FOLDED_RING_ROOM);
     }
@@ -145,8 +147,8 @@ const FOLDED_RING_ROOM = 14;
 
 // A folded view's focus ring, where the title starts, since the title is the root and the tree
 // below it is folded away: its dot filled if there's a thread to follow, hollow if not.
-function drawLabelRing<T>(c: CanvasRenderingContext2D, sc: Scene<T>, held: boolean): void {
-  const th = sc.theme, x = TITLE_INSET + 4, y = TITLE_INSET + 5;
+function drawLabelRing<T>(c: CanvasRenderingContext2D, sc: Scene<T>, held: boolean, px: number): void {
+  const th = sc.theme, x = TITLE_INSET + 4, y = TITLE_INSET + px / 2;
   c.save();
   c.fillStyle = th.background;
   c.strokeStyle = th.spine;
@@ -167,7 +169,8 @@ function drawLabelRing<T>(c: CanvasRenderingContext2D, sc: Scene<T>, held: boole
 function drawTitle<T>(c: CanvasRenderingContext2D, sc: Scene<T>, text: string, presence: number, indent = 0): void {
   const th = sc.theme;
   c.save();
-  c.font = `600 10.5px ${th.font}`;
+  const px = sc.titleSize ?? 10.5;
+  c.font = `600 ${px}px ${th.font}`;
   c.textAlign = 'left';
   c.textBaseline = 'top';
   const w = c.measureText(text).width, x = TITLE_INSET + indent, y = TITLE_INSET;
@@ -180,7 +183,7 @@ function drawTitle<T>(c: CanvasRenderingContext2D, sc: Scene<T>, text: string, p
   c.fillText(text, x, y);
   c.restore();
   // A folded view's ring is part of its title.
-  if (sc.titleBox !== undefined) sc.titleBox = { x0: x - 4 - indent, y0: y - 4, x1: x + w + 4, y1: y + 10.5 + 4 };
+  if (sc.titleBox !== undefined) sc.titleBox = { x0: x - 4 - indent, y0: y - 4, x1: x + w + 4, y1: y + px + 4 };
 }
 
 /** Room either side of a title on its stem. */
@@ -190,8 +193,9 @@ const STEM_PAD = 10;
 function drawStemTitle<T>(c: CanvasRenderingContext2D, sc: Scene<T>, text: string, presence: number): boolean {
   const s = sc.stem, th = sc.theme;
   if (!s) return false;
+  const px = sc.titleSize ?? 10.5;
   c.save();
-  c.font = `600 10.5px ${th.font}`;
+  c.font = `600 ${px}px ${th.font}`;
   const w = c.measureText(text).width, room = Math.abs(s.x1 - s.x0);
   if (w + STEM_PAD * 2 > room) {
     c.restore();
@@ -207,7 +211,7 @@ function drawStemTitle<T>(c: CanvasRenderingContext2D, sc: Scene<T>, text: strin
   c.fillStyle = mixColours(c, th.muted, th.ink, presence);
   c.fillText(text, x, y);
   c.restore();
-  if (sc.titleBox !== undefined) sc.titleBox = { x0: x - 4, y0: y - 10.5 - 4, x1: x + w + 4, y1: s.y + s.gap / 2 + 4 };
+  if (sc.titleBox !== undefined) sc.titleBox = { x0: x - 4, y0: y - px - 4, x1: x + w + 4, y1: s.y + s.gap / 2 + 4 };
   return true;
 }
 

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { fromHierarchy } from '../../src/model/build.js';
 import { Cladoscope } from '../../src/view/cladoscope.js';
 import { Page } from '../../src/ui/page.js';
-import { paneSpecs, panes, type Pane } from '../../src/ui/panes.js';
+import { paneSpecs, panes, titleSize, type Pane } from '../../src/ui/panes.js';
 import { FakeElement, pointer, settle, useFakeDom } from '../view/dom.js';
 
 beforeEach(useFakeDom);
@@ -57,6 +57,16 @@ describe('panes', () => {
     expect(state()).toBe('open open open');
   });
 
+  it('fold the shortest first, whatever its distance', () => {
+    const page = new Page(), container = new FakeElement({ width: 300, height: 200 }), views: Cladoscope<Node>[] = [];
+    const element = (id: string, length: number) => ({ id, length, size: 'fill' as const, min: 80, make: (host: HTMLElement) => views[views.push(new Cladoscope(host, tree(), { title: id })) - 1]! });
+    // A long element far from the active one outlasts a short one beside it.
+    const p = panes(container as unknown as HTMLElement, { layout: 'column', children: [element('x', 1), element('y', 0.5), element('z', 2)] }, { page });
+    page.add(views[0]!);
+    p.layout();
+    expect(['x', 'y', 'z'].map((id) => p.folded(id))).toEqual([false, true, false]);
+  });
+
   it('give a view that takes the room it’s left what the column leaves, and fold others only once it’s at its minimum', () => {
     const make = (height: number) => {
       const page = new Page(), container = new FakeElement({ width: 300, height }), views: Cladoscope<Node>[] = [];
@@ -71,6 +81,10 @@ describe('panes', () => {
     const short = make(230);
     // 80 × 3 doesn't fit: the menu is already at its minimum, so y, as far from x as it and later, folds, and the menu takes what's left.
     expect([short.cap(), short.p.folded('menu'), short.p.folded('y')]).toEqual([`${80 + 230 - 80 - 80 - 26}px`, false, true]);
+  });
+
+  it('size titles by length tier', () => {
+    expect([1, 2 ** 1.5, 2 ** -1.5, 1.3, 1000, 0.001].map(titleSize)).toEqual([10.5, 13, 8, 10.5, 18, 8]);
   });
 
   it('pass their specs down, outermost first', () => {

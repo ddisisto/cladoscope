@@ -120,6 +120,8 @@ export interface CladoscopeOptions<T> {
    * anything in it. Left out, none.
    */
   title?: string;
+  /** The title's size in CSS pixels. Defaults to 10.5; panes set it by an element's length. */
+  titleSize?: number;
   /**
    * Navigation memory to read and write (see `Memory`), kept across new
    * trees. Defaults to a private one, cleared with each new tree. Read only
@@ -335,6 +337,8 @@ const DEPTH_PX = 40;
 const GLOW_MS = 900;
 /** Room a title takes above the plot, in CSS pixels. */
 const TITLE_ROOM = 16;
+/** The title's default size. */
+const TITLE_PX = 10.5;
 
 /**
  * Margins around the plot, in CSS pixels, leaving room for the axis and, on
@@ -743,7 +747,7 @@ export class Cladoscope<T = unknown> {
       const now = this.focusScreen()!;
       this.animateCamera({ ...this.camTo, x: this.camTo.x + pinned[0] - now[0], y: this.camTo.y + pinned[1] - now[1] });
     }
-    if ('size' in next || 'label' in next || 'draw' in next || 'title' in next) this.sizeBox(true);
+    if ('size' in next || 'label' in next || 'draw' in next || 'title' in next || 'titleSize' in next) this.sizeBox(true);
     this.afterChange();
   }
 
@@ -1282,7 +1286,7 @@ export class Cladoscope<T = unknown> {
     const strip = bend < STRIP;
     const m = margins(this.opts.orientation ?? 'down', strip, this.opts.draw?.margins, strip ? this.labelReach() : 0, this.opts.draw?.axis !== false);
     // A title gets a row of its own above the plot.
-    if (this.opts.title) m.top += TITLE_ROOM;
+    if (this.opts.title) m.top += (this.opts.titleSize ?? TITLE_PX) + TITLE_ROOM - TITLE_PX;
     return m;
   }
 
@@ -1648,6 +1652,7 @@ export class Cladoscope<T = unknown> {
       glow: this.glowStart >= 0 ? 1 - Math.min(1, (performance.now() - this.glowStart) / GLOW_MS) : 0,
       title: this.opts.title || this.foldTitle || null,
       titleTop: !!this.opts.title || this.folded_ !== false,
+      titleSize: this.opts.titleSize ?? TITLE_PX,
       stem: this.folded_ === false ? this.stem() : null,
       folded: this.folded_,
       held: this.nav.spine >= 0 && this.nav.spine !== this.simplified_.root,

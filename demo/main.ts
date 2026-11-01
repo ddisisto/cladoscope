@@ -195,14 +195,16 @@ const column = panes($('column'), {
     { id: 'buttons', make: (host) => (page = new Cladoscope<OptionNode>(host, pageTree, { label: optionLabel, title: 'Page' })) },
     { id: 'dataset', make: (host) => (dataset = popOut(host, (h) => navList(h, datasetTree, settings, { title: 'Dataset' }))).view },
     {
+      // Tools are short: the page tree's lengths set what folds first, and title sizes.
       layout: 'row',
+      length: 2 ** -1.5,
       children: [
         { id: 'dial', title: 'Bend', min: 62, make: (host) => (dial = makeDial(host, trees.main, 'main/layout/bend', settings, { duration: 260, page: focus })).view },
         { id: 'toolbox', title: 'Toolbox', html: $('toolbox') },
       ],
     },
     { id: 'panelFor', html: panelFor },
-    { id: 'panel', cap: 'room', make: (host) => (opts = popOut(host, (h) => navList(h, trees.main, settings, { title: panelTitle() })).view) },
+    { id: 'panel', cap: 'room', length: 2 ** 1.5, make: (host) => (opts = popOut(host, (h) => navList(h, trees.main, settings, { title: panelTitle() })).view) },
   ],
 }, { page: focus });
 bindOptions(page, trees.buttons, settings);
