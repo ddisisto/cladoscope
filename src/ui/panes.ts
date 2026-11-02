@@ -360,8 +360,21 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
   }
 
   // Growth: a step down unfolds a folded element, then doubles it; up halves it, then folds it at
-  // its minimum. Steps that change nothing are ignored. Each step can be stepped back.
+  // its minimum. A step goes as far as it takes to change the height, so a short element held at
+  // its minimum grows at the first step; steps past either end are ignored. Each can be stepped back.
   const history: { b: Built; growth: number; pinned: Built['pinned'] }[] = [];
+  // The growth of the next step that changes its height, or its growth now if none does.
+  const stepTo = (b: Built, up: boolean) => {
+    if (!sized(b)) return b.growth;
+    const now = need(b), d = up ? 1 : -1;
+    for (let g = b.growth + d, k = 0; k < 16; g += d, k++) {
+      const n = need(b, g);
+      if (n !== now) return g;
+      // At either end, nothing further changes.
+      if (up ? n >= b.view!.naturalHeight! : n <= minOf(b)) break;
+    }
+    return b.growth;
+  };
   function grow(b: Built, steps: number): boolean {
     let changed = false;
     for (let k = 0; k < Math.abs(steps); k++) {
@@ -370,7 +383,7 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
         if (!up) break;
         b.pinned = 'open';
         set(b, 'open');
-      } else if (need(b, b.growth + (up ? 1 : -1)) !== need(b)) b.growth += up ? 1 : -1;
+      } else if (stepTo(b, up) !== b.growth) b.growth = stepTo(b, up);
       else if (up) break;
       else {
         b.pinned = 'folded';
@@ -410,6 +423,7 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
 
   // Columns short of room fold elements, furthest from the active element first; the rest unfold.
   function layout() {
+    const caps = new Map(all.map((b) => [b, b.host.style.maxHeight]));
     // A sized view rests at no more than its share, which follows its tree.
     for (const b of all) if (sized(b) && !flexy(b)) b.host.style.maxHeight = `${need(b)}px`;
     const at = activeAt();
@@ -451,6 +465,8 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
         const w = want.get(b)!;
         if (w === 'open') set(b, 'open');
         else if (b.state === 'open') set(b, b.over ? 'peek' : 'folded');
+        // An open view the page doesn't size (a dial's window) rests at its minimum, as it's counted.
+        if (b.view) b.box.style.minHeight = b.state === 'open' && !sized(b) && b.node.size === undefined ? `${minOf(b)}px` : '';
       }
       // What's left goes to the open sized views, up to their share: the grown first, then the
       // highest level, then the nearest the active element; flex views share the rest, up to their
@@ -472,6 +488,8 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
       }
     };
     fit(root, rootEl);
+    // A view reads its cap only when it measures itself, and a new cap alone doesn't resize it.
+    for (const b of all) if (b.state === 'open' && b.host.style.maxHeight !== caps.get(b)) b.view?.resize?.();
   }
 
   const rootEl = build(root, container);

@@ -11,6 +11,10 @@ beforeEach(useFakeDom);
 type Node = { name: string; children?: Node[] };
 const tree = () => fromHierarchy<Node>({ name: 'r', children: [{ name: 'a', children: [{ name: 'a1' }, { name: 'a2' }] }, { name: 'b' }] }, { key: (d) => d.name });
 
+// A root with four forks of eight leaves each: a natural height several times its minimum, and
+// fitted, less of it shown in less room.
+const broad = () => fromHierarchy<Node>({ name: 'r', children: [0, 1, 2, 3].map((f) => ({ name: `f${f}`, children: [0, 1, 2, 3, 4, 5, 6, 7].map((l) => ({ name: `f${f}l${l}` })) })) }, { key: (d) => d.name });
+
 // A column of three views at least 80 px each, filling a box of the given height.
 const setup = (height: number) => {
   const page = new Page(), views: Record<string, Cladoscope<Node>> = {};
@@ -185,6 +189,34 @@ describe('panes', () => {
     await settle();
     const canvas = view.canvas as unknown as FakeElement, box = container.children[0]!.children[0] as FakeElement;
     expect(canvas.getBoundingClientRect().top + view.titleY - box.getBoundingClientRect().top).toBeCloseTo(8 + 10.5 / 2, 0);
+  });
+
+  it('give an open view the page doesn’t size its minimum in a column, and none folded', () => {
+    const container = new FakeElement({ width: 300, height: 400 });
+    const p = panes(container as unknown as HTMLElement, { layout: 'column', children: [
+      { id: 'x', min: 62, make: (host) => new Cladoscope(host, tree(), { title: 'x' }) },
+    ] });
+    const box = container.children[0]!.children[0] as FakeElement;
+    expect(box.style.minHeight).toBe('62px');
+    p.fold('x', true);
+    expect(box.style.minHeight).toBe('');
+  });
+
+  it('grow a short element held at its minimum at the first step, and shrink it back', () => {
+    const container = new FakeElement({ width: 300, height: 400 });
+    let view!: Cladoscope<Node>;
+    const p = panes(container as unknown as HTMLElement, { layout: 'column', children: [
+      { id: 'x', length: 1 / 32, make: (host) => (view = new Cladoscope(host, broad(), { title: 'x', orientation: 'right', size: 'natural', interest: { volume: -60, fit: true } })) },
+    ] });
+    // The browser's resize observer, which the fake DOM leaves out: the view fits its first cap.
+    view.resize();
+    const host = container.children[0]!.children[0]!.children[0] as FakeElement, before = host.offsetHeight;
+    expect(p.grow('x', 1)).toBe(true);
+    expect(p.growth('x')).toBeGreaterThan(1);
+    expect(host.offsetHeight).toBeGreaterThan(before);
+    expect(p.grow('x', -1)).toBe(true);
+    expect(p.grow('x', -1)).toBe(true);
+    expect(p.folded('x')).toBe(true);
   });
 
   it('grow a folded element open, folding another, and step back', () => {
