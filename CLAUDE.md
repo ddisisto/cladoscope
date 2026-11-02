@@ -21,11 +21,11 @@
 - **Test the demo directly:** clicking controls and changing settings in Chrome is fine; the user resets on entry. `demo/defaults.ts` is the user's to edit; settings changed in the demo are experiments, so say when a default should change rather than changing it. The user tests too, in another browser (a held-out check), and reports what they can reproduce.
 - **Keep memory and these notes current as you go:** when something is learned (a tool quirk, a preference, how the demo behaves), update the memory or this file then and there, and tell the user after.
 - **Check idle views as well as the active one:** an idle view draws a copy of its scene in the past's theme (dimmed, no spine colour), so anything drawn from or written back to the scene can differ between the two.
-- If the page behaves like old code after a `git checkout`, the Vite server may be serving a stale module: check `curl localhost:5173/@fs/<absolute path>` and restart it.
+- If the page behaves like old code after a `git checkout`, the Vite server may be serving a stale module: check `curl localhost:5173/@fs/<absolute path>` and restart it. Restoring a file after checking a test fails without its fix can do the same: touch it, and restart the server if the page still runs the old code.
 
 ## The demo, for testing
 
-- **Window size decides what folds:** the column folds by height. At the first browser use in a turn, set the Chrome window to 1000×900 if the tools allow it (else ask the user to), and note the viewport with findings.
+- **Window size decides what folds:** the column folds by height. At the first browser use in a turn, make the viewport 1000×845, as the user has it (a 1032×1030 Chrome window; 1000×900 gives only 968×715), and note the viewport with findings.
 - **Reset all** (the Page buttons) on entry, as the user does: settings persist in `localStorage`.
 - **A parked view's first press on its title folds it:** its focus is already at the root, the label. An engaged view's first press brings the focus there; the second folds. The stem counts as the title, wherever the label is drawn.
 - **A folded element pops up while pointed at,** and stays up until focus leaves it: click a blank part of the page to close it.
