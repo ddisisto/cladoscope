@@ -169,6 +169,24 @@ describe('panes', () => {
     expect(canvas.getBoundingClientRect().top + view.titleY - box.getBoundingClientRect().top).toBeCloseTo(8 + 10.5 / 2, 0);
   });
 
+  it('lift a view folded as its column shrinks by where its title settles at its size as folded', async () => {
+    const container = new FakeElement({ width: 300, height: 400 });
+    let view!: Cladoscope<Node>;
+    const p = panes(container as unknown as HTMLElement, { layout: 'column', children: [
+      { id: 'x', make: (host) => (view = new Cladoscope(host, tree(), { title: 'x', orientation: 'right' })) },
+    ] });
+    await settle();
+    // Too short for it now: it folds before it has measured its new size, and refits as it folds.
+    (container.children[0] as FakeElement).style.height = '60px';
+    p.layout();
+    expect(p.folded('x')).toBe(true);
+    // Then the browser's resize observer, which the fake DOM leaves out, shows it its size.
+    view.resize();
+    await settle();
+    const canvas = view.canvas as unknown as FakeElement, box = container.children[0]!.children[0] as FakeElement;
+    expect(canvas.getBoundingClientRect().top + view.titleY - box.getBoundingClientRect().top).toBeCloseTo(8 + 10.5 / 2, 0);
+  });
+
   it('grow a folded element open, folding another, and step back', () => {
     const { p, state } = setup(200);
     expect(state()).toBe('open open folded');

@@ -319,7 +319,13 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
         // At its new size at once, so the label stays where it was.
         b.view?.resize?.();
         hs.top = `${title - lift(b)}px`;
-      } else Object.assign(hs, { position: 'relative', top: `${-lift(b)}px`, left: '', right: '', zIndex: '', ...(b.frozen ? { height: b.frozenPx } : {}) });
+      } else {
+        Object.assign(hs, { position: 'relative', left: '', right: '', zIndex: '', ...(b.frozen ? { height: b.frozenPx } : {}) });
+        // At its frozen size first, which it may not have measured yet (folded as it's first laid
+        // out, capped below the height it was made at), so the lift reads where its line is now.
+        b.view?.resize?.();
+        hs.top = `${-lift(b)}px`;
+      }
     }
     if (state === 'open') box.style.flex = flex(b.node.size, true);
     b.view?.setFolded(state === 'open' ? false : state === 'peek' ? 'preview' : true, b.node.title);

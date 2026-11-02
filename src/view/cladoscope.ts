@@ -310,11 +310,12 @@ export class Cladoscope<T = unknown> {
 
   /**
    * Where the title sits, in CSS pixels from the canvas's top: the middle of the line it lies on,
-   * the root's stem where the spine runs across, or the top-left corner's row. Folded, a page shows
-   * this row (see `panes`).
+   * the root's stem where the spine runs across, or the top-left corner's row. Where it settles,
+   * once any transition ends: folded, a page shows this row (see `panes`), and a view folded as it's
+   * first laid out is still fitting itself to its size.
    */
   get titleY(): number {
-    return this.label().titleY;
+    return this.label(true).titleY;
   }
 
   /** How long a transition takes, in milliseconds: `duration`, or 0 with reduced motion. */
@@ -350,19 +351,19 @@ export class Cladoscope<T = unknown> {
     this.kick();
   }
 
-  // What the label's placement depends on, as things are drawn now (see `label.ts`).
-  private labelContext(): LabelContext<T> {
+  // What the label's placement depends on, as things are drawn now, or once settled (see `label.ts`).
+  private labelContext(settled = false): LabelContext<T> {
     return {
       simplified: this.simplified_,
       tree: this.tree_,
       nav: this.nav,
-      x: this.x,
-      projection: projectionFor(this.shown(), this.currentShape(), this.anchor()),
+      x: settled ? this.xTo : this.x,
+      projection: settled ? projectionFor(this.camTo, this.targetShape(), this.anchor()) : projectionFor(this.shown(), this.currentShape(), this.anchor()),
       width: this.width,
       height: this.height,
       spineGap: this.spineGap(),
       orientation: this.opts.orientation ?? 'down',
-      bend: this.sc.bend,
+      bend: settled ? this.scTo.bend : this.sc.bend,
       titled: !!(this.opts.title || (this.folded_ !== false && this.foldTitle)),
       titleSize: this.opts.titleSize ?? TITLE_PX,
       turnedScale: DEPTH_PX / this.longestBranch(),
@@ -371,8 +372,8 @@ export class Cladoscope<T = unknown> {
   }
 
   // Where the label goes: on the root's stem, or at the top-left over the stem turned.
-  private label(): LabelLayout {
-    return labelLayout(this.labelContext());
+  private label(settled = false): LabelLayout {
+    return labelLayout(this.labelContext(settled));
   }
 
   // Hold the spine's path in the memory while idle with `lock`, and let it go otherwise.
