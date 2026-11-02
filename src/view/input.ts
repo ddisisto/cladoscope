@@ -6,7 +6,7 @@
 
 import type { Orientation } from '../layout/projection.js';
 import { leafDirection } from './camera.js';
-import type { CladoscopeOptions, Direction } from './cladoscope.js';
+import type { CladoscopeOptions, Direction } from './types.js';
 
 /** What input drives: a `Cladoscope` provides it. */
 export interface InputTarget {

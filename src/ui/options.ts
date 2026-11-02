@@ -15,7 +15,7 @@
 import { fromHierarchy } from '../model/build.js';
 import type { NodeKey, Tree } from '../model/tree.js';
 import type { Memory } from '../nav/memory.js';
-import type { CladoscopeOptions, DrawOptions } from '../view/cladoscope.js';
+import type { CladoscopeOptions, DrawOptions } from '../view/types.js';
 import type { Lens } from '../view/lens.js';
 import type { InterestOptions } from '../model/interest.js';
 

@@ -4,7 +4,7 @@ import type { Projection } from '../layout/projection.js';
 import type { Simplified } from '../model/simplify.js';
 import type { Navigator } from '../nav/navigator.js';
 import type { Frame } from './camera.js';
-import type { DrawOptions } from './cladoscope.js';
+import type { DrawOptions } from './types.js';
 import { depthTicks, gridTicks } from './helpers.js';
 import { laneOf } from './lane.js';
 import { mixColours, type Theme } from './theme.js';

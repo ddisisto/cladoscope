@@ -5,7 +5,7 @@
  * which elements fold to their titles when there isn't room for them all.
  */
 
-import type { TitlePressEvent, TitleWheelEvent } from '../view/cladoscope.js';
+import type { TitlePressEvent, TitleWheelEvent } from '../view/types.js';
 import type { Page } from './page.js';
 
 /** How an element takes its pane's room: its own natural size, a share of what's left, or a fixed size in pixels. */
