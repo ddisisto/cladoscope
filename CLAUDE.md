@@ -25,7 +25,7 @@
 
 ## The demo, for testing
 
-- **Window size decides what folds:** the column folds by height. At the first browser use in a turn, make the viewport 1000×845, as the user has it (a 1032×1030 Chrome window; 1000×900 gives only 968×715), and note the viewport with findings.
+- **Window size decides what folds:** the column folds by height. At the first browser use in a turn, make the viewport 1000×845 with `resize_window` (a 1032×1030 window; check `innerWidth`/`innerHeight`), and note the viewport with findings. The user can't set exact pixels: tell them bigger or smaller, and by how much, rather than a size.
 - **Reset all** (the Page buttons) on entry, as the user does: settings persist in `localStorage`.
 - **A parked view's first press on its title folds it:** its focus is already at the root, the label. An engaged view's first press brings the focus there; the second folds. The stem counts as the title, wherever the label is drawn.
 - **A folded element pops up while pointed at,** and stays up until focus leaves it: click a blank part of the page to close it.

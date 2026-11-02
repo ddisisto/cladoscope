@@ -6,14 +6,14 @@ What's next, in order. One line per item, linking to the design docs for detail.
 
 The page as a tree ([ui](design/ui.md#one-focus)):
 
-1. **Dial based on Menu:** the Dial spec as its changes over Menu, which needs `defaults.ts` trimmed ([ui](design/ui.md#templates)).
+1. **The dial's stem and spec:** panes scale a view's stem by its element's length, as its title's size, so the dial's is a third as long ([ui](design/ui.md#lengths-in-the-page-tree)); the Dial spec as its changes over Menu, which needs `defaults.ts` trimmed ([ui](design/ui.md#templates)).
 2. **Context menu:** a dimmed pop-up beside its target, with the options panel as *edit*, and *save*, *save as* and *load* specs; the Options section goes.
 3. **Toolbox:** the rest of the tools as views (fits and branch labels are HTML for now).
 4. **View chrome:** main's "?" for help, an optional hover box; the status bar goes.
 
 ## Next
 
-- **Text on a stem:** a single-branch tree's length against its text's: a title, or notes wrapped in the branch's room ([ui](design/ui.md#lengths-in-the-page-tree)).
+- **Text on a stem:** a single-branch tree's length against its text's: a title, or notes wrapped in the branch's room; whichever binds is attended, a long title pushing the tree along rather than leaving for the top-left ([ui](design/ui.md#lengths-in-the-page-tree)).
 - **Roots on one vertical:** the page gives each strip a root x, its camera fitting round it at its own scale, so forks line up across elements ([ui](design/ui.md#lengths-in-the-page-tree)).
 - **Growth past a pane:** the last step filling the pane; growth pushing up the stack, panes folding as elements do, to one element at full volume with the rest muted; main growing in place of the column's show-or-hide ([ui](design/ui.md#growth)).
 - **Drawing returns what it measures:** `drawScene` writes the title's box back into the scene it's given, which the past's copy of the scene once silently dropped; return it (and anything like it) instead.
