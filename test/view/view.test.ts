@@ -7,6 +7,7 @@ import { Memory } from '../../src/nav/memory.js';
 import { bindOptions, optionDefaults, optionsTree } from '../../src/ui/options.js';
 import { Page } from '../../src/ui/page.js';
 import type { CladoscopeEvents, CladoscopeOptions } from '../../src/view/cladoscope.js';
+import type { LabelLayout } from '../../src/view/label.js';
 import { generate } from '../fixtures/generators.js';
 import { makeView, onBranch, pointer, settle, useFakeDom, type FakeElement } from './dom.js';
 
@@ -702,7 +703,7 @@ describe('one focus', () => {
     const presses: boolean[] = [];
     // As panes do: the first press brings the focus to the root, where the label skewers to the value.
     view.on('titlepress', (e) => (presses.push(e.atRoot), view.focusOn(fork.indexOf('bend'))));
-    const st = (view as unknown as { stem(): { x0: number; x1: number; y: number } | null }).stem();
+    const st = (view as unknown as { label(): LabelLayout }).label().stem;
     expect(st).not.toBeNull();
     const at: [number, number] = [st!.x0 + (st!.x1 - st!.x0) * 0.6, st!.y];
     pointer.click(canvas, at);
@@ -714,8 +715,8 @@ describe('one focus', () => {
   it('starts a stem across on the page’s gutter, open or folded, where a title at the top-left starts', async () => {
     const { view } = makeView(tree, { title: 'Tree', orientation: 'right' });
     await settle();
-    const internals = view as unknown as { stem(): { x0: number }; titleBox: { x0: number } };
-    expect(internals.stem().x0).toBeCloseTo(8);
+    const internals = view as unknown as { label(): LabelLayout; titleBox: { x0: number } };
+    expect(internals.label().stem!.x0).toBeCloseTo(8);
     view.setFolded(true);
     await settle();
     // The ring 4 px on, and the title's box round it.

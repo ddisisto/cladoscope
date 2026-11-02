@@ -79,8 +79,8 @@ export interface Scene<T> {
   titleTop?: boolean;
   /** The title's size in CSS pixels. Defaults to 10.5. */
   titleSize?: number;
-  /** Filled with the title's box on screen, for hit-testing. */
-  titleBox?: { x0: number; y0: number; x1: number; y1: number } | null;
+  /** Drawing's own: where the title went, on `drawScene`'s working copy, which returns it. */
+  titleBox?: Box | null;
   /** Leaves drawn as buttons (actions, see `activate`), or null for none. */
   button?: ((i: number) => boolean) | null;
   /** The button last run, and how far its pulse has gone, 0 to 1. */
@@ -108,10 +108,20 @@ export interface Scene<T> {
 const STRIP = 1e-6;
 const LABEL_MIN_PX = 11;
 
-export function drawScene<T>(c: CanvasRenderingContext2D, scene: Scene<T>): void {
+/** A box on screen, in CSS pixels. */
+export interface Box {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+/** Draw a scene, returning the title's box on screen (for hit-testing), or null where none was drawn. */
+export function drawScene<T>(c: CanvasRenderingContext2D, scene: Scene<T>): Box | null {
   const presence = scene.presence ?? 1;
-  // The past: everything drawn in the spine colour is drawn in ink instead, dimmer than the ghost.
-  const sc = presence < 1 ? { ...scene, theme: pastTheme(c, scene.theme, presence) } : scene;
+  // A working copy, which the drawing measures the title into. The past: everything drawn in the
+  // spine colour is drawn in ink instead, dimmer than the ghost.
+  const sc: Scene<T> = { ...scene, titleBox: null, ...(presence < 1 ? { theme: pastTheme(c, scene.theme, presence) } : {}) };
   if (scene.folded) {
     if (scene.folded === 'preview') drawTree(c, sc);
     else {
@@ -134,9 +144,8 @@ export function drawScene<T>(c: CanvasRenderingContext2D, scene: Scene<T>): void
       if (scene.underline != null && sc.titleBox) drawUnderline(c, sc, sc.titleBox, scene.underline, true);
     }
   }
-  // The past's scene is a copy: the title's box is the view's either way.
-  if (sc !== scene) scene.titleBox = sc.titleBox ?? null;
   if (scene.glow) drawGlow(c, scene, scene.glow);
+  return sc.titleBox ?? null;
 }
 
 function pastTheme(c: CanvasRenderingContext2D, th: Theme, presence: number): Theme {
