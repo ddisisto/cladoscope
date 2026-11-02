@@ -27,7 +27,7 @@
 
 - **Window size decides what folds:** the column folds by height. At the first browser use in a turn, set the Chrome window to 1000×900 if the tools allow it (else ask the user to), and note the viewport with findings.
 - **Reset all** (the Page buttons) on entry, as the user does: settings persist in `localStorage`.
-- **A parked view's first press on its title folds it:** its focus is already at the root, the label. An engaged view's first press brings the focus there; the second folds.
+- **A parked view's first press on its title folds it:** its focus is already at the root, the label. An engaged view's first press brings the focus there; the second folds. A skewered title (the dial's `Bend · flat`) folds on its first press.
 - **A folded element pops up while pointed at,** and stays up until focus leaves it: click a blank part of the page to close it.
 - **The dial is a revealing pop-out:** its canvas is five windows tall, shifted up two, and clipped to its slot, so anything measuring the dial's canvas must add that offset.
 

@@ -57,7 +57,9 @@ export interface PaneView {
   readonly options: { readonly title?: string; readonly size?: string };
   /** Its height at natural size with no cap (see `Cladoscope.naturalHeight`). */
   readonly naturalHeight?: number;
-  /** Where its title's line runs, from its top (see `Cladoscope.titleY`): a folded box shows that row. */
+  /** Its canvas, which may sit offset in the element's box: `titleY` is measured from its top. */
+  readonly canvas?: HTMLElement;
+  /** Where its title's line runs, from its canvas's top (see `Cladoscope.titleY`): a folded box shows that row. */
   readonly titleY?: number;
   /** Measure its container again, after a change of size it must see now (see `Cladoscope.resize`). */
   resize?(): void;
@@ -264,8 +266,14 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
   }
   const folded = (b: Built) => FOLDED_PX + b.titlePx - TITLE_PX;
   // How far a folded view's content is lifted, so its title's line sits in the folded row where a
-  // title at the top-left would: the box shrinks to the label where it sits, on its stem.
-  const lift = (b: Built) => (b.view?.titleY === undefined ? 0 : Math.max(0, Math.round(b.view.titleY - TITLE_TOP - b.titlePx / 2)));
+  // title at the top-left would: the box shrinks to the label where it sits, on its stem. Measured
+  // from the element's box, since the view's canvas may sit offset in it (a revealing pop-out's).
+  const lift = (b: Built) => {
+    const v = b.view;
+    if (v?.titleY === undefined) return 0;
+    const offset = v.canvas ? v.canvas.getBoundingClientRect().top - b.host.getBoundingClientRect().top : 0;
+    return Math.max(0, Math.round(offset + v.titleY - TITLE_TOP - b.titlePx / 2));
+  };
   // A view sized by the page: a natural-sized one, which reports its natural height.
   const sized = (b: Built) => (b.node.size ?? 'natural') === 'natural' && b.view?.options.size === 'natural' && b.view.naturalHeight !== undefined;
   const flexy = (b: Built) => sized(b) && b.length === 0;

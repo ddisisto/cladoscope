@@ -62,12 +62,6 @@ export interface Scene<T> {
   foldPath?: string[];
   /** A simple fork (one setting's values): folded, its title rolls up from the right (see `rollUpRight`). */
   rollRight?: boolean;
-  /**
-   * The root's stem as drawn: the spine on screen before its first real fork, when it runs across
-   * (left to right or back), from the canvas's edge to the fork. The title sits on it when it fits.
-   * `skewer`: the spine runs straight from the root (its ring ending at `x0`) to `value` at its tip
-   * (`x1`), and the title rolls up into that label, skewered by the line, round the focus `ring`.
-   */
   /** The root's stem, as a distance before it: the spine runs on along it, in place of a short stub. */
   stemLength?: number;
   /**
@@ -76,6 +70,12 @@ export interface Scene<T> {
    * null for none.
    */
   underline?: number | null;
+  /**
+   * The root's stem as drawn: the spine on screen before its first real fork, when it runs across
+   * (left to right or back), from the canvas's edge to the fork. The title sits on it when it fits.
+   * `skewer`: the spine runs straight from the root (its ring ending at `x0`) to `value` at its tip
+   * (`x1`), and the title rolls up into that label, skewered by the line, round the focus `ring`.
+   */
   stem?: { x0: number; x1: number; y: number; gap: number; skewer?: boolean; value?: string; ring?: number } | null;
   /** Whether the title may fall back to the top-left corner, where it has a row of its own. */
   titleTop?: boolean;
@@ -231,7 +231,7 @@ function drawTitle<T>(c: CanvasRenderingContext2D, sc: Scene<T>, text: string, p
 
 // Folded on a stem that runs across: the label lies over the line, not above it, the ring at its
 // start and the title rolled up after it, the line running on under it to the first fork. A
-// skewered one (a simple fork's, or a spine straight to a value) keeps its face, the ring at the root.
+// skewered one (a simple fork's, or a spine straight to a value) keeps its face.
 // Where a title on a stem sits folded, from where it sits open: past the ring, and down onto the
 // line from just above it.
 function foldShift(s: { x0: number; x1: number; gap: number }, px: number): { dx: number; dy: number } {
@@ -240,7 +240,9 @@ function foldShift(s: { x0: number; x1: number; gap: number }, px: number): { dx
 
 function drawFoldedStem<T>(c: CanvasRenderingContext2D, sc: Scene<T>, s: NonNullable<Scene<T>['stem']>, title: string, presence: number): void {
   const th = sc.theme, px = sc.titleSize ?? 10.5, d = s.x1 >= s.x0 ? 1 : -1, W = sc.canvasWidth;
-  const start = s.skewer ? s.x0 - 12 * d : s.x0, ring = start + (s.skewer ? 0 : 4 * d);
+  // Folded, the line is a lane of its own: it starts on the page's gutter, where a title at the
+  // top-left does, whatever its root's place, so folded rows read as one column of rings.
+  const start = d > 0 ? TITLE_INSET : W - TITLE_INSET, ring = start + 4 * d;
   c.save();
   c.strokeStyle = th.spine;
   c.lineCap = 'round';

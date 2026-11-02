@@ -6,10 +6,9 @@ What's next, in order. One line per item, linking to the design docs for detail.
 
 The page as a tree ([ui](design/ui.md#one-focus)):
 
-1. **Folding in rows, one gutter:** folding when asked in any pane, an element to one rolled-up lane, its label over a line, working as the full element once engaged (the dial: `Bend ◉ flat`); the fold's lift measured from the element's box (today the dial folds out of sight); every folded ring and edge-started stem on one page gutter ([ui](design/ui.md#minimum-size-and-folding), [lengths](design/ui.md#lengths-in-the-page-tree)).
-2. **Context menu:** a dimmed pop-up beside its target, with the options panel as *edit*, and *save*, *save as* and *load* specs; the Options section goes.
-3. **Toolbox:** the rest of the tools as views (fits and branch labels are HTML for now).
-4. **View chrome:** main's "?" for help, an optional hover box; the status bar goes.
+1. **Context menu:** a dimmed pop-up beside its target, with the options panel as *edit*, and *save*, *save as* and *load* specs; the Options section goes.
+2. **Toolbox:** the rest of the tools as views (fits and branch labels are HTML for now).
+3. **View chrome:** main's "?" for help, an optional hover box; the status bar goes.
 
 ## Next
 

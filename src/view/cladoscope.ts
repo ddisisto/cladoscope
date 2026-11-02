@@ -324,7 +324,7 @@ export interface CladoscopeEvents {
 }
 
 export interface TitlePressEvent {
-  /** Whether the focus was at the root, the title, already, or the view is folded (see `setFolded`). */
+  /** Whether the focus was at the root, the title, already, the title is skewered (the root's label beside its ring), or the view is folded (see `setFolded`). */
   atRoot: boolean;
 }
 
@@ -1019,7 +1019,10 @@ export class Cladoscope<T = unknown> {
   }
 
   private titlePressed(): void {
-    this.emit('titlepress', { atRoot: this.folded_ !== false || this.nav.focus === this.simplified_.root });
+    // A skewered title is the root's label already, the ring beside it: bringing the focus to the
+    // root would move the label from under the pointer, so the press counts as one there.
+    const atRoot = this.folded_ !== false || this.nav.focus === this.simplified_.root || !!this.stem()?.skewer;
+    this.emit('titlepress', { atRoot });
   }
 
   private onTitle(x: number, y: number): boolean {
@@ -1356,6 +1359,12 @@ export class Cladoscope<T = unknown> {
     const m = margins(this.opts.orientation ?? 'down', strip, this.opts.draw?.margins, strip ? this.labelReach() : 0, this.opts.draw?.axis !== false);
     // A title gets a row of its own above the plot.
     if (this.opts.title) m.top += (this.opts.titleSize ?? TITLE_PX) + TITLE_ROOM - TITLE_PX;
+    // A stem across starts on the page's gutter, where a title at the top-left does: the root's
+    // ring needs no room at the edge.
+    if (this.opts.draw?.margins === undefined || this.opts.draw.margins === true) {
+      const o = this.opts.orientation ?? 'down';
+      if (this.stemLength(bend) > 0) m[o === 'right' ? 'left' : 'right'] = TITLE_INSET;
+    }
     return m;
   }
 

@@ -693,6 +693,30 @@ describe('one focus', () => {
     expect(key(other.view.focus)).not.toBe('r');
   });
 
+  it('takes a press on a skewered title as a press at the root, since the first would move the label', async () => {
+    // A simple fork, its value chosen: the title rolls up into the value's label round the focus ring.
+    const fork = fromHierarchy<{ name: string; children?: { name: string }[] }>({ name: 'bend', children: [{ name: 'flat' }, { name: 'circle' }] }, { key: (d) => d.name });
+    const { view, canvas } = makeView(fork, { title: 'Bend', orientation: 'right', label: (i, t) => t.datum(i)!.name }, { width: 300, height: 60 });
+    view.focusOn(fork.indexOf('flat'));
+    await settle();
+    const presses: boolean[] = [];
+    view.on('titlepress', (e) => presses.push(e.atRoot));
+    const b = (view as unknown as { titleBox: { x0: number; y0: number; x1: number; y1: number } }).titleBox;
+    pointer.click(canvas, [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2]);
+    expect(presses).toEqual([true]);
+  });
+
+  it('starts a stem across on the page’s gutter, open or folded, where a title at the top-left starts', async () => {
+    const { view } = makeView(tree, { title: 'Tree', orientation: 'right' });
+    await settle();
+    const internals = view as unknown as { stem(): { x0: number }; titleBox: { x0: number } };
+    expect(internals.stem().x0).toBeCloseTo(8);
+    view.setFolded(true);
+    await settle();
+    // The ring 4 px on, and the title's box round it.
+    expect(internals.titleBox.x0).toBeCloseTo(8 + 4 - 6);
+  });
+
   it('keeps a wheel gesture begun over its title the page’s until the wheel rests', () => {
     const { view, canvas } = makeView(tree, { title: 'Tree' });
     const deltas: number[] = [];

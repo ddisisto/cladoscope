@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { fromHierarchy } from '../../src/model/build.js';
 import { Cladoscope } from '../../src/view/cladoscope.js';
 import { Page } from '../../src/ui/page.js';
+import { popOut } from '../../src/ui/templates.js';
 import { paneSpecs, panes, titleSize, type Pane } from '../../src/ui/panes.js';
 import { FakeElement, pointer, settle, useFakeDom } from '../view/dom.js';
 
@@ -153,6 +154,19 @@ describe('panes', () => {
     pointer.click(view.canvas as unknown as FakeElement, [30, view.titleY]);
     await settle();
     expect([p.folded('x'), hostOf(container, 0).style.top]).toEqual([false, '']);
+  });
+
+  it('lift a folded view in a revealing pop-out by where its canvas sits, so its title shows in the row', async () => {
+    const container = new FakeElement({ width: 300, height: 400 });
+    let view!: Cladoscope<Node>;
+    panes(container as unknown as HTMLElement, { layout: 'row', children: [
+      { id: 'x', make: (host) => (view = popOut(host, (h) => new Cladoscope(h, tree(), { title: 'x', orientation: 'right' }), { mode: 'reveal' }).view) },
+    ] }).fold('x', true);
+    await settle();
+    // The canvas sits two slots up in its slot: the title's line lands in the folded row all the same.
+    const canvas = view.canvas as unknown as FakeElement, box = container.children[0]!.children[0] as FakeElement;
+    expect(canvas.getBoundingClientRect().top).toBeLessThan(-100);
+    expect(canvas.getBoundingClientRect().top + view.titleY - box.getBoundingClientRect().top).toBeCloseTo(8 + 10.5 / 2, 0);
   });
 
   it('grow a folded element open, folding another, and step back', () => {

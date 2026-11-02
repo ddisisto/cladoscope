@@ -74,9 +74,12 @@ export class FakeElement {
     const height = px(this.style.height) ?? this.rect?.height ?? up().height;
     return { width: px(this.style.width) ?? this.rect?.width ?? up().width, height: Math.min(height, px(this.style.maxHeight) ?? Infinity) };
   }
+  // Placed by its own and its ancestors' pixel tops, as absolute or relative boxes are.
   getBoundingClientRect() {
     const r = this.size();
-    return { left: 0, top: 0, x: 0, y: 0, right: r.width, bottom: r.height, width: r.width, height: r.height };
+    let top = 0;
+    for (let el: FakeElement | null = this; el; el = el.parent) top += el.style.top?.endsWith('px') ? parseFloat(el.style.top) : 0;
+    return { left: 0, top, x: 0, y: top, right: r.width, bottom: top + r.height, width: r.width, height: r.height };
   }
   get clientWidth(): number {
     return this.size().width;
