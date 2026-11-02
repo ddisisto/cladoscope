@@ -6,7 +6,7 @@ What's next, in order. One line per item, linking to the design docs for detail.
 
 The page as a tree ([ui](design/ui.md#one-focus)):
 
-1. **The dial as a menu:** a bent view keeps its stem, the label on it while engaged; skewered only parked; folded labels roll up from the left; the stem is the title's target; Dial based on Menu ([ui](design/ui.md#the-label-at-the-root)).
+1. **Dial based on Menu:** the Dial spec as its changes over Menu, which needs `defaults.ts` trimmed ([ui](design/ui.md#templates)).
 2. **Context menu:** a dimmed pop-up beside its target, with the options panel as *edit*, and *save*, *save as* and *load* specs; the Options section goes.
 3. **Toolbox:** the rest of the tools as views (fits and branch labels are HTML for now).
 4. **View chrome:** main's "?" for help, an optional hover box; the status bar goes.

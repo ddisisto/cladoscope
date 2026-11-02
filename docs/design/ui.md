@@ -26,7 +26,7 @@ Three views worth keeping as starting points. Their settings live in the demo's 
 - **Main view:** the data. Any options.
 - **Nav list** (the options panel, `navList`): a strip, orientation right, insertion order, fork names as branch labels, nearest-pick, interest cut and a mild lens. It can show any element's options tree, itself included.
 - **Dial** (`dial`: a single setting, a subtree view with `root`):
-  - A menu in all but its look: its spec is based on Menu, with a little bend, a log axis and a fixed volume over it; its stem, the setting's own branch, sets how far out the values fan.
+  - A menu in all but its look: a little bend, a log axis and a fixed volume (to do: its spec based on Menu, as its changes over it); its stem, the setting's own branch, sets how far out the values fan.
   - Parks its focus at the setting's fork while idle, so it follows choices made elsewhere; engages on pointer or keyboard focus, just past the fork (where every value crosses), so nothing moves.
   - Click to set, with `nearest` and `midBranch`: a click near any branch lands on it and sets the depth the wheel steps at, so ticks stay coarse after a click on a long limb and fine after one further in. Scanning the pointer along the fork's edge reveals every increment as a ghost.
   - Turns under a window: a revealing pop-out (below) that opens only when the value moves, not on hover or on a click that sets the depth. The view is `extent` (5) times the window's height, spine anchored so the value stays centred; the clip opens to the whole dial, usable, until the pointer leaves (or `linger`, 700 ms, if it isn't on it).

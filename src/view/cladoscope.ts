@@ -324,7 +324,7 @@ export interface CladoscopeEvents {
 }
 
 export interface TitlePressEvent {
-  /** Whether the focus was at the root, the title, already, the title is skewered (the root's label beside its ring), or the view is folded (see `setFolded`). */
+  /** Whether the focus was at the root, the title, already, or the view is folded (see `setFolded`). */
   atRoot: boolean;
 }
 
@@ -346,6 +346,9 @@ const GLOW_MS = 900;
 const TITLE_ROOM = 16;
 /** The title's default size. */
 const TITLE_PX = 10.5;
+/** How far either side of the stem's line a press is on it, and the room left round the root's ring. */
+const STEM_REACH_PX = 10;
+const STEM_RING_PX = 8;
 
 /**
  * Margins around the plot, in CSS pixels, leaving room for the axis and, on
@@ -660,17 +663,10 @@ export class Cladoscope<T = unknown> {
     }
   }
 
-  // A simple fork: one setting's values, every child of the root a leaf. Its label stays skewered
-  // at the root and rolls up from the right (see `stem`).
-  private simpleFork(): boolean {
-    const s = this.simplified_, kids = s.effChildren(s.root);
-    return kids.length > 0 && kids.every((k) => s.effChildren(k).length === 0);
-  }
-
   // Where the title can sit on the spine, when the spine runs across (see `Scene.stem`): the root's
   // stem, from its start (or the canvas's edge) to the first fork; or, with no fork between the root and the
-  // spine's end, skewered by the line from past the root's ring, rolled up into the value's label
-  // at the tip: with the focus at the root, or always for a simple fork.
+  // spine's end and the focus at the root (parked), skewered by the line from past the root's ring,
+  // rolled up into the value's label at the tip.
   private stem(): NonNullable<Scene<T>['stem']> | null {
     const s = this.simplified_, r = s.root, n = this.nav;
     if (r < 0 || r >= this.x.length) return null;
@@ -680,15 +676,15 @@ export class Cladoscope<T = unknown> {
     const clip = (x: number) => Math.max(0, Math.min(this.width, x)), gap = this.spineGap();
     // Only a spine that runs straight from the root to a value at its tip, as a setting's does: not to
     // a button at the root itself (a zero-length leaf), which leaves the title no room.
-    if ((n.focus === r || this.simpleFork()) && n.spine >= 0 && n.spine !== r && s.terminal[n.spine] && s.y[n.spine]! > s.y[r]! && !this.spinePath().some((i) => s.effChildren(i).length > 1)) {
+    if (n.focus === r && n.spine >= 0 && n.spine !== r && s.terminal[n.spine] && s.y[n.spine]! > s.y[r]! && !this.spinePath().some((i) => s.effChildren(i).length > 1)) {
       const x0 = clip(P.point(u, s.y[r]!)[0]), x1 = P.point(u, s.y[n.spine]!)[0], label = this.opts.label;
       const value = label ? label(n.spine, this.tree_) : String(this.tree_.key(n.spine));
-      // Past the focus ring at the root, and round it wherever it's moved along.
-      const ring = n.focus === r && !n.midBranch ? {} : { ring: P.point(u, n.focusDistance)[0] };
+      // Past the focus ring at the root, and round it wherever it's moved along the root's branch.
+      const ring = n.midBranch ? { ring: P.point(u, n.focusDistance)[0] } : {};
       return { x0: x0 + Math.sign(x1 - x0) * 12, x1, y: ay, gap, skewer: true, value, ...ring };
     }
     // Only a root with a stem: an unstemmed one takes its context from its container, at the top-left.
-    const stem = this.stemLength(this.sc.bend);
+    const stem = this.stemLength();
     return stem ? { x0: clip(P.point(u, -stem)[0]), x1: clip(ax), y: ay, gap } : null;
   }
 
@@ -1019,17 +1015,27 @@ export class Cladoscope<T = unknown> {
   }
 
   private titlePressed(): void {
-    // A skewered title is the root's label already, the ring beside it: bringing the focus to the
-    // root would move the label from under the pointer, so the press counts as one there.
-    const atRoot = this.folded_ !== false || this.nav.focus === this.simplified_.root || !!this.stem()?.skewer;
-    this.emit('titlepress', { atRoot });
+    this.emit('titlepress', { atRoot: this.folded_ !== false || this.nav.focus === this.simplified_.root });
   }
 
   private onTitle(x: number, y: number): boolean {
     // Folded, the view is only its title's row.
     if (this.folded_ === true) return true;
     const b = this.titleBox;
-    return !!b && x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1;
+    return (!!b && x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1) || this.onTitleStem(x, y);
+  }
+
+  // Whether a canvas point is on the root's own stem, short of the root's ring: the stem is the title's,
+  // wherever the label is drawn, so a second press lands where the first did.
+  private onTitleStem(x: number, y: number): boolean {
+    const stem = this.stemLength(), r = this.simplified_.root;
+    if (!stem || r < 0 || r >= this.x.length) return false;
+    const P = projectionFor(this.shown(), this.currentShape(), this.anchor()), u = this.x[r]!;
+    const [x0, y0] = P.point(u, -stem), [x1, y1] = P.point(u, 0), len = Math.hypot(x1 - x0, y1 - y0);
+    if (len < 1) return false;
+    // Along the stem from its start, and across it.
+    const along = ((x - x0) * (x1 - x0) + (y - y0) * (y1 - y0)) / len, across = Math.abs((x - x0) * (y1 - y0) - (y - y0) * (x1 - x0)) / len;
+    return along >= 0 && along <= len - STEM_RING_PX && across <= this.spineGap() / 2 + STEM_REACH_PX;
   }
 
   private clickAt(x: number, y: number): void {
@@ -1251,22 +1257,22 @@ export class Cladoscope<T = unknown> {
   private targetShape(): Shape {
     const o = this.opts.orientation ?? 'down';
     const u = this.lensTween.target.u, centre = this.anchor() === 'still' ? u.unmap(this.scTo.centre) : this.scTo.centre;
-    return { orientation: o, bend: clamp01(this.scTo.bend), width: this.scTo.width, depth: this.scTo.depth, centre, warpU: u, warpV: this.depthWarp(this.scTo.depth, this.lensTween.target.v), spineGap: this.spineGap(), stem: this.stemLength(this.scTo.bend) };
+    return { orientation: o, bend: clamp01(this.scTo.bend), width: this.scTo.width, depth: this.scTo.depth, centre, warpU: u, warpV: this.depthWarp(this.scTo.depth, this.lensTween.target.v), spineGap: this.spineGap(), stem: this.stemLength() };
   }
 
   private currentShape(): Shape {
     const o = this.opts.orientation ?? 'down';
     // A still picture keeps its straight column in the middle of the stretched axis, wherever the lens is.
     const u = this.lens.u, centre = this.anchor() === 'still' ? u.unmap(this.sc.centre) : this.sc.centre;
-    return { orientation: o, bend: clamp01(this.sc.bend), width: this.sc.width, depth: this.sc.depth, centre, warpU: u, warpV: this.depthWarp(this.sc.depth, this.lens.v), spineGap: this.spineGap(), stem: this.stemLength(this.sc.bend) };
+    return { orientation: o, bend: clamp01(this.sc.bend), width: this.sc.width, depth: this.sc.depth, centre, warpU: u, warpV: this.depthWarp(this.sc.depth, this.lens.v), spineGap: this.spineGap(), stem: this.stemLength() };
   }
 
-  // The root's stem, its own branch length (a subtree's root's, with `root`), shown before it: in a
-  // strip whose spine runs across, where the label sits on it. An upright one waits for its bend
-  // into an underline; a bent view's root keeps its centre.
-  private stemLength(bend: number): number {
+  // The root's stem, its own branch length (a subtree's root's, with `root`), shown before it where
+  // the spine runs across, the label on it: bent too, along the straight spine towards the centre.
+  // An upright one is drawn turned, as an underline.
+  private stemLength(): number {
     const s = this.simplified_, o = this.opts.orientation ?? 'down';
-    return s && s.root >= 0 && bend < STRIP && (o === 'right' || o === 'left') ? this.tree_.length(s.root) : 0;
+    return s && s.root >= 0 && (o === 'right' || o === 'left') ? this.tree_.length(s.root) : 0;
   }
 
   // The depth axis over the lens: a log axis, scaled by the shortest branch shown, or as it is.
@@ -1361,9 +1367,9 @@ export class Cladoscope<T = unknown> {
     if (this.opts.title) m.top += (this.opts.titleSize ?? TITLE_PX) + TITLE_ROOM - TITLE_PX;
     // A stem across starts on the page's gutter, where a title at the top-left does: the root's
     // ring needs no room at the edge.
-    if (this.opts.draw?.margins === undefined || this.opts.draw.margins === true) {
+    if (strip && (this.opts.draw?.margins === undefined || this.opts.draw.margins === true)) {
       const o = this.opts.orientation ?? 'down';
-      if (this.stemLength(bend) > 0) m[o === 'right' ? 'left' : 'right'] = TITLE_INSET;
+      if (this.stemLength() > 0) m[o === 'right' ? 'left' : 'right'] = TITLE_INSET;
     }
     return m;
   }
@@ -1739,12 +1745,11 @@ export class Cladoscope<T = unknown> {
       titleTop: !!this.opts.title || this.folded_ !== false,
       titleSize: this.opts.titleSize ?? TITLE_PX,
       stem: this.stem(),
-      stemLength: this.stemLength(this.sc.bend),
+      stemLength: this.stemLength(),
       underline: this.turnedStem(),
       folded: this.folded_,
       held: this.nav.spine >= 0 && this.nav.spine !== this.simplified_.root,
       foldPath: this.folded_ === true ? this.spinePath().map((i) => (label ? label(i, tree) : String(tree.key(i)))) : [],
-      rollRight: this.simpleFork(),
       titleBox: null,
     };
     drawScene(c, scene);

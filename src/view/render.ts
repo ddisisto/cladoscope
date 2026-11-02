@@ -60,8 +60,6 @@ export interface Scene<T> {
   held?: boolean;
   /** A folded view's labels down its spine, below the root: its title rolls up through them. */
   foldPath?: string[];
-  /** A simple fork (one setting's values): folded, its title rolls up from the right (see `rollUpRight`). */
-  rollRight?: boolean;
   /** The root's stem, as a distance before it: the spine runs on along it, in place of a short stub. */
   stemLength?: number;
   /**
@@ -163,28 +161,14 @@ export function rollUpTitle(title: string, path: readonly string[], width: (text
   return steps.length ? [title, ...(steps.length > 1 ? ['…'] : []), steps[steps.length - 1]!].join(' · ') : title;
 }
 
-/**
- * A simple fork's title rolled up from the right: as many of `steps` (outermost first, the value
- * last) as fit in `room`, the outermost dropping first, marked with an ellipsis: `Layout · Bend ·
- * flat`. The last step always stays.
- */
-export function rollUpRight(steps: readonly string[], width: (text: string) => number, room: number): string {
-  const clean = steps.map((s) => s.replace(/\s+/g, ' ').trim()).filter(Boolean);
-  for (let drop = 0; drop < clean.length; drop++) {
-    const text = [...(drop ? ['…'] : []), ...clean.slice(drop)].join(' · ');
-    if (width(text) <= room) return text;
-  }
-  return clean[clean.length - 1] ?? '';
-}
-
 /** Room before a folded view's title for its focus ring. */
 const FOLDED_RING_ROOM = 14;
 
-// A folded view's title, rolled up through its spine to fit `room`: from the right for a simple fork.
+// A folded view's title, rolled up through its spine to fit `room`.
 function foldedTitle<T>(c: CanvasRenderingContext2D, sc: Scene<T>, title: string, room: number): string {
   c.font = `600 ${sc.titleSize ?? 10.5}px ${sc.theme.font}`;
   const width = (t: string) => c.measureText(t).width;
-  return sc.rollRight ? rollUpRight([title, ...(sc.foldPath ?? [])], width, room) : rollUpTitle(title, sc.foldPath ?? [], width, room);
+  return rollUpTitle(title, sc.foldPath ?? [], width, room);
 }
 
 // A folded view's focus ring, where the title starts, since the title is the root and the tree
@@ -230,8 +214,8 @@ function drawTitle<T>(c: CanvasRenderingContext2D, sc: Scene<T>, text: string, p
 }
 
 // Folded on a stem that runs across: the label lies over the line, not above it, the ring at its
-// start and the title rolled up after it, the line running on under it to the first fork. A
-// skewered one (a simple fork's, or a spine straight to a value) keeps its face.
+// start and the title rolled up after it from the left, skewered or not, the line running on under
+// it to the first fork.
 // Where a title on a stem sits folded, from where it sits open: past the ring, and down onto the
 // line from just above it.
 function foldShift(s: { x0: number; x1: number; gap: number }, px: number): { dx: number; dy: number } {
@@ -254,11 +238,6 @@ function drawFoldedStem<T>(c: CanvasRenderingContext2D, sc: Scene<T>, s: NonNull
   c.restore();
   const e = sc.slide ?? 0;
   drawLabelRing(c, sc, ring, s.y, 1 - e);
-  if (s.skewer && s.value !== undefined) {
-    const { ring: _ring, ...rest } = s;
-    drawSkewered(c, sc, rest, title, s.value, presence);
-    return;
-  }
   // Rolled up into the room past the ring, towards the canvas's edge the stem runs to.
   const x = ring + (FOLDED_RING_ROOM - 4) * d, room = d > 0 ? W - TITLE_INSET - x : x - TITLE_INSET;
   const text = foldedTitle(c, sc, title, room), w = c.measureText(text).width, x0 = d > 0 ? x : x - w;

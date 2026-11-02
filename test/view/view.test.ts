@@ -693,17 +693,22 @@ describe('one focus', () => {
     expect(key(other.view.focus)).not.toBe('r');
   });
 
-  it('takes a press on a skewered title as a press at the root, since the first would move the label', async () => {
-    // A simple fork, its value chosen: the title rolls up into the value's label round the focus ring.
+  it('keeps a bent view’s stem along its spine, and takes a press anywhere on it as one on the title', async () => {
+    // A setting's values, bent as a dial is, its value chosen and its focus there.
     const fork = fromHierarchy<{ name: string; children?: { name: string }[] }>({ name: 'bend', children: [{ name: 'flat' }, { name: 'circle' }] }, { key: (d) => d.name });
-    const { view, canvas } = makeView(fork, { title: 'Bend', orientation: 'right', label: (i, t) => t.datum(i)!.name }, { width: 300, height: 60 });
+    const { view, canvas } = makeView(fork, { title: 'Bend', orientation: 'right', bend: 0.25, label: (i, t) => t.datum(i)!.name });
     view.focusOn(fork.indexOf('flat'));
     await settle();
     const presses: boolean[] = [];
-    view.on('titlepress', (e) => presses.push(e.atRoot));
-    const b = (view as unknown as { titleBox: { x0: number; y0: number; x1: number; y1: number } }).titleBox;
-    pointer.click(canvas, [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2]);
-    expect(presses).toEqual([true]);
+    // As panes do: the first press brings the focus to the root, where the label skewers to the value.
+    view.on('titlepress', (e) => (presses.push(e.atRoot), view.focusOn(fork.indexOf('bend'))));
+    const st = (view as unknown as { stem(): { x0: number; x1: number; y: number } | null }).stem();
+    expect(st).not.toBeNull();
+    const at: [number, number] = [st!.x0 + (st!.x1 - st!.x0) * 0.6, st!.y];
+    pointer.click(canvas, at);
+    await settle();
+    pointer.click(canvas, at);
+    expect(presses).toEqual([false, true]);
   });
 
   it('starts a stem across on the page’s gutter, open or folded, where a title at the top-left starts', async () => {
