@@ -23,6 +23,11 @@
       [data-layout="column"] { gap: 10px; }
       [data-title] { font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); padding: 6px 0 6px 8px; cursor: pointer; }
       [data-state="peek"] > [data-host] { --cladoscope-background: var(--panel); background: var(--panel); border-radius: 6px; box-shadow: 0 0 0 1px var(--rule), 0 8px 24px rgb(0 0 0 / .18); }
+      /* A dial's window, as the demo's: the page gives it its size. */
+      [data-element^="dial"] > [data-host] { height: 60px; overflow: visible; }
+      [data-layout="row"] > [data-element^="dial"] > [data-host] { width: 150px; }
+      [data-layout="column"] > [data-layout="row"] { align-items: flex-start; }
+      [data-layout="row"] > [data-element^="note"] { flex: 1 1 0 !important; }
       .note { color: var(--muted); padding: 0 8px; line-height: 1.4; }
       .heading { font-weight: 600; color: var(--muted); padding: 0 8px; }
       table { border-collapse: collapse; margin-top: 10px; font-variant-numeric: tabular-nums; }
@@ -33,14 +38,14 @@
   </head>
   <body>
     <header>
-      <h1>Panes: lengths and volumes</h1>
+      <h1>Panes: lengths, titles and stems</h1>
       <label>width <input id="w" type="range" min="400" max="1600" value="1000" /> <output id="wOut"></output></label>
       <label>height <input id="h" type="range" min="150" max="1200" value="560" /> <output id="hOut"></output></label>
       <span id="volumes"></span>
     </header>
     <div id="frame"></div>
     <table id="readout"></table>
-    <p class="help">Each column is a pane of views from the options tree. A view's height is its natural height × its length × 2^(growth − volume/6), between its minimum and natural height; length 0 takes what's left. The wheel over a title grows (down) or shrinks (up) it a 6 dB step at a time, Esc steps back, and a click on a label at its root folds it. Nothing here is saved.</p>
+    <p class="help">Each column is a pane of elements: menus from the options tree, data, dials, notes and nested panes, at lengths from 2^1.5 to 1/8 and flex. <em>This page</em>, at the bottom right, grows into the page's own pane tree. A view's height is its natural height × its length × 2^(growth − volume/6), between its minimum and natural height; length 0 takes what's left. The wheel over a title grows (down) or shrinks (up) it a 6 dB step at a time, Esc steps back, and a click on a label at its root folds it. Nothing here is saved.</p>
     <script type="module" src="./panes.ts"></script>
   </body>
 </html>
