@@ -317,6 +317,9 @@ function drawUnderline<T>(c: CanvasRenderingContext2D, sc: Scene<T>, b: { x0: nu
   c.restore();
 }
 
+/** Room a title on the stem leaves before the root's ring, in CSS pixels. */
+const STEM_RING_ROOM = 10;
+
 // The title on the root's stem, just above the line, which underlines it; false if it doesn't fit.
 function drawStemTitle<T>(c: CanvasRenderingContext2D, sc: Scene<T>, text: string, presence: number): boolean {
   const s = sc.stem, th = sc.theme;
@@ -331,6 +334,11 @@ function drawStemTitle<T>(c: CanvasRenderingContext2D, sc: Scene<T>, text: strin
   }
   // From the stem's start, just above the line, which underlines it, as an upright stem turned does.
   const w = c.measureText(text).width, e = sc.slide ?? 0, shift = foldShift(s, px);
+  // Short of the root's ring, or not at all: a stem scaled short leaves the title its row at the top-left.
+  if (w + STEM_RING_ROOM > Math.abs(s.x1 - s.x0)) {
+    c.restore();
+    return false;
+  }
   // Rising from its folded place on the line, as it unfolds.
   const x = (s.x1 >= s.x0 ? s.x0 : s.x0 - w) + e * shift.dx, y = s.y - s.gap / 2 - 3 + e * shift.dy;
   c.textAlign = 'left';

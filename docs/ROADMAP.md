@@ -6,10 +6,9 @@ What's next, in order. One line per item, linking to the design docs for detail.
 
 The page as a tree ([ui](design/ui.md#one-focus)):
 
-1. **Stems by length, on a fuller sample page:** panes scale a view's stem by its element's length, as its title's size, so the dial's is a third as long ([ui](design/ui.md#lengths-in-the-page-tree)); `demo/panes.html` reworked first, with more kinds of element at more lengths, to see stems side by side before and after, and a short *This page* element that grows into a view of the page's own pane tree.
-2. **Context menu:** a dimmed pop-up beside its target, with the options panel as *edit*, and *save*, *save as* and *load* specs; the Options section goes. The Dial spec as its changes over Menu, which needs `defaults.ts` trimmed ([ui](design/ui.md#templates)).
-3. **Toolbox:** the rest of the tools as views (fits and branch labels are HTML for now).
-4. **View chrome:** main's "?" for help, an optional hover box; the status bar goes.
+1. **Context menu:** a dimmed pop-up beside its target, with the options panel as *edit*, and *save*, *save as* and *load* specs; the Options section goes. The Dial spec as its changes over Menu, which needs `defaults.ts` trimmed ([ui](design/ui.md#templates)).
+2. **Toolbox:** the rest of the tools as views (fits and branch labels are HTML for now).
+3. **View chrome:** main's "?" for help, an optional hover box; the status bar goes.
 
 ## Next
 

@@ -723,6 +723,32 @@ describe('one focus', () => {
     expect(internals.titleBox.x0).toBeCloseTo(8 + 4 - 6);
   });
 
+  it('shows its stem scaled, the camera fitting round what shows', async () => {
+    const stem = async (stemScale: number) => {
+      const { view } = makeView(tree, { title: 'Tree', orientation: 'right', stemScale });
+      await settle();
+      const l = (view as unknown as { label(): LabelLayout }).label();
+      return { length: l.stemLength, px: l.stem!.x1 - l.stem!.x0 };
+    };
+    const full = await stem(1), quarter = await stem(1 / 4);
+    expect(quarter.length).toBeCloseTo(full.length / 4);
+    // The rest of the tree takes the room it leaves, at a larger scale: over a quarter of the pixels, well under half.
+    expect(quarter.px).toBeGreaterThan(full.px / 4);
+    expect(quarter.px).toBeLessThan(full.px / 2);
+  });
+
+  it('takes its title to the top-left when it’s wider than its stem', async () => {
+    const titleAt = async (title: string) => {
+      const { view } = makeView(tree, { title, orientation: 'right' });
+      await settle();
+      const internals = view as unknown as { label(): LabelLayout; titleBox: { y0: number; y1: number } };
+      return { box: internals.titleBox, stemY: internals.label().stem!.y };
+    };
+    const short = await titleAt('T'), long = await titleAt('A title much wider than its stem');
+    expect(short.box.y1).toBeGreaterThan(short.stemY);
+    expect(long.box.y1).toBeLessThan(long.stemY);
+  });
+
   it('keeps a wheel gesture begun over its title the page’s until the wheel rests', () => {
     const { view, canvas } = makeView(tree, { title: 'Tree' });
     const deltas: number[] = [];

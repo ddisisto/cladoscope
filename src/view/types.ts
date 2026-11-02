@@ -106,6 +106,11 @@ export interface CladoscopeOptions<T> {
   /** The title's size in CSS pixels. Defaults to 10.5; panes set it by an element's length. */
   titleSize?: number;
   /**
+   * How much of the root's stem shows, as a multiple of its length: the title's room. Defaults to
+   * 1; panes set it to an element's length, as they set `titleSize`, so one length sets both.
+   */
+  stemScale?: number;
+  /**
    * Navigation memory to read and write (see `Memory`), kept across new
    * trees. Defaults to a private one, cleared with each new tree. Read only
    * when the view is made; `setTree` can swap it. Views sharing a memory

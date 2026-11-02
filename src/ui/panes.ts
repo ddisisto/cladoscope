@@ -68,7 +68,7 @@ export interface PaneView {
   readonly simplified: { readonly root: number };
   readonly tree: { children(i: number): readonly number[] };
   setFolded(on: boolean | 'preview', title?: string): void;
-  setOptions(next: { titleSize?: number }): void;
+  setOptions(next: { titleSize?: number; stemScale?: number }): void;
   focusOn(node: number): unknown;
   on(type: 'titlepress', fn: (e: TitlePressEvent) => void): () => void;
   on(type: 'titlewheel', fn: (e: TitleWheelEvent) => void): () => void;
@@ -234,7 +234,8 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
         b.view = c.make(host);
         // The element's title, for a view without its own: shown on its stem, and while folded.
         b.view.setFolded(false, c.title);
-        if (b.titlePx !== TITLE_PX) b.view.setOptions({ titleSize: b.titlePx });
+        // Its length sets its label's size and its room together.
+        if (b.titlePx !== TITLE_PX || length !== 1) b.view.setOptions({ titleSize: b.titlePx, stemScale: length });
         offs.push(b.view.on('titlepress', (e) => toggle(b, e.atRoot)));
         offs.push(b.view.on('titlewheel', (e) => wheeled(b, e.delta, performance.now())));
       }

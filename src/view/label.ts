@@ -33,6 +33,8 @@ export interface LabelContext<T> {
   /** Whether a title shows at the top-left when not on the stem: the view's own, or one given while folded. */
   titled: boolean;
   titleSize: number;
+  /** How much of the root's stem shows, as a multiple of its length (see `stemScale`). */
+  stemScale: number;
   /** Pixels per unit of length for a stem turned to lie under the title. */
   turnedScale: number;
   label?: ((i: number, tree: Tree<T>) => string) | undefined;
@@ -53,12 +55,12 @@ export interface LabelLayout {
 }
 
 /**
- * The root's stem, its own branch length (a subtree's root's, with `root`), shown before it where
- * the spine runs across, the label on it: bent too, along the straight spine towards the centre. An
- * upright one is drawn turned, as an underline.
+ * The root's stem, its own branch length (a subtree's root's, with `root`) times `scale`, shown
+ * before it where the spine runs across, the label on it: bent too, along the straight spine
+ * towards the centre. An upright one is drawn turned, as an underline.
  */
-export function stemLength<T>(tree: Tree<T>, s: Simplified<T> | undefined, orientation: Orientation): number {
-  return s && s.root >= 0 && (orientation === 'right' || orientation === 'left') ? tree.length(s.root) : 0;
+export function stemLength<T>(tree: Tree<T>, s: Simplified<T> | undefined, orientation: Orientation, scale = 1): number {
+  return s && s.root >= 0 && (orientation === 'right' || orientation === 'left') ? tree.length(s.root) * scale : 0;
 }
 
 /** The first real fork on the spine, from the root down: the root's stem runs up to it. */
@@ -80,7 +82,7 @@ export function spinePath<T>(tree: Tree<T>, root: number, spine: number): number
 
 /** Where the label goes, by one rule whichever way the spine runs. */
 export function labelLayout<T>(ctx: LabelContext<T>): LabelLayout {
-  const length = stemLength(ctx.tree, ctx.simplified, ctx.orientation), stem = placeStem(ctx, length);
+  const length = stemLength(ctx.tree, ctx.simplified, ctx.orientation, ctx.stemScale), stem = placeStem(ctx, length);
   return { stemLength: length, stem, underline: stem ? null : turnedStem(ctx), titleY: stem?.y ?? TITLE_INSET + ctx.titleSize / 2 };
 }
 
@@ -112,7 +114,7 @@ function placeStem<T>(ctx: LabelContext<T>, length: number): Stem | null {
 // unstemmed root), or null for none: only in a strip, and not where the root is at the bottom.
 function turnedStem<T>(ctx: LabelContext<T>): number | null {
   if (!ctx.titled || ctx.bend >= STRIP || ctx.orientation === 'up' || ctx.simplified.root < 0) return null;
-  return ctx.tree.length(ctx.simplified.root) * ctx.turnedScale;
+  return ctx.tree.length(ctx.simplified.root) * ctx.stemScale * ctx.turnedScale;
 }
 
 /**

@@ -366,6 +366,7 @@ export class Cladoscope<T = unknown> {
       bend: settled ? this.scTo.bend : this.sc.bend,
       titled: !!(this.opts.title || (this.folded_ !== false && this.foldTitle)),
       titleSize: this.opts.titleSize ?? TITLE_PX,
+      stemScale: this.opts.stemScale ?? 1,
       turnedScale: DEPTH_PX / this.longestBranch(),
       label: this.opts.label,
     };
@@ -446,7 +447,7 @@ export class Cladoscope<T = unknown> {
     if ('wrap' in next && !!next.wrap !== !!prev.wrap) this.nav.setWrap(!!next.wrap);
     // A new orientation turns the whole picture, and a new anchor changes what the camera means,
     // so start again from fitting everything.
-    const refit = (['orientation', 'depthAxis', 'anchor', 'spineAt', 'root'] as const).some((k) => k in next && next[k] !== prev[k]) || ('draw' in next && (next.draw?.margins !== prev.draw?.margins || next.draw?.tipLabels !== prev.draw?.tipLabels || next.draw?.axis !== prev.draw?.axis));
+    const refit = (['orientation', 'depthAxis', 'anchor', 'spineAt', 'root', 'stemScale'] as const).some((k) => k in next && next[k] !== prev[k]) || ('draw' in next && (next.draw?.margins !== prev.draw?.margins || next.draw?.tipLabels !== prev.draw?.tipLabels || next.draw?.axis !== prev.draw?.axis));
     if (refit) this.atFit = true;
     // The grid spacing only changes the drawing, unless forks snap to it.
     const resnap = this.snapSpacing(prev) !== this.snapSpacing(this.opts);
@@ -916,7 +917,7 @@ export class Cladoscope<T = unknown> {
 
   // The root's stem, drawn before it where the spine runs across (see `label.ts`).
   private stemLength(): number {
-    return stemLength(this.tree_, this.simplified_, this.opts.orientation ?? 'down');
+    return stemLength(this.tree_, this.simplified_, this.opts.orientation ?? 'down', this.opts.stemScale ?? 1);
   }
 
   // The depth axis over the lens: a log axis, scaled by the shortest branch shown, or as it is.

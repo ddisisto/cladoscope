@@ -219,6 +219,14 @@ describe('panes', () => {
     expect(p.folded('x')).toBe(true);
   });
 
+  it('scale a view’s stem by its element’s length, as its title', () => {
+    const container = new FakeElement({ width: 300, height: 400 });
+    const views: Cladoscope<Node>[] = [];
+    const element = (id: string, length: number) => ({ id, length, make: (host: HTMLElement) => (views.push(new Cladoscope(host, tree(), { title: id, orientation: 'right' })), views.at(-1)!) });
+    panes(container as unknown as HTMLElement, { layout: 'column', children: [element('x', 1), element('y', 2 ** -1.5), element('z', 0)] });
+    expect(views.map((v) => [v.options.stemScale, v.options.titleSize])).toEqual([[undefined, undefined], [2 ** -1.5, 8], [0, 8]]);
+  });
+
   it('grow a folded element open, folding another, and step back', () => {
     const { p, state } = setup(200);
     expect(state()).toBe('open open folded');
