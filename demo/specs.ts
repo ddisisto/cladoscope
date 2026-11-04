@@ -1,8 +1,8 @@
 // The demo's specs (see `Specs` in cladoscope/ui): its looks, each a named set of settings relative
-// to any element's prefix, and named for its most general form. Data view, Menu and Dial are the
-// main view's, the panel's and the dial's entries in defaults.ts, so "Copy defaults" still writes
-// them; the rest are here.
-import type { Spec } from '../src/ui/index.js';
+// to any element's prefix, and named for its most general form. Data view, Menu and Dial come from
+// the main view's, the panel's and the dial's entries in defaults.ts, so "Copy defaults" still writes
+// them, Dial as its changes over Menu; the rest are here.
+import { optionDefaults, optionsTree, type Spec } from '../src/ui/index.js';
 import { DEFAULTS } from './defaults.js';
 
 // An element's own entries in defaults.ts, as a spec.
@@ -12,10 +12,24 @@ const fromDefaults = (id: string, key: string, label: string): Spec => ({
   settings: DEFAULTS.filter(([k]) => k.startsWith(id + '/')).map(([k, v]) => [k.slice(id.length + 1), v.slice(k.length + 1)]),
 });
 
+// The library's defaults, relative to any prefix.
+const LIBRARY = new Map(optionDefaults(optionsTree('x')).map(([k, v]) => [String(k).slice(2), String(v).slice(String(k).length + 1)]));
+// An element's own entries in defaults.ts, as its changes over another spec's: every setting where
+// the two differ, each read as the library's default where it doesn't set one.
+const overSpec = (base: Spec, id: string, key: string, label: string): Spec => {
+  const own = new Map(fromDefaults(id, key, label).settings), theirs = new Map(base.settings);
+  const settings = [...new Set([...own.keys(), ...theirs.keys()])]
+    .map((k): [string, string] => [k, own.get(k) ?? LIBRARY.get(k)!])
+    .filter(([k, v]) => v !== (theirs.get(k) ?? LIBRARY.get(k)));
+  return { key, label, base: base.key, settings };
+};
+const MENU = fromDefaults('panel', 'menu', 'Menu');
+
 export const SPECS: Spec[] = [
   fromDefaults('main', 'data', 'Data view'),
-  fromDefaults('panel', 'menu', 'Menu'),
-  fromDefaults('dial', 'dial', 'Dial'),
+  MENU,
+  // A menu in all but its look (see ui.md, Templates): its changes over Menu.
+  overSpec(MENU, 'dial', 'dial', 'Dial'),
   // Buttons at their natural size, still, with nothing but the tree drawn.
   {
     key: 'buttonRow',

@@ -634,6 +634,13 @@ describe('one focus', () => {
     release();
     expect(other.view.active).toBe(false);
     expect(key(other.view.focus)).toBe('r');
+    // Held twice, it's let go with the last hold.
+    const first = page.hold(other.view), second = page.hold(other.view);
+    first();
+    first();
+    expect(other.view.active).toBe(true);
+    second();
+    expect(other.view.active).toBe(false);
   });
 
   it('parks idle, following choices made elsewhere, and engages again at the depth it left', async () => {

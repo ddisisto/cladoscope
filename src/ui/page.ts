@@ -14,7 +14,8 @@ export interface PageView {
 export class Page {
   private readonly views = new Map<PageView, () => void>();
   private active_: PageView | null = null;
-  private readonly held = new Set<PageView>();
+  /** Held views, and how many holds each: it's let go when the last is. */
+  private readonly held = new Map<PageView, number>();
   private readonly listeners = new Set<(e: { active: PageView | null }) => void>();
 
   /** The active view, or null before any is added. */
@@ -48,14 +49,21 @@ export class Page {
   /**
    * Hold a view on the page as if active while others are engaged: it doesn't go idle (park, or
    * fold in `panes`) until let go, as a context menu holds its target while the menu is in use.
-   * Returns the function that lets it go, idle again unless it's the active one by then.
+   * Returns the function that lets it go, idle again unless it's the active one by then or still
+   * held by another hold (a menu and an editor on one target).
    */
   hold(view: PageView): () => void {
     if (!this.views.has(view)) return () => {};
-    this.held.add(view);
+    this.held.set(view, (this.held.get(view) ?? 0) + 1);
     view.setActive(true);
+    let done = false;
     return () => {
-      if (this.held.delete(view) && view !== this.active_ && this.views.has(view)) view.setActive(false);
+      const n = this.held.get(view);
+      if (done || n === undefined) return;
+      done = true;
+      if (n > 1) return void this.held.set(view, n - 1);
+      this.held.delete(view);
+      if (view !== this.active_ && this.views.has(view)) view.setActive(false);
     };
   }
 

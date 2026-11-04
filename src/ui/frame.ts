@@ -86,6 +86,11 @@ export interface FrameOptions {
   movable?: boolean;
   /** Resizable from its corner. Defaults to true. */
   resizable?: boolean;
+  /**
+   * What closes it: a press or focus anywhere but the frame and its target (`away`, the default),
+   * or anything outside the frame itself, a wheel too (`outside`: a menu's).
+   */
+  dismiss?: 'away' | 'outside';
   /** A click on its grip: the frame's own menu, at the pointer. */
   grip?: (at: { x: number; y: number }) => void;
 }
@@ -123,8 +128,11 @@ export interface Frame {
 
 /** The gap between a frame and its target, and the viewport's edge, in CSS pixels. */
 const GAP = 8;
-/** Open frames, the last opened last: Esc closes only that one (an editor before the menu it's editing). */
+/** Open frames, the last opened last: Esc closes only that one (an editor before the menu it's editing), and it's drawn on top. */
 const opened: HTMLElement[] = [];
+/** What each open frame is open for, so a mark stays while another frame still needs it. */
+const marks = new Map<HTMLElement, { target: HTMLElement; container: HTMLElement }>();
+let raised = 20;
 
 /**
  * A floating frame in `container` (normally the body): fixed over the page, movable by its grip,
@@ -185,6 +193,7 @@ export function floatingFrame(container: HTMLElement, make: (body: HTMLElement) 
     target = t;
     t.setAttribute('data-frame-target', '');
     container.setAttribute('data-frame-open', '');
+    marks.set(box, { target: t, container });
     if (box.style.display === 'none') {
       box.style.display = 'flex';
       if (!box.style.width) {
@@ -202,10 +211,15 @@ export function floatingFrame(container: HTMLElement, make: (body: HTMLElement) 
     release = o.view && options.page ? options.page.hold(o.view) : null;
     if (opened.includes(box)) opened.splice(opened.indexOf(box), 1);
     opened.push(box);
+    box.style.zIndex = String(++raised);
     emit('open', t);
   };
+  // Clear the marks no other open frame still needs.
   const unmark = () => {
-    target?.removeAttribute('data-frame-target');
+    marks.delete(box);
+    const still = [...marks.values()];
+    if (target && !still.some((m) => m.target === target)) target.removeAttribute('data-frame-target');
+    if (!still.some((m) => m.container === container)) container.removeAttribute('data-frame-open');
     release?.();
     release = null;
   };
@@ -216,17 +230,18 @@ export function floatingFrame(container: HTMLElement, make: (body: HTMLElement) 
     target = null;
     opened.splice(opened.indexOf(box), 1);
     box.style.display = 'none';
-    container.removeAttribute('data-frame-open');
     emit('close', t);
   };
-  // Anywhere but the frame and its target closes it, unless pinned.
+  // Anywhere but the frame and its target closes it (or anywhere but the frame), unless pinned.
+  const outside = options.dismiss === 'outside';
   const away = (e: Event) => {
     const n = e.target as Node | null;
-    if (!target || pinned || !n || box.contains(n) || target.contains(n)) return;
+    if (!target || pinned || !n || box.contains(n) || (!outside && target.contains(n))) return;
     close();
   };
   document.addEventListener('pointerdown', away, { signal, capture: true });
   document.addEventListener('focusin', away, { signal, capture: true });
+  if (outside) document.addEventListener('wheel', away, { signal, capture: true, passive: true });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && target && !e.defaultPrevented && opened[opened.length - 1] === box) {
       e.preventDefault();

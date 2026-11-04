@@ -216,7 +216,7 @@ const contextTree = fromHierarchy<OptionNode>(
 );
 let contextView!: Cladoscope<OptionNode>;
 const contextMenu = floatingFrame(document.body, (body) => (contextView = new Cladoscope<OptionNode>(body, contextTree, { label: optionLabel })), {
-  page: focus, movable: false, resizable: false, height: 'auto', width: 200,
+  page: focus, movable: false, resizable: false, height: 'auto', width: 200, dismiss: 'outside',
 });
 // What the menu is open for: an element with an options tree and a spec.
 type Target = Exclude<Element, 'dataset' | 'controls'>;

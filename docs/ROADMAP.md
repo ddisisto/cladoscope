@@ -6,9 +6,8 @@ What's next, in order. One line per item, linking to the design docs for detail.
 
 The page as a tree ([ui](design/ui.md#one-focus)):
 
-1. **Context menu** ([ui](design/ui.md#the-context-menu)): a plain menu from each element's grip (*Edit*, *Copy config*, *Paste config*, *Reset to spec*), its own look the Menu spec; *Edit* opens the options editor, a floating frame holding its target and dimming the rest, with *Show* (all, changed from spec, from defaults) and *Pin*. Then the Dial spec as its changes over Menu, trimming `demo/defaults.ts`.
-2. **Toolbox:** the rest of the tools as views (fits and branch labels are HTML for now).
-3. **View chrome:** main's "?" for help, an optional hover box; the status bar goes.
+1. **Toolbox:** the rest of the tools as views (fits and branch labels are HTML for now).
+2. **View chrome:** main's "?" for help, an optional hover box; the status bar goes.
 
 ## Next
 

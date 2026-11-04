@@ -76,6 +76,20 @@ describe('floatingFrame', () => {
     expect(f.isOpen).toBe(false);
   });
 
+  it('as a menu, closes on a press or wheel on its target too, and opened last, draws on top', () => {
+    const { target, f, doc } = make(), menu = floatingFrame(el(1000, 800) as unknown as HTMLElement, () => {}, { dismiss: 'outside' });
+    f.open(target as unknown as HTMLElement);
+    menu.open(target as unknown as HTMLElement, { at: { x: 10, y: 10 } });
+    expect(Number(menu.box.style.zIndex)).toBeGreaterThan(Number(f.box.style.zIndex));
+    doc.dispatch('wheel', { target });
+    expect([menu.isOpen, f.isOpen]).toEqual([false, true]);
+    // The editor still needs its marks.
+    expect([target.hasAttribute('data-frame-target'), (f.box as unknown as FakeElement).hasAttribute('data-frame-target')]).toEqual([true, false]);
+    menu.open(target as unknown as HTMLElement, { at: { x: 10, y: 10 } });
+    doc.dispatch('pointerdown', { target });
+    expect([menu.isOpen, f.isOpen]).toEqual([false, true]);
+  });
+
   it('closes only the frame opened last on Esc', () => {
     const { target, f, doc } = make(), other = floatingFrame(el(1000, 800) as unknown as HTMLElement, () => {});
     f.open(target as unknown as HTMLElement);
