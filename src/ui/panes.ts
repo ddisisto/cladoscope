@@ -121,6 +121,13 @@ export function paneSpecs(root: Pane, id: string): string[] {
   return walk(root, []) ?? [];
 }
 
+/** What panes report as an element changes: its state (`peek` while popped up) and growth now. */
+export interface PanesChangeEvent {
+  id: string;
+  state: 'open' | 'folded' | 'peek';
+  growth: number;
+}
+
 export interface Panes {
   /**
    * The page as a tree, built once and read by folding: each node's datum the description's own pane
@@ -143,6 +150,11 @@ export interface Panes {
   growth(id: string): number;
   /** Decide again which elements fold, as after an element's minimum changes. Resizes do it by themselves. */
   layout(): void;
+  /**
+   * Follow elements as they fold, pop up, unfold or grow, however it came about (room, a press, the
+   * wheel, a call). Returns an unsubscribe function.
+   */
+  on(type: 'change', fn: (e: PanesChangeEvent) => void): () => void;
   destroy(): void;
 }
 
@@ -203,6 +215,8 @@ interface Built {
   held: number;
   over: boolean;
   dwell?: ReturnType<typeof setTimeout>;
+  /** What was last reported of it, as `state growth`. */
+  reported: string;
 }
 
 /**
@@ -225,7 +239,15 @@ interface Built {
 export function panes(container: HTMLElement, root: Pane, options: PanesOptions = {}): Panes {
   const tree = pageTree(root);
   const all: Built[] = [], byId = new Map<string, Built>(), abort = new AbortController(), signal = abort.signal;
-  const offs: (() => void)[] = [];
+  const offs: (() => void)[] = [], listeners = new Set<(e: PanesChangeEvent) => void>();
+  // Report an element whose state or growth differs from what was last reported of it.
+  const report = (b: Built) => {
+    const now = `${b.state} ${b.growth}`;
+    if (now === b.reported) return;
+    b.reported = now;
+    const e = { id: b.node.id, state: b.state, growth: b.growth };
+    for (const fn of [...listeners]) fn(e);
+  };
   const flex = (s: SizeHint | undefined, natural: boolean) => (s === 'fill' ? '1 1 0' : typeof s === 'number' ? `0 0 ${s}px` : natural ? '0 0 auto' : '1 1 0');
 
   const build = (p: Pane, parent: HTMLElement, above: Pane[] = []): HTMLElement => {
@@ -252,7 +274,7 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
       host.style.position = 'relative';
       el.appendChild(box);
       const length = path.reduce((l, q) => l * (q.length ?? 1), c.length ?? 1), volume = path.reduce((v, q) => v + (q.volume ?? 0), 0);
-      const b: Built = { node: c, index: tree.indexOf(c.id), path, box, host, state: 'open', frozen: false, frozenPx: '', held: 0, over: false, length, volume, growth: 0, wheel: { travel: 0, time: 0 }, titlePx: titleSize(length) };
+      const b: Built = { node: c, index: tree.indexOf(c.id), path, box, host, state: 'open', frozen: false, frozenPx: '', held: 0, over: false, reported: 'open 0', length, volume, growth: 0, wheel: { travel: 0, time: 0 }, titlePx: titleSize(length) };
       if ('html' in c) {
         if (c.title) {
           const t = document.createElement('div');
@@ -370,6 +392,7 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
     if (state === 'open') box.style.flex = flex(b.node.size, true);
     b.view?.setFolded(state === 'open' ? false : state === 'peek' ? 'preview' : true, b.node.title);
     animateFold(b, before);
+    report(b);
   };
 
   // Folding and unfolding as one movement with the view's own: the box eases between its heights,
@@ -522,6 +545,7 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
     fit(root, rootEl);
     // A view reads its cap only when it measures itself, and a new cap alone doesn't resize it.
     for (const b of all) if (b.state === 'open' && b.host.style.maxHeight !== caps.get(b)) b.view?.resize?.();
+    for (const b of all) report(b);
   }
 
   const rootEl = build(root, container);
@@ -552,7 +576,12 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
     back,
     growth: (id) => byId.get(id)?.growth ?? 0,
     layout,
+    on(_type, fn) {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
     destroy() {
+      listeners.clear();
       abort.abort();
       resizes.disconnect();
       for (const off of offs) off();

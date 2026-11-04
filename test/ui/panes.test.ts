@@ -241,6 +241,25 @@ describe('panes', () => {
     expect(p.back()).toBe(false);
   });
 
+  it('report each element as it folds, unfolds and grows, once per change, however it came about', () => {
+    const { p, page, views } = setup(200), log: string[] = [];
+    p.on('change', (e) => log.push(`${e.id} ${e.state} ${e.growth}`));
+    p.grow('z', 1);
+    page.activate(views.z!);
+    p.layout();
+    p.layout();
+    p.fold('y', true);
+    expect(log).toEqual(['z open 0', 'y folded 0', 'x folded 0', 'y open 0', 'y folded 0', 'x open 0']);
+    const sized = panes(new FakeElement({ width: 300, height: 800 }) as unknown as HTMLElement, { layout: 'column', children: [
+      { id: 's', length: 1 / 4, make: (host) => new Cladoscope(host, broad(), { title: 's', size: 'natural', orientation: 'right' }) },
+    ] });
+    const grown: number[] = [];
+    sized.on('change', (e) => grown.push(e.growth));
+    sized.grow('s', 1);
+    expect(grown).toEqual([sized.growth('s')]);
+    expect(grown[0]).toBeGreaterThan(0);
+  });
+
   it('grow a view from the wheel over its title', () => {
     const { views, state } = setup(200);
     const z = views.z!.canvas as unknown as FakeElement;
