@@ -6,10 +6,9 @@ What's next, in order. One line per item, linking to the design docs for detail.
 
 The page as a tree ([ui](design/ui.md#one-focus)):
 
-1. **One API shape**, before the context menu leans on it ([ui](design/ui.md#one-api-shape)): constructors as `(container, tree, options)` with `memory` an option (`navList`, `dial` with its setting as `root`); options name nodes by key (`root`), calls by index; panes build and expose the page's `Tree` and fold by levels read from it; panes' `change` event; `optionEntries`, the reverse of `readOptions`. Then *This page* as a view of `built.tree` itself, and if it's good to navigate, a Dataset choice.
-2. **Context menu:** a dimmed pop-up beside its target, with the options panel as *edit*, and *save*, *save as* and *load* specs; the Options section goes. The Dial spec as its changes over Menu, which needs `defaults.ts` trimmed ([ui](design/ui.md#templates)).
-3. **Toolbox:** the rest of the tools as views (fits and branch labels are HTML for now).
-4. **View chrome:** main's "?" for help, an optional hover box; the status bar goes.
+1. **Context menu:** a dimmed pop-up beside its target, with the options panel as *edit*, and *save*, *save as* and *load* specs; a *view* sub-menu (*view parent*, *view page tree*) popping up a dismissable frame to navigate the page's own tree (`built.tree`, as the sample page's *This page* does); the Options section goes. The Dial spec as its changes over Menu, which needs `defaults.ts` trimmed ([ui](design/ui.md#templates)).
+2. **Toolbox:** the rest of the tools as views (fits and branch labels are HTML for now).
+3. **View chrome:** main's "?" for help, an optional hover box; the status bar goes.
 
 ## Next
 
