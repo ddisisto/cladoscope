@@ -88,7 +88,7 @@ export function labelLayout<T>(ctx: LabelContext<T>): LabelLayout {
 
 // Where the title can sit on the spine, when the spine runs across: the root's stem, from its start
 // (or the canvas's edge) to the first fork; or, with no fork between the root and the spine's end
-// and the focus at the root (parked), skewered by the line from past the root's ring, rolled up
+// and the focus at the root (not yet engaged), skewered by the line from past the root's ring, rolled up
 // into the value's label at the tip.
 function placeStem<T>(ctx: LabelContext<T>, length: number): Stem | null {
   const { simplified: s, nav: n, projection: P } = ctx, r = s.root;

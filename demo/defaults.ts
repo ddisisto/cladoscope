@@ -45,7 +45,6 @@ export const DEFAULTS: [string, string][] = [
   ['dial/camera/panAcross', 'dial/camera/panAcross/true'],
   ['dial/navigation/midBranch', 'dial/navigation/midBranch/true'],
   ['dial/navigation/trace', 'dial/navigation/trace/false'],
-  ['dial/navigation/idle', 'dial/navigation/idle/stay'],
   ['dial/input/wheel', 'dial/input/wheel/navigate'],
   ['dial/input/nearest', 'dial/input/nearest/true'],
   ['dial/lens/depth', 'dial/lens/depth/1.25'],

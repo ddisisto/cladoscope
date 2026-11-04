@@ -90,15 +90,17 @@ export interface CladoscopeOptions<T> {
   /** How sideways moves pick a level, with `midBranch`. */
   sideways?: SidewaysMode;
   /**
-   * What the view does while it isn't the page's active element (see `active`): `park` (the
-   * default) moves the focus to the root, so the spine follows choices made elsewhere live, and
-   * brings it back to the same depth along the spine when engaged again; `stay` keeps the focus
-   * and holds the spine where it is whatever the memory does, glowing round its edge when the
-   * memory changes under it; `lock` is `stay`, and also locks its spine's path in the memory
-   * (see `Memory.lock`), so other views' choices there are refused (it glows when one is) until
-   * it's engaged again. A view on its own is always active, so this only matters on a page.
+   * What the view does with choices made elsewhere while it isn't the page's active element (see
+   * `active`); its focus stays where it was left either way. `follow` (the default): its spine
+   * follows them, and its focus moves to the same depth along the new spine, so a control shows a
+   * value set elsewhere; `stay` holds the spine where it is whatever the memory does, glowing round
+   * its edge when the memory changes under it; `lock` is `stay`, and also locks its spine's path in
+   * the memory (see `Memory.lock`) while it's on screen, so other views' choices there are refused
+   * (it glows when one is) until it's engaged again or hidden. Active, a view follows only choices
+   * made inside its focus: it's the one choosing. A view on its own is always active, so
+   * idleness only matters on a page.
    */
-  idle?: 'park' | 'stay' | 'lock';
+  idle?: 'follow' | 'stay' | 'lock';
   /**
    * A title, drawn in the top-left corner: a target that engages the view without picking
    * anything in it. Left out, none.

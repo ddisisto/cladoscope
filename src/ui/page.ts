@@ -47,8 +47,8 @@ export class Page {
   }
 
   /**
-   * Hold a view on the page as if active while others are engaged: it doesn't go idle (park, or
-   * fold in `panes`) until let go, as a context menu holds its target while the menu is in use.
+   * Hold a view on the page as if active while others are engaged: it doesn't go idle (stop
+   * drawing as active, or fold in `panes`) until let go, as a context menu holds its target while the menu is in use.
    * Returns the function that lets it go, idle again unless it's the active one by then or still
    * held by another hold (a menu and an editor on one target).
    */

@@ -36,7 +36,7 @@ export const SPECS: Spec[] = [
     label: 'Button row',
     settings: [
       ['layout/size', 'natural'], ['layout/order', 'insertion'], ['camera/anchor', 'still'], ['camera/follow', 'false'], ['camera/pan', 'false'],
-      ['navigation/idle', 'stay'], ['input/activate', 'true'], ['draw/axis', 'false'], ['draw/cut', 'false'], ['draw/markers', 'false'], ['draw/weight', '2'],
+      ['input/activate', 'true'], ['draw/axis', 'false'], ['draw/cut', 'false'], ['draw/markers', 'false'], ['draw/weight', '2'],
     ],
   },
   // Choices down a column, plain: fine lines, no clade colours, the ghost showing where a click goes.

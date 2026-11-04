@@ -50,7 +50,7 @@ describe('dial', () => {
     expect(hs.clipPath).toBe('inset(-16px)');
   });
 
-  it("engages just past the fork, where every value crosses, so nothing moves; and parks on leaving", async () => {
+  it("engages just past the fork, where every value crosses, so nothing moves; and stays there on leaving", async () => {
     const { d, canvas } = make(), view = d.view;
     await settle();
     const s = view.simplified, kids = s.tree.children(s.root);
@@ -64,7 +64,7 @@ describe('dial', () => {
     await settle();
     expect(drawn()).toEqual(before);
     canvas.dispatch('pointerleave');
-    expect(view.focus).toBe(s.root);
+    expect(view.focus).toBe(view.spine);
   });
 
   it('engages again where along the branch it was left', async () => {
@@ -77,11 +77,16 @@ describe('dial', () => {
     expect(view.navigator.focusDistance).toBeCloseTo(mid, 9);
   });
 
-  it('follows a choice made elsewhere while parked', async () => {
-    const { d, settings } = make();
+  it('follows a choice made elsewhere while idle, its focus on the value', async () => {
+    const { d, settings, canvas } = make();
     settings.set('v/layout/bend', 'v/layout/bend/1');
     await settle();
     expect(d.view.spine).toBe(ix('v/layout/bend/1'));
+    canvas.dispatch('pointerenter');
+    canvas.dispatch('pointerleave');
+    settings.set('v/layout/bend', 'v/layout/bend/0.5');
+    await settle();
+    expect([d.view.spine, d.view.focus]).toEqual([ix('v/layout/bend/0.5'), ix('v/layout/bend/0.5')]);
   });
 
   it('opens out when its value moves, and closes after a moment unless the pointer is on it', async () => {
@@ -99,7 +104,7 @@ describe('dial', () => {
     expect(hs.clipPath).toBe('inset(120px 0 round 0px)');
   });
 
-  it('on a page, engages and parks with the page rather than the pointer', async () => {
+  it('on a page, engages and goes idle with the page rather than the pointer', async () => {
     const settings = new Memory(optionDefaults(options)), page = new Page();
     const other = navList(new FakeElement() as unknown as HTMLElement, options, { memory: settings });
     page.add(other);
@@ -112,7 +117,7 @@ describe('dial', () => {
     canvas.dispatch('pointerleave');
     expect(view.focus).toBe(view.spine);
     (other.canvas as unknown as FakeElement).dispatch('pointerenter');
-    expect([view.active, view.focus]).toEqual([false, root]);
+    expect([view.active, view.focus]).toEqual([false, view.spine]);
   });
 
   it('leaves its window as it found it on destroy', () => {

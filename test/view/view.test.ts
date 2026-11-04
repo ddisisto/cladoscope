@@ -629,11 +629,9 @@ describe('one focus', () => {
     const release = page.hold(other.view);
     one.canvas.dispatch('pointerenter');
     expect([one.view.active, other.view.active, page.active === one.view]).toEqual([true, true, true]);
-    // Still where it was, not parked.
     expect(key(other.view.focus)).toBe('c');
     release();
     expect(other.view.active).toBe(false);
-    expect(key(other.view.focus)).toBe('r');
     // Held twice, it's let go with the last hold.
     const first = page.hold(other.view), second = page.hold(other.view);
     first();
@@ -643,15 +641,15 @@ describe('one focus', () => {
     expect(other.view.active).toBe(false);
   });
 
-  it('parks idle, following choices made elsewhere, and engages again at the depth it left', async () => {
+  it('follows choices made elsewhere while idle, its focus at the depth it was left, staying when engaged', async () => {
     const { one, other } = await two();
     other.canvas.dispatch('pointerenter');
     other.view.focusOn(ix('c'), { at: 1.5 });
     one.canvas.dispatch('pointerenter');
-    expect(key(other.view.focus)).toBe('r');
+    expect(key(other.view.focus)).toBe('c');
     one.view.focusOn(ix('b'));
     await settle();
-    expect(key(other.view.spine)).toBe('b');
+    expect([key(other.view.spine), key(other.view.focus), other.view.navigator.focusDistance]).toEqual(['b', 'b', 1.5]);
     other.canvas.dispatch('pointerenter');
     expect([key(other.view.focus), other.view.navigator.focusDistance]).toEqual(['b', 1.5]);
   });
@@ -689,6 +687,22 @@ describe('one focus', () => {
     one.view.focusOn(ix('d'));
     one.view.focusOn(ix('b'));
     expect(memory.get('a')).toBe('b');
+  });
+
+  it('locks only while on screen: hidden, it lets go, and shown, takes the lock again', async () => {
+    const { one, other } = await two({ idle: 'lock' });
+    const memory = other.view.navigator.memory, box = other.view.container as unknown as FakeElement;
+    other.canvas.dispatch('pointerenter');
+    other.view.focusOn(ix('c'));
+    one.canvas.dispatch('pointerenter');
+    expect(memory.lockedBy('a')).toBe(other.view.navigator);
+    // As a closed frame's contents: the resize observer would call this.
+    Object.assign(box.style, { width: '0px', height: '0px' });
+    other.view.resize();
+    expect(memory.lockedBy('a')).toBeUndefined();
+    Object.assign(box.style, { width: '', height: '' });
+    other.view.resize();
+    expect(memory.lockedBy('a')).toBe(other.view.navigator);
   });
 
   it('shows the ghost only while active', async () => {

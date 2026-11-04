@@ -170,13 +170,13 @@ export class Cladoscope<T = unknown> {
   // Nodes the pointer has passed, oldest first, and when it left each (-1 while it's still there).
   private trail: { node: number; left: number }[] = [];
   // The page's one focus: whether this is the active element, how present it's drawn (easing
-  // between 0 and 1), when the edge glow started, and the depth a parked focus left the spine at.
+  // between 0 and 1), when the edge glow started, and whether the view is on screen (a lock holds only then).
   private active_ = true;
   private readonly presence = new Tween<number>(1, (a, b, e) => a + (b - a) * e);
   // How far the title still has to slide between its folded and open places: 1 at the other, 0 landed.
   private readonly slide = new Tween<number>(0, (a, b, e) => a + (b - a) * e);
   private glowStart = -1;
-  private parkedAt = NaN;
+  private onScreen = true;
   // The title's box as last drawn, for hit-testing.
   private titleBox: Box | null = null;
   private folded_: boolean | 'preview' = false;
@@ -290,9 +290,8 @@ export class Cladoscope<T = unknown> {
   }
 
   /**
-   * Make the view the page's active element, or not. Going idle parks or holds the focus (see
-   * `idle`); engaged again, a parked focus comes back to the depth along the spine it left.
-   * Emits `activechange`.
+   * Make the view the page's active element, or not: idle, it follows, holds or locks its spine
+   * (see `idle`), its focus staying where it was left. Emits `activechange`.
    */
   setActive(on: boolean): void {
     if (on === this.active_) return;
@@ -300,10 +299,6 @@ export class Cladoscope<T = unknown> {
     this.presence.to(on ? 1 : 0, performance.now(), this.duration * 0.4);
     if (!on) this.setGhost(-1);
     this.relock();
-    if (this.parks()) {
-      if (on) this.unpark();
-      else this.park();
-    }
     this.kick();
     this.emit('activechange', { active: on });
   }
@@ -377,34 +372,29 @@ export class Cladoscope<T = unknown> {
     return labelLayout(this.labelContext(settled));
   }
 
-  // Hold the spine's path in the memory while idle with `lock`, and let it go otherwise.
+  // Hold the spine's path in the memory while idle with `lock` and on screen, and let it go otherwise.
   private relock(): void {
     const mem = this.nav.memory, t = this.tree_, sp = this.nav.spine;
-    if (this.active_ || this.opts.idle !== 'lock' || sp < 0) return mem.unlock(this.nav);
+    if (this.active_ || this.opts.idle !== 'lock' || !this.onScreen || sp < 0) return mem.unlock(this.nav);
     const keys: NodeKey[] = [];
     for (let a = t.parent(sp); a >= 0; a = t.parent(a)) keys.push(t.key(a));
     mem.lock(keys, this.nav);
   }
 
-  private parks(): boolean {
-    return (this.opts.idle ?? 'park') === 'park';
-  }
-
-  // Park the focus at the root, remembering its depth.
-  private park(): void {
-    const n = this.nav, root = this.simplified_.root;
-    if (n.focus === root) return;
-    this.parkedAt = n.focusDistance;
-    this.focusOn(root);
-  }
-
-  // Bring a parked focus back to the depth it left the spine at, on the spine as it is now.
-  private unpark(): void {
-    const n = this.nav, s = this.simplified_, at = this.parkedAt;
-    if (n.focus !== s.root || n.spine < 0 || !Number.isFinite(at)) return;
+  // Follow a memory change that moves the spine away above the focus: the spine goes where the
+  // memory now leads from the root, and the focus to the same depth along it. Otherwise, as the
+  // navigator follows one, inside the focus.
+  private followMemory(keys: Set<NodeKey>): void {
+    const n = this.nav, s = this.simplified_, at = n.focusDistance;
+    if (!this.movedUnder(keys) || n.focus === s.root) {
+      n.sync(keys);
+      return;
+    }
+    n.focusOn(s.root);
+    n.sync();
     let node = n.spine;
     while (node !== s.root && s.y[s.effParent[node]!]! >= at) node = s.effParent[node]!;
-    if (node !== s.root) this.focusOn(node, { at: Math.min(at, s.y[node]!) });
+    if (node !== s.root) n.focusOn(node, { at: Math.min(at, s.y[node]!) });
   }
 
   /** Listen for an event. Returns a function that stops listening. */
@@ -439,10 +429,7 @@ export class Cladoscope<T = unknown> {
     if (next.duration !== undefined) this.duration = next.duration;
     if ('keyboard' in next) this.canvas.tabIndex = next.keyboard === false ? -1 : 0;
     if (next.sideways && next.sideways !== prev.sideways) this.nav.setSideways(next.sideways);
-    if ('idle' in next && !this.active_) {
-      this.relock();
-      if (this.parks()) this.park();
-    }
+    if ('idle' in next && !this.active_) this.relock();
     if ('midBranch' in next && !!next.midBranch !== !!prev.midBranch) this.nav.setMidBranch(!!next.midBranch);
     if ('wrap' in next && !!next.wrap !== !!prev.wrap) this.nav.setWrap(!!next.wrap);
     // A new orientation turns the whole picture, and a new anchor changes what the camera means,
@@ -1140,9 +1127,11 @@ export class Cladoscope<T = unknown> {
       this.ghostEnd = -1;
       this.busy();
       // Idle and holding its own spine, the view only glows if the memory moved away under it.
-      if (!this.active_ && !this.parks()) {
-        if (this.movedUnder(keys)) this.glowStart = performance.now();
-      } else this.nav.sync(keys);
+      // Active, it's the one choosing: it follows only choices inside its focus.
+      const idle = this.opts.idle ?? 'follow';
+      if (this.active_) this.nav.sync(keys);
+      else if (idle === 'follow') this.followMemory(keys);
+      else if (this.movedUnder(keys)) this.glowStart = performance.now();
       this.recut();
       // Remembered runs may have moved even where the spine has not.
       this.relayout(true);
@@ -1264,6 +1253,12 @@ export class Cladoscope<T = unknown> {
     this.maxHeight = this.heightCap();
     this.width = Math.max(1, r.width);
     this.height = Math.max(1, r.height);
+    // Hidden (a closed frame's contents), it lets go of a lock, and takes it again when shown.
+    const shown = r.width > 0 && r.height > 0;
+    if (shown !== this.onScreen) {
+      this.onScreen = shown;
+      this.relock();
+    }
     this.canvas.width = Math.round(this.width * this.dpr);
     this.canvas.height = Math.round(this.height * this.dpr);
     this.setGhost(-1);

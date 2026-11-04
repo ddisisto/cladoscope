@@ -237,11 +237,11 @@ export interface Dial {
  * when the value moves; its look is up to `options` (the demo's: a log
  * depth axis, a spine band showing the value, nearest-pick and midBranch).
  *
- * - **Parks** at the setting's fork while idle (see `idle`; it parks unless
- *   told otherwise), so it follows choices made elsewhere, and the first time
- *   it's engaged, its focus goes just past the fork, where every value
- *   crosses, so nothing moves. It engages again where along the value's
- *   branch it was left, so the wheel keeps the last click's granularity.
+ * - **Follows** choices made elsewhere while idle (see `idle`: it follows
+ *   unless told otherwise), its focus staying where along the value's branch
+ *   it was left, so the wheel keeps the last click's granularity. The first
+ *   time it's engaged, its focus goes just past the fork, where every value
+ *   crosses, so nothing moves.
  * - **Opens out** to the whole dial when its value moves, and stays open
  *   while the pointer is on it.
  *
