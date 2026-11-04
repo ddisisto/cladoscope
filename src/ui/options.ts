@@ -9,7 +9,8 @@
  * shows the coarse steps at a glance and the fine ones only close to.
  * Keys are paths under a prefix, so several elements' trees can share one
  * memory. Seed the memory with `optionDefaults`, and turn it back into
- * options with `readOptions`, to apply every choice with one `setOptions`.
+ * options with `readOptions`, to apply every choice with one `setOptions`;
+ * `optionEntries` goes the other way, options to entries.
  */
 
 import { fromHierarchy } from '../model/build.js';
@@ -243,6 +244,34 @@ export function readOptions<T = unknown>(tree: Tree<OptionNode>, memory: Memory,
     o[path[path.length - 1]!] = v;
   }
   return out as Partial<CladoscopeOptions<T>>;
+}
+
+/**
+ * The memory entries that choose `options`, the reverse of `readOptions`:
+ * seed or restore a memory with them to load a spec or pasted config. Each
+ * option the tree describes chooses its value's leaf; a slider's number
+ * between steps takes the nearest, and a value no setting offers (or an
+ * option the tree leaves out) chooses nothing. `depth` divides settings
+ * measured in tree distance, as `readOptions` multiplies them.
+ */
+export function optionEntries<T = unknown>(tree: Tree<OptionNode>, options: Partial<CladoscopeOptions<T>>, opts: { depth?: number } = {}): [NodeKey, NodeKey][] {
+  const out: [NodeKey, NodeKey][] = [];
+  for (let i = 0; i < tree.size; i++) {
+    const d = tree.datum(i);
+    if (!d?.option) continue;
+    let v: unknown = options;
+    for (const p of d.option.split('.')) v = v !== null && typeof v === 'object' ? (v as Record<string, unknown>)[p] : undefined;
+    if (v === undefined) continue;
+    if (d.relative && typeof v === 'number') v /= opts.depth ?? 1;
+    const kids = tree.children(i);
+    let leaf = kids.find((c) => tree.datum(c)?.value === v);
+    if (leaf === undefined && d.control === 'slider' && typeof v === 'number' && Number.isFinite(v)) {
+      const gap = (c: number) => Math.abs((tree.datum(c)?.value as number) - (v as number));
+      leaf = kids.filter((c) => typeof tree.datum(c)?.value === 'number').reduce<number | undefined>((best, c) => (best === undefined || gap(c) < gap(best) ? c : best), undefined);
+    }
+    if (leaf !== undefined) out.push([d.key, tree.key(leaf)]);
+  }
+  return out;
 }
 
 /** What `bindOptions` needs from a view: a `Cladoscope` has it all. */
