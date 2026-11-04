@@ -222,6 +222,23 @@ export function optionDefaults(tree: Tree<OptionNode>): [NodeKey, NodeKey][] {
 }
 
 /**
+ * A prune (see `SimplifyOptions.prune`) that shows only `settings` of an options tree, by key, with
+ * all their values, and the groups that lead to them: an options panel showing only what's changed.
+ * A setting is a fork of value leaves, the spec choice among them.
+ */
+export function pruneSettings(tree: Tree<OptionNode>, settings: Iterable<NodeKey>): (i: number) => boolean {
+  const isSetting = (i: number) => !tree.isLeaf(i) && tree.children(i).every((c) => tree.isLeaf(c));
+  const keep = new Uint8Array(tree.size);
+  for (const k of settings) {
+    const i = tree.indexOf(k);
+    if (i < 0 || !isSetting(i)) continue;
+    for (let a = i; a >= 0 && !keep[a]; a = tree.parent(a)) keep[a] = 1;
+  }
+  // A kept setting's values are below it: only nodes above a setting can be cut.
+  return (i) => !keep[i] && !(tree.parent(i) >= 0 && keep[tree.parent(i)] && isSetting(tree.parent(i)));
+}
+
+/**
  * The options the memory has chosen, ready for `setOptions`: each setting
  * takes the value of the leaf its fork remembers, else its default. `depth`
  * scales settings measured in tree distance, normally the shown tree's

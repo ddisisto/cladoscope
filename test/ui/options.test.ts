@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Memory } from '../../src/nav/memory.js';
-import { bindOptions, optionDefaults, optionEntries, optionsHierarchy, optionsTree, readOptions } from '../../src/ui/options.js';
+import { bindOptions, optionDefaults, optionEntries, optionsHierarchy, optionsTree, pruneSettings, readOptions } from '../../src/ui/options.js';
 import type { CladoscopeOptions } from '../../src/view/cladoscope.js';
 import { Tree } from '../../src/model/tree.js';
 
@@ -71,6 +71,13 @@ describe('options tree', () => {
     expect(readOptions(t, m, { depth: 20 })).toMatchObject(look);
     // Only what's given; a slider between steps takes the nearest; what no setting offers, nothing.
     expect(optionEntries(t, { trails: 130, orientation: 'sideways' as never, title: 'x', interest: { volume: -7.4 } })).toEqual([['v/interest/volume', 'v/interest/volume/-6'], ['v/appearance/trails', 'v/appearance/trails/125']]);
+  });
+
+  it('prunes an options tree to the settings given, their values and the groups leading to them', () => {
+    const t = optionsTree('v'), cut = pruneSettings(t, ['v/layout/bend', 'v/draw/lines', 'v/nowhere', 'v/layout']);
+    const shown = (k: string) => !cut(t.indexOf(k));
+    expect(['v/layout', 'v/layout/bend', 'v/layout/bend/0.35', 'v/draw', 'v/draw/lines/gutter'].every(shown)).toBe(true);
+    expect(['v/layout/orientation', 'v/layout/orientation/up', 'v/draw/axis', 'v/camera'].some(shown)).toBe(false);
   });
 
   it('binds a view to the memory, passing only what changed', () => {

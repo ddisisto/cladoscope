@@ -1,6 +1,6 @@
 // Bare demo for the view, built on the public API.
 import { Cladoscope, Memory, fromHierarchy, type NodeKey, type Tree } from '../src/index.js';
-import { Page, Specs, bindOptions, bindSpec, dial as makeDial, floatingFrame, grip, navList, optionDefaults, optionLabel, optionsTree, panes, popOut, type Dial, type Frame, type OptionNode, type PageView, type PopOut } from '../src/ui/index.js';
+import { Page, Specs, bindOptions, bindSpec, dial as makeDial, floatingFrame, grip, navList, optionDefaults, optionLabel, optionsTree, panes, popOut, pruneSettings, type Dial, type Frame, type OptionNode, type PageView, type PopOut } from '../src/ui/index.js';
 import { DEFAULTS } from './defaults.js';
 import { SPECS } from './specs.js';
 import { generate, type GenNode, type Shape } from '../test/fixtures/generators.js';
@@ -207,12 +207,25 @@ const column = panes($('column'), {
 // The context menu: a floating frame over the page, opened from the grip on any element (or a
 // right-click), holding its target as if active while everything else dims. Inside, a pane of the
 // menu's actions over the options panel, which shows the target's options tree as a menu.
-const FRAME_ACTIONS = { pin: () => (frame.pinned = !frame.pinned) } as const;
+// Show steps through every setting, those changed from the element's spec (its local changes, what
+// a reset undoes), and those changed from the library's defaults (the drift from out of the box).
+const SHOWS = { all: 'All\nsettings', spec: 'Changed\nfrom spec', defaults: 'Changed from\ndefaults' } as const;
+let show: keyof typeof SHOWS = 'all';
+const FRAME_ACTIONS = {
+  pin: () => (frame.pinned = !frame.pinned),
+  show: () => {
+    show = show === 'all' ? 'spec' : show === 'spec' ? 'defaults' : 'all';
+    showChanged();
+  },
+} as const;
 const actionsTree = fromHierarchy<OptionNode>(
-  { key: 'actions', label: 'Menu', children: [{ key: 'actions/pin', label: 'Pin', length: 0 }] },
+  { key: 'actions', label: 'Menu', children: [{ key: 'actions/show', label: '', length: 0 }, { key: 'actions/pin', label: '', length: 0 }] },
   { key: (d) => d.key, length: (d) => d.length ?? 1 },
 );
-const actionLabel = (i: number, t: Tree<OptionNode>) => (t.key(i) === 'actions/pin' ? (frameMade?.pinned ? 'Unpin' : 'Pin') : optionLabel(i, t));
+const actionLabel = (i: number, t: Tree<OptionNode>) => {
+  const k = t.key(i);
+  return k === 'actions/pin' ? (frameMade?.pinned ? 'Unpin' : 'Pin') : k === 'actions/show' ? SHOWS[show] : optionLabel(i, t);
+};
 let menu!: ReturnType<typeof panes>, frameMade: Frame | undefined;
 const frame = floatingFrame(document.body, (body) => {
   menu = panes(body, {
@@ -280,11 +293,22 @@ const TARGETS: Record<Exclude<Element, 'dataset' | 'actions'>, { label: string; 
   dial: { label: 'Bend dial', el: () => box('dial'), view: () => dial.view },
   panel: { label: 'The options panel', el: () => frame.box, view: () => opts },
 };
+let menuFor: keyof typeof TARGETS = 'main';
+function showChanged() {
+  const t = trees[menuFor];
+  const changed = show === 'spec'
+    ? specBindings[menuFor].changes().map(([k]) => k)
+    : [...Array(t.size).keys()].map((i) => t.key(i)).filter((k) => settings.get(k) !== undefined && settings.get(k) !== (libraryDefaults.get(k) ?? specBindings[menuFor].base().get(k)));
+  opts.setOptions({ simplify: show === 'all' ? {} : { prune: pruneSettings(t, changed) } });
+  menu.layout();
+}
 function openMenu(id: keyof typeof TARGETS) {
   const t = TARGETS[id];
+  menuFor = id;
   opts.setTree(trees[id], { memory: settings });
   opts.setOptions({ title: t.label });
   panelBinding.apply();
+  showChanged();
   frame.open(t.el(), { view: t.view() });
   // Its minimum follows its tree.
   menu.layout();
