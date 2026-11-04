@@ -6,9 +6,10 @@ What's next, in order. One line per item, linking to the design docs for detail.
 
 The page as a tree ([ui](design/ui.md#one-focus)):
 
-1. **Context menu:** a dimmed pop-up beside its target, with the options panel as *edit*, and *save*, *save as* and *load* specs; the Options section goes. The Dial spec as its changes over Menu, which needs `defaults.ts` trimmed ([ui](design/ui.md#templates)).
-2. **Toolbox:** the rest of the tools as views (fits and branch labels are HTML for now).
-3. **View chrome:** main's "?" for help, an optional hover box; the status bar goes.
+1. **One API shape**, before the context menu leans on it ([ui](design/ui.md#one-api-shape)): constructors as `(container, tree, options)` with `memory` an option (`navList`, `dial` with its setting as `root`); options name nodes by key (`root`), calls by index; panes build and expose the page's `Tree` and fold by levels read from it; panes' `change` event; `optionEntries`, the reverse of `readOptions`. Then *This page* as a view of `built.tree` itself, and if it's good to navigate, a Dataset choice.
+2. **Context menu:** a dimmed pop-up beside its target, with the options panel as *edit*, and *save*, *save as* and *load* specs; the Options section goes. The Dial spec as its changes over Menu, which needs `defaults.ts` trimmed ([ui](design/ui.md#templates)).
+3. **Toolbox:** the rest of the tools as views (fits and branch labels are HTML for now).
+4. **View chrome:** main's "?" for help, an optional hover box; the status bar goes.
 
 ## Next
 
@@ -16,7 +17,7 @@ The page as a tree ([ui](design/ui.md#one-focus)):
 - **Roots on one vertical:** the page gives each strip a root x, its camera fitting round it at its own scale, so forks line up across elements ([ui](design/ui.md#lengths-in-the-page-tree)).
 - **Growth past a pane:** the last step filling the pane; growth pushing up the stack, panes folding as elements do, to one element at full volume with the rest muted; main growing in place of the column's show-or-hide ([ui](design/ui.md#growth)).
 - **Library needs for controls:** labels on internal nodes and per-node label styling (a title-sized label first); an accessible DOM mirror (`role="tree"` or the control's role, `aria-activedescendant` following the focus; the role's standard keys win).
-- **Options tidy:** regroup as options grow (Navigation and Input split, [ui](design/ui.md#option-groups)); reach for each drawn thing, not only lanes (branches, the spine's line, lanes, labels), with labels their own thing: at the tip, or aligned at the full depth; store defaults; paste config needs the reverse of `readOptions` (options to memory entries).
+- **Options tidy:** regroup as options grow (Navigation and Input split, [ui](design/ui.md#option-groups)); reach for each drawn thing, not only lanes (branches, the spine's line, lanes, labels), with labels their own thing: at the tip, or aligned at the full depth; store defaults; paste config (with `optionEntries`, from Now).
 
 ## Later
 
