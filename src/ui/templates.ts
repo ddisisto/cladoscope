@@ -178,9 +178,12 @@ export function popOut<T>(slot: HTMLElement, make: (host: HTMLElement) => Clados
     over = false;
     set(false);
   }, { signal, capture: true });
+  // A change opens it for its linger, held only by the pointer, or by keyboard focus where focus
+  // is what opens it: a click leaves the canvas focused after the pointer has gone, and a change
+  // made elsewhere later would otherwise hold it open over its neighbours.
   const changed = () => {
     set(true);
-    timer = setTimeout(() => over || focused || set(false), linger);
+    timer = setTimeout(() => over || (opens === 'use' && focused) || set(false), linger);
   };
   const unspine = view.on('spinechange', changed), unpropose = view.on('proposalchange', (e) => e.proposal >= 0 && changed());
 

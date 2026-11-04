@@ -203,6 +203,19 @@ describe('popOut', () => {
     expect(p.isOpen).toBe(false);
   });
 
+  it('closes after a change made elsewhere though a click left it focused', async () => {
+    const { p, settings, canvas } = make({ cap: 400 });
+    // Clicked, and left: the canvas keeps the keyboard focus.
+    canvas.dispatch('pointerenter');
+    canvas.dispatch('focusin', { bubbles: true });
+    canvas.dispatch('pointerleave');
+    navList(new FakeElement() as unknown as HTMLElement, options, settings).focusOn(ix('v/layout/bend/1'));
+    await Promise.resolve();
+    expect(p.isOpen).toBe(true);
+    vi.advanceTimersByTime(800);
+    expect(p.isOpen).toBe(false);
+  });
+
   it('leaves its slot as it found it on destroy', () => {
     const { p, slot } = make();
     p.destroy();
