@@ -8,7 +8,7 @@
 import { fromHierarchy } from '../model/build.js';
 import type { Tree } from '../model/tree.js';
 import type { TitlePressEvent, TitleWheelEvent } from '../view/types.js';
-import type { Page } from './page.js';
+import type { Page, PageView } from './page.js';
 
 /** How an element takes its pane's room: its own natural size, a share of what's left, or a fixed size in pixels. */
 export type SizeHint = 'natural' | 'fill' | number;
@@ -159,7 +159,7 @@ export interface Panes {
 }
 
 export interface PanesOptions {
-  /** The page whose active element folds last. */
+  /** The page whose active element folds last, and whose held ones (see `Page.hold`) don't fold. */
   page?: Page;
 }
 
@@ -509,7 +509,7 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
       const far = (b: Built) => (at < 0 ? 0 : Math.abs(all.indexOf(b) - at));
       const grown = (b: Built) => (b.growth > 0 ? 1 : 0);
       const order = mine
-        .filter((b) => want.get(b) === 'open' && b.pinned !== 'open' && all.indexOf(b) !== at)
+        .filter((b) => want.get(b) === 'open' && b.pinned !== 'open' && all.indexOf(b) !== at && !(b.view && options.page?.isHeld(b.view as unknown as PageView)))
         .sort((a, b) => grown(a) - grown(b) || level(a) - level(b) || far(b) - far(a) || all.indexOf(b) - all.indexOf(a));
       for (const b of order) {
         if (total <= room) break;

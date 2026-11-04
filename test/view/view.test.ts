@@ -622,6 +622,20 @@ describe('one focus', () => {
     expect(other.view.active).toBe(true);
   });
 
+  it('holds a view as if active while another is engaged, until let go', async () => {
+    const { page, one, other } = await two();
+    other.canvas.dispatch('pointerenter');
+    other.view.focusOn(ix('c'));
+    const release = page.hold(other.view);
+    one.canvas.dispatch('pointerenter');
+    expect([one.view.active, other.view.active, page.active === one.view]).toEqual([true, true, true]);
+    // Still where it was, not parked.
+    expect(key(other.view.focus)).toBe('c');
+    release();
+    expect(other.view.active).toBe(false);
+    expect(key(other.view.focus)).toBe('r');
+  });
+
   it('parks idle, following choices made elsewhere, and engages again at the depth it left', async () => {
     const { one, other } = await two();
     other.canvas.dispatch('pointerenter');

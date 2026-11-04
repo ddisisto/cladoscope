@@ -1,6 +1,7 @@
 /**
  * The page's one focus: of the views on a page, the one last engaged by any input is active, and
  * only it draws its spine in the spine colour; the others go idle (see `CladoscopeOptions.idle`).
+ * A view can be held as if active while another is (a context menu's target, see `hold`).
  */
 
 /** What a page needs of a view: a `Cladoscope` of any data. */
@@ -13,6 +14,7 @@ export interface PageView {
 export class Page {
   private readonly views = new Map<PageView, () => void>();
   private active_: PageView | null = null;
+  private readonly held = new Set<PageView>();
   private readonly listeners = new Set<(e: { active: PageView | null }) => void>();
 
   /** The active view, or null before any is added. */
@@ -38,15 +40,35 @@ export class Page {
     if (!off) return;
     off();
     this.views.delete(view);
+    this.held.delete(view);
     view.setActive(true);
     if (this.active_ === view) this.set(null);
   }
 
-  /** Make a view on the page the active one, and every other idle. */
+  /**
+   * Hold a view on the page as if active while others are engaged: it doesn't go idle (park, or
+   * fold in `panes`) until let go, as a context menu holds its target while the menu is in use.
+   * Returns the function that lets it go, idle again unless it's the active one by then.
+   */
+  hold(view: PageView): () => void {
+    if (!this.views.has(view)) return () => {};
+    this.held.add(view);
+    view.setActive(true);
+    return () => {
+      if (this.held.delete(view) && view !== this.active_ && this.views.has(view)) view.setActive(false);
+    };
+  }
+
+  /** Whether a view is held (see `hold`). */
+  isHeld(view: PageView): boolean {
+    return this.held.has(view);
+  }
+
+  /** Make a view on the page the active one, and every other idle but those held. */
   activate(view: PageView): void {
     if (view === this.active_ || !this.views.has(view)) return;
     // The new one engages after the old one goes idle, so only one is ever active.
-    for (const v of this.views.keys()) if (v !== view) v.setActive(false);
+    for (const v of this.views.keys()) if (v !== view && !this.held.has(v)) v.setActive(false);
     view.setActive(true);
     this.set(view);
   }

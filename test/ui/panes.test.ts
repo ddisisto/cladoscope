@@ -44,6 +44,13 @@ describe('panes', () => {
     expect(state()).toBe('open open open');
   });
 
+  it('fold no element the page holds', () => {
+    const { p, page, views, state } = setup(200);
+    page.hold(views.z!);
+    p.layout();
+    expect(state()).toBe('open folded open');
+  });
+
   it('fold an element from its label once its focus is there, and unfold it from its folded label', async () => {
     const { views, state } = setup(400);
     const x = views.x!, canvas = x.canvas as unknown as FakeElement;
