@@ -1,7 +1,7 @@
 // A sample page for panes: columns of elements of every kind at different lengths, each column a
 // pane with its own volume, in a frame of any size, to browse and adjust one value at a time, and to
 // see titles and stems side by side as length sets them. Nothing is saved.
-import { Cladoscope, Memory, fromHierarchy, fromNewick, type CladoscopeOptions, type NewickNode, type Tree } from '../src/index.js';
+import { Cladoscope, Memory, fromHierarchy, fromNewick, type CladoscopeOptions, type NewickNode } from '../src/index.js';
 import { Page, dial, navList, optionDefaults, optionsTree, panes, type HtmlElement, type OptionNode, type Pane, type PaneNode, type Panes } from '../src/ui/index.js';
 
 const $ = <E extends HTMLElement>(id: string) => document.getElementById(id) as E;
@@ -59,26 +59,25 @@ function lengthLabel(l: number): string {
   return Number.isInteger(e) ? (e >= 0 ? String(l) : `1/${1 / l}`) : `2^${+e.toFixed(2)}`;
 }
 
-// The page's own pane tree, as a tree: panes and elements as nodes, their lengths as branches (flex
-// as zero-length). A column's heading is its label, not a child; an element is named by its title,
-// its view's own if it has one (read as drawn, since the views are made after the tree). Its memory
-// is its own, shared with nothing.
-interface PageNode { key: string; label: () => string; length: number; children?: PageNode[] }
-function pageTree(root: Pane): Tree<PageNode> {
-  const isHeading = (c: PaneNode): c is HtmlElement => 'html' in c && c.html.classList.contains('heading');
-  const heading = (p: Pane) => p.children.find(isHeading)?.html.textContent ?? p.layout;
-  const node = (n: PaneNode, at: string): PageNode => 'children' in n
-    ? { key: at, label: () => heading(n), length: n.length ?? 1, children: n.children.filter((c) => !isHeading(c)).map((c, i) => node(c, `${at}/${i}`)) }
-    : { key: n.id, label: () => n.title ?? built?.view(n.id)?.options.title ?? n.id, length: n.length ?? 1 };
-  return fromHierarchy({ ...node(root, 'page'), label: () => 'page' }, { key: (d) => d.key, length: (d) => d.length });
-}
-let root!: Pane;
+// The page's own tree, as panes compute with it (`built.tree`): its datums the description's own
+// objects, so a node is named by what it is: an element by its title (its view's own if it has one),
+// a heading by its text, a pane by its column's heading. Its memory is its own, shared with nothing.
+// The tree exists only once the page is built, so the view starts on a stand-in and is given it then.
+const pageLabel = (n: PaneNode | undefined): string => {
+  if (!n) return '';
+  if ('children' in n) {
+    const h = n.children.find((c): c is HtmlElement => 'html' in c && c.html.classList.contains('heading'));
+    return h?.html.textContent ?? n.layout;
+  }
+  return n.title ?? built?.view(n.id)?.options.title ?? ('html' in n ? n.html.textContent ?? n.id : n.id);
+};
+let thisView: Cladoscope<PaneNode> | undefined;
 const thisPage: PaneNode = {
   id: 'thisPage', length: 2 ** -3,
-  make: (host) => new Cladoscope(host, pageTree(root), {
-    ...(MENU as CladoscopeOptions<unknown> as CladoscopeOptions<PageNode>), interest: { volume: -18, fit: true }, title: `This page · ${lengthLabel(2 ** -3)}`,
-    label: (i, t) => t.datum(i)?.label() ?? '', branchLabel: (i, t) => (t.isLeaf(i) ? null : t.datum(i)?.label() ?? null),
-  }),
+  make: (host) => (thisView = new Cladoscope<PaneNode>(host, fromHierarchy<PaneNode>({ id: 'page', html: document.body }), {
+    ...(MENU as CladoscopeOptions<unknown> as CladoscopeOptions<PaneNode>), interest: { volume: -18, fit: true }, title: `This page · ${lengthLabel(2 ** -3)}`,
+    label: (i, t) => pageLabel(t.datum(i)), branchLabel: (i, t) => (t.isLeaf(i) ? null : pageLabel(t.datum(i))),
+  })),
 };
 
 // The combinations: each column a pane, its volume from its slider.
@@ -117,11 +116,13 @@ function build(): void {
   removers = [];
   made = 0;
   const columns: Pane[] = COLUMNS.map(([name, kids], i) => ({ layout: 'column', size: 'fill', volume: volumes[i]!, children: [{ id: `h${i}`, html: heading(name), length: 1 }, ...kids()] }));
-  root = { layout: 'row', children: columns };
+  const root: Pane = { layout: 'row', children: columns };
   ids = [];
   const collect = (n: PaneNode) => ('children' in n ? n.children.forEach(collect) : ids.push(n.id));
   collect(root);
   built = panes(frame, root, { page });
+  thisView?.setTree(built.tree);
+  built.layout();
   for (const id of ids) {
     const v = built.view(id);
     if (v) removers.push(page.add(v as Cladoscope<unknown>));
