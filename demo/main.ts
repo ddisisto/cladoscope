@@ -1,6 +1,6 @@
 // Bare demo for the view, built on the public API.
-import { Cladoscope, Memory, fromHierarchy, type NodeKey, type Tree } from '../src/index.js';
-import { Page, Specs, bindOptions, bindSpec, dial as makeDial, floatingFrame, grip, navList, optionDefaults, optionLabel, optionsTree, panes, popOut, pruneSettings, type Dial, type Frame, type OptionNode, type Spec, type PageView, type PopOut } from '../src/ui/index.js';
+import { Cladoscope, Memory, fromHierarchy, type CladoscopeOptions, type NodeKey, type Tree } from '../src/index.js';
+import { Page, Specs, bindOptions, bindSpec, dial as makeDial, floatingFrame, grip, navList, optionDefaults, optionEntries, optionLabel, optionsTree, panes, popOut, pruneSettings, readOptions, type Dial, type Frame, type OptionNode, type Spec, type PageView, type PopOut } from '../src/ui/index.js';
 import { DEFAULTS } from './defaults.js';
 import { SPECS } from './specs.js';
 import { generate, type GenNode, type Shape } from '../test/fixtures/generators.js';
@@ -261,16 +261,47 @@ function saveSpec(id: Element, as?: { key: string; label: string }) {
   save();
   status(as ? `saved as ${as.label}` : `saved ${spec.label}`);
 }
+// Config as text: the options an element's settings make that differ from the library's defaults,
+// as JSON; pasting some back chooses them as its local changes, over the spec it has.
+function exportConfig(id: Element) {
+  const t = trees[id], now: Record<string, unknown> = readOptions(t, settings), base: Record<string, unknown> = readOptions(t, new Memory(optionDefaults(t)));
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(now)) {
+    if (v && typeof v === 'object') {
+      const b = base[k] as Record<string, unknown>, diff = Object.fromEntries(Object.entries(v).filter(([kk, vv]) => vv !== b[kk]));
+      if (Object.keys(diff).length) out[k] = diff;
+    } else if (v !== base[k]) out[k] = v;
+  }
+  // JSON has no -Infinity: an interest volume of "all" is written as null.
+  const text = JSON.stringify(out, (_, v) => (v === -Infinity ? null : v), 2);
+  console.log(text);
+  navigator.clipboard.writeText(text).then(() => status('config copied'), () => status('see console'));
+}
+function importConfig(id: Element) {
+  const text = window.prompt('Paste a config (JSON options)');
+  if (!text) return;
+  let parsed: Partial<CladoscopeOptions<unknown>>;
+  try {
+    parsed = JSON.parse(text, (_, v) => (v === null ? -Infinity : v)) as Partial<CladoscopeOptions<unknown>>;
+  } catch {
+    return status('not JSON');
+  }
+  const entries = optionEntries(trees[id], parsed), choice = settings.get(`${id}/spec`);
+  specBindings[id].load([...entries, ...(choice === undefined ? [] : [[`${id}/spec`, choice] as [NodeKey, NodeKey]])]);
+  status(`pasted ${entries.length}`);
+}
 const FRAME_ACTIONS = {
   pin: () => (frame.pinned = !frame.pinned),
+  'config/copy': () => exportConfig(menuFor),
+  'config/paste': () => importConfig(menuFor),
   'reset/spec': () => {
     const choice = settings.get(`${menuFor}/spec`);
     specBindings[menuFor].load(choice === undefined ? [] : [[`${menuFor}/spec`, choice]]);
     status(`${menuFor} reset to its spec`);
   },
   'reset/defaults': () => reset([menuFor]),
-  save: () => saveSpec(menuFor),
-  saveAs: () => {
+  'spec/save': () => saveSpec(menuFor),
+  'spec/saveAs': () => {
     const label = window.prompt('Name the new spec', `${specs.get(specKey(menuFor) ?? '')?.label ?? 'My'} (mine)`)?.trim();
     if (!label) return;
     const key = label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'spec';
@@ -287,8 +318,8 @@ const actionsTree = fromHierarchy<OptionNode>(
     key: 'actions', label: 'Menu', children: [
       { key: 'actions/show', label: '', length: 0 },
       { key: 'actions/reset', label: 'Reset', children: [{ key: 'actions/reset/spec', label: 'to\nspec', length: 0 }, { key: 'actions/reset/defaults', label: 'to\ndefaults', length: 0 }] },
-      { key: 'actions/save', label: '', length: 0 },
-      { key: 'actions/saveAs', label: 'Save as', length: 0 },
+      { key: 'actions/spec', label: 'Spec', children: [{ key: 'actions/spec/save', label: '', length: 0 }, { key: 'actions/spec/saveAs', label: 'save\nas', length: 0 }] },
+      { key: 'actions/config', label: 'Config', children: [{ key: 'actions/config/copy', label: 'copy', length: 0 }, { key: 'actions/config/paste', label: 'paste', length: 0 }] },
       { key: 'actions/pin', label: '', length: 0 },
     ],
   },
@@ -299,9 +330,9 @@ const actionLabel = (i: number, t: Tree<OptionNode>) => {
   if (k === 'actions/pin') return frameMade?.pinned ? 'Unpin' : 'Pin';
   if (k === 'actions/show') return SHOWS[show];
   // Saving changes every element using the spec: it says how many.
-  if (k === 'actions/save') {
+  if (k === 'actions/spec/save') {
     const key = specKey(menuFor), n = usersOf(key);
-    return key === undefined ? 'Save' : `Save\n${n} use${n === 1 ? '' : 's'}`;
+    return key === undefined ? 'save' : `save\n${n} use${n === 1 ? '' : 's'}`;
   }
   return optionLabel(i, t);
 };
@@ -315,7 +346,7 @@ const frame = floatingFrame(document.body, (body) => {
       { id: 'panel', length: 0, min: 140, make: (host) => (opts = navList(host, trees.main, { memory: settings, title: 'Main view' })) },
     ],
   }, { page: focus });
-}, { page: focus, grip: () => openMenu('panel') });
+}, { page: focus, width: 400, grip: () => openMenu('panel') });
 // Its contents are made before it is: their labels read it once it's there.
 frameMade = frame;
 bindOptions(page, trees.buttons, settings);
