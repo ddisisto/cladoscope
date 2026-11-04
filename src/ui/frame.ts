@@ -7,8 +7,11 @@
 import type { Page, PageView } from './page.js';
 
 export interface GripOptions {
-  /** A click or tap on the grip, a right-click on the element, or its ContextMenu key (or Shift+F10). */
-  open(): void;
+  /**
+   * A click or tap on the grip, a right-click on the element, or its ContextMenu key (or Shift+F10):
+   * `at` is where, in viewport pixels, the pointer's place or the grip's for a key.
+   */
+  open(at: { x: number; y: number }): void;
   /** A drag on the grip, by CSS pixels since the last call: what it's on moves. Left out, it doesn't. */
   move?(dx: number, dy: number): void;
 }
@@ -44,23 +47,28 @@ export function grip(element: HTMLElement, options: GripOptions): () => void {
     press.y = e.clientY;
     options.move(dx, dy);
   }, { signal });
-  g.addEventListener('pointerup', () => {
+  // Under the grip, for a key; the pointer's place for a press.
+  const under = () => {
+    const r = g.getBoundingClientRect();
+    return { x: r.left, y: r.bottom };
+  };
+  g.addEventListener('pointerup', (e) => {
     const p = press;
     press = null;
-    if (p && !p.dragged) options.open();
+    if (p && !p.dragged) options.open({ x: e.clientX, y: e.clientY });
   }, { signal });
   g.addEventListener('pointercancel', () => (press = null), { signal });
   // A keyboard press on the grip as a button.
   g.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      options.open();
+      options.open(under());
     }
   }, { signal });
   // A right-click, the ContextMenu key or Shift+F10 (and a long press, where the browser makes one a context menu).
   element.addEventListener('contextmenu', (e) => {
     e.preventDefault();
-    options.open();
+    options.open(e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : under());
   }, { signal });
   return () => {
     abort.abort();
@@ -71,14 +79,22 @@ export function grip(element: HTMLElement, options: GripOptions): () => void {
 export interface FrameOptions {
   /** The page whose views the frame's target may be: it's held as if active while the frame is open (see `Page.hold`). */
   page?: Page;
-  /** Its size when first opened, in CSS pixels. Defaults to 320 × 440, within the viewport. */
+  /** Its size when first opened, in CSS pixels, within the viewport: 320 × 440 by default; `auto` is its content's height. */
   width?: number;
-  height?: number;
+  height?: number | 'auto';
+  /** A grip that moves it, its place kept. Defaults to true; a menu, false. */
+  movable?: boolean;
+  /** Resizable from its corner. Defaults to true. */
+  resizable?: boolean;
+  /** A click on its grip: the frame's own menu, at the pointer. */
+  grip?: (at: { x: number; y: number }) => void;
 }
 
 export interface FrameOpenOptions {
   /** The target's view, to hold on the page while the frame is open. */
   view?: PageView;
+  /** Open with its top-left here, in viewport pixels (a grip, or the pointer), rather than beside the target. */
+  at?: { x: number; y: number };
 }
 
 export interface Frame {
@@ -92,7 +108,7 @@ export interface Frame {
   /** Pinned, it stays open whatever focus does; Esc still closes it. */
   pinned: boolean;
   /**
-   * Open it for `target`, or retarget it: beside the target until the frame is moved or resized,
+   * Open it for `target`, or retarget it (Esc closes the frame opened last first): beside the target until the frame is moved or resized,
    * then where it was left, unless that would cover the target. The target is marked `data-frame-target`, and the container
    * `data-frame-open`, for the page to dim the rest.
    */
@@ -107,23 +123,27 @@ export interface Frame {
 
 /** The gap between a frame and its target, and the viewport's edge, in CSS pixels. */
 const GAP = 8;
+/** Open frames, the last opened last: Esc closes only that one (an editor before the menu it's editing). */
+const opened: HTMLElement[] = [];
 
 /**
  * A floating frame in `container` (normally the body): fixed over the page, movable by its grip,
  * resizable from its corner, closed by Esc or by focus or a press going anywhere but the frame and
  * its target, unless pinned. `make` builds its contents in its body once, when it's made. Its grip
- * moves it; a click on it calls `grip`, if given (the frame's own menu).
+ * moves it; a click on it calls `grip`, if given (the frame's own menu). Neither movable nor
+ * resizable, with an `auto` height, it's a menu: opened at a point, sized by what's in it.
  */
-export function floatingFrame(container: HTMLElement, make: (body: HTMLElement) => void, options: FrameOptions & { grip?: () => void } = {}): Frame {
+export function floatingFrame(container: HTMLElement, make: (body: HTMLElement) => void, options: FrameOptions = {}): Frame {
+  const movable = options.movable ?? true, resizable = options.resizable ?? true, auto = options.height === 'auto';
   const abort = new AbortController(), signal = abort.signal, listeners = { open: new Set<(e: { target: HTMLElement }) => void>(), close: new Set<(e: { target: HTMLElement }) => void>() };
   const box = document.createElement('div'), body = document.createElement('div');
   box.setAttribute('data-frame', '');
-  Object.assign(box.style, { position: 'fixed', zIndex: '20', display: 'none', flexDirection: 'column', resize: 'both', overflow: 'hidden', boxSizing: 'border-box' });
+  Object.assign(box.style, { position: 'fixed', zIndex: '20', display: 'none', flexDirection: 'column', resize: resizable ? 'both' : 'none', overflow: 'hidden', boxSizing: 'border-box' });
   body.setAttribute('data-frame-body', '');
-  Object.assign(body.style, { position: 'relative', flex: '1 1 0', minHeight: '0' });
+  Object.assign(body.style, { position: 'relative', flex: auto ? '0 0 auto' : '1 1 0', minHeight: '0' });
   box.appendChild(body);
   container.appendChild(box);
-  const offGrip = grip(box, { open: () => options.grip?.(), move: (dx, dy) => moveBy(dx, dy) });
+  const offGrip = movable ? grip(box, { open: (at) => options.grip?.(at), move: (dx, dy) => moveBy(dx, dy) }) : () => {};
   make(body);
 
   let target: HTMLElement | null = null, release: (() => void) | null = null, placed = false, pinned = false;
@@ -147,7 +167,7 @@ export function floatingFrame(container: HTMLElement, make: (body: HTMLElement) 
     place(right >= w + 2 * GAP || (left < w + 2 * GAP && right >= left) ? r.right + GAP : r.left - GAP - w, r.top);
   };
   // Resized from its corner: it stays where it's left.
-  if (typeof ResizeObserver === 'function') {
+  if (movable && resizable && typeof ResizeObserver === 'function') {
     let first = true;
     const ro = new ResizeObserver(() => {
       if (!first && target) placed = true;
@@ -169,15 +189,19 @@ export function floatingFrame(container: HTMLElement, make: (body: HTMLElement) 
       box.style.display = 'flex';
       if (!box.style.width) {
         box.style.width = `${Math.min(options.width ?? 320, vw() - 2 * GAP)}px`;
-        box.style.height = `${Math.min(options.height ?? 440, vh() - 2 * GAP)}px`;
+        if (auto) box.style.maxHeight = `${vh() - 2 * GAP}px`;
+        else box.style.height = `${Math.min((options.height as number | undefined) ?? 440, vh() - 2 * GAP)}px`;
       }
     }
-    // Where it was left, unless that would cover its new target.
+    // At the point asked; else where it was left, unless that would cover its new target; else beside it.
     const r = t.getBoundingClientRect(), covers = at.left < r.right && at.left + box.offsetWidth > r.left && at.top < r.bottom && at.top + box.offsetHeight > r.top;
-    if (placed && !covers) place(at.left, at.top);
+    if (o.at) place(o.at.x, o.at.y);
+    else if (placed && !covers) place(at.left, at.top);
     else beside(t);
     release?.();
     release = o.view && options.page ? options.page.hold(o.view) : null;
+    if (opened.includes(box)) opened.splice(opened.indexOf(box), 1);
+    opened.push(box);
     emit('open', t);
   };
   const unmark = () => {
@@ -190,6 +214,7 @@ export function floatingFrame(container: HTMLElement, make: (body: HTMLElement) 
     const t = target;
     unmark();
     target = null;
+    opened.splice(opened.indexOf(box), 1);
     box.style.display = 'none';
     container.removeAttribute('data-frame-open');
     emit('close', t);
@@ -203,7 +228,7 @@ export function floatingFrame(container: HTMLElement, make: (body: HTMLElement) 
   document.addEventListener('pointerdown', away, { signal, capture: true });
   document.addEventListener('focusin', away, { signal, capture: true });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && target && !e.defaultPrevented) {
+    if (e.key === 'Escape' && target && !e.defaultPrevented && opened[opened.length - 1] === box) {
       e.preventDefault();
       close();
     }

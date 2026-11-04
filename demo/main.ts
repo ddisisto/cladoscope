@@ -1,6 +1,6 @@
 // Bare demo for the view, built on the public API.
 import { Cladoscope, Memory, fromHierarchy, type CladoscopeOptions, type NodeKey, type Tree } from '../src/index.js';
-import { Page, Specs, bindOptions, bindSpec, dial as makeDial, floatingFrame, grip, navList, optionDefaults, optionEntries, optionLabel, optionsTree, panes, popOut, pruneSettings, readOptions, type Dial, type Frame, type OptionNode, type Spec, type PageView, type PopOut } from '../src/ui/index.js';
+import { Page, Specs, bindOptions, bindSpec, dial as makeDial, floatingFrame, grip, navList, optionDefaults, optionEntries, optionLabel, optionsTree, panes, popOut, pruneSettings, readOptions, type Dial, type Frame, type OptionNode, type PageView, type PopOut } from '../src/ui/index.js';
 import { DEFAULTS } from './defaults.js';
 import { SPECS } from './specs.js';
 import { generate, type GenNode, type Shape } from '../test/fixtures/generators.js';
@@ -41,27 +41,12 @@ const memory = () => {
 
 // Every element's settings live in one memory, under its own prefix: the main view, the options
 // panel, the bend dial, the dataset's recipe, and the page's controls (its buttons, the title, the
-// dataset's view and the context menu's actions). Each look is a spec (see specs.ts) with the element's own changes over it,
+// dataset's view, the context menu, and the options editor's controls). Each look is a spec (see specs.ts) with the element's own changes over it,
 // and only those changes are saved; the recipe has the demo's defaults instead of a spec.
-const elements = ['main', 'panel', 'dial', 'dataset', 'buttons', 'title', 'datasetView', 'actions'] as const;
+const elements = ['main', 'panel', 'dial', 'dataset', 'buttons', 'title', 'datasetView', 'context', 'controls'] as const;
 type Element = (typeof elements)[number];
-// Specs saved from the context menu are kept in the browser, over the demo's own.
-const SPECS_STORE = 'cladoscope-demo-specs';
-let savedSpecs: Spec[] = [];
-try {
-  savedSpecs = JSON.parse(localStorage.getItem(SPECS_STORE) ?? '[]') as Spec[];
-} catch {
-  // Unreadable or no storage: the demo's own specs.
-}
-const specs = new Specs([...SPECS, ...savedSpecs]);
-const storeSpecs = () => {
-  try {
-    localStorage.setItem(SPECS_STORE, JSON.stringify(savedSpecs));
-  } catch {
-    // They just won't survive a reload.
-  }
-};
-const specOf: Record<Exclude<Element, 'dataset'>, string> = { main: 'data', panel: 'menu', dial: 'dial', buttons: 'buttonRow', title: 'buttonColumn', datasetView: 'menu', actions: 'buttonRow' };
+const specs = new Specs(SPECS);
+const specOf: Record<Exclude<Element, 'dataset'>, string> = { main: 'data', panel: 'menu', dial: 'dial', buttons: 'buttonRow', title: 'buttonColumn', datasetView: 'menu', context: 'menu', controls: 'buttonColumn' };
 const trees = {
   ...Object.fromEntries(Object.entries(specOf).map(([id, spec]) => [id, optionsTree(id, { specs: specs.list, spec })])),
   dataset: datasetTree,
@@ -82,9 +67,11 @@ try {
 } catch {
   // No storage: settings won't survive a reload.
 }
+// The editor's own settings turn under the wheel, as settings do, on the Button column's look.
+const CONTROL_DEFAULTS: [NodeKey, NodeKey][] = [['controls/input/wheel', 'controls/input/wheel/navigate']];
 const specBindings = Object.fromEntries(elements.map((id) => [
   id,
-  bindSpec(trees[id], settings, specs, id === 'dataset' ? { defaults: DEFAULTS.filter(([k]) => k.startsWith('dataset/')) } : {}),
+  bindSpec(trees[id], settings, specs, id === 'dataset' ? { defaults: DEFAULTS.filter(([k]) => k.startsWith('dataset/')) } : id === 'controls' ? { defaults: CONTROL_DEFAULTS } : {}),
 ])) as Record<Element, ReturnType<typeof bindSpec>>;
 // Each element takes its own saved changes, without saving part way through.
 let loading = false;
@@ -122,12 +109,6 @@ const mainBinding = bindOptions(view, trees.main, settings);
 settings.on('change', () => readout());
 
 const reset = (ids: readonly Element[]) => {
-  // Everything back to how the demo comes: its own specs too.
-  if (ids.length > 1 && savedSpecs.length) {
-    for (const s of SPECS) if (savedSpecs.some((t) => t.key === s.key)) specs.define(s);
-    savedSpecs = [];
-    storeSpecs();
-  }
   load([], ids);
   status(ids.length > 1 ? 'all reset' : `${ids[0]} reset`);
 };
@@ -206,7 +187,7 @@ const reload = () => {
 // The column: the page's controls as a pane, each at least its minimum, folding to its title when
 // the window is too short for them all (see `panes`). The dataset rests at its minimum and grows
 // over its neighbours while in use. Each look comes from its spec and its own settings.
-let page!: Cladoscope<OptionNode>, opts!: Cladoscope<OptionNode>, actions!: Cladoscope<OptionNode>, dataset!: PopOut<OptionNode>, dial!: Dial;
+let page!: Cladoscope<OptionNode>, opts!: Cladoscope<OptionNode>, dataset!: PopOut<OptionNode>, dial!: Dial;
 const column = panes($('column'), {
   layout: 'column',
   children: [
@@ -225,59 +206,69 @@ const column = panes($('column'), {
   ],
 }, { page: focus });
 
-// The context menu: a floating frame over the page, opened from the grip on any element (or a
-// right-click), holding its target as if active while everything else dims. Inside, a pane of the
-// menu's actions over the options panel, which shows the target's options tree as a menu.
-// Show steps through every setting, those changed from the element's spec (its local changes, what
-// a reset undoes), and those changed from the library's defaults (the drift from out of the box).
-const SHOWS = { all: 'All\nsettings', spec: 'Changed\nfrom spec', defaults: 'Changed from\ndefaults' } as const;
-let show: keyof typeof SHOWS = 'all';
-// Reset to the spec keeps the element's choice of spec; to the defaults, not even that. Save writes
-// its changes into its spec, for every element using it; save as makes a new spec of its look.
+// The context menu: a plain menu opened from the grip on any element, or a right-click, of four
+// items: edit its options, copy or paste its config, and reset it to its spec. It's an element
+// itself, with the Menu spec; a right-click on it opens it for itself.
+const MENU_ITEMS = { edit: 'Edit', copy: 'Copy config', paste: 'Paste config', reset: 'Reset to spec' } as const;
+const contextTree = fromHierarchy<OptionNode>(
+  { key: 'context', label: 'Context', length: 0, children: Object.entries(MENU_ITEMS).map(([k, label]) => ({ key: `context/${k}`, label })) },
+  { key: (d) => d.key, length: (d) => d.length ?? 1 },
+);
+let contextView!: Cladoscope<OptionNode>;
+const contextMenu = floatingFrame(document.body, (body) => (contextView = new Cladoscope<OptionNode>(body, contextTree, { label: optionLabel })), {
+  page: focus, movable: false, resizable: false, height: 'auto', width: 200,
+});
 // What the menu is open for: an element with an options tree and a spec.
-let menuFor: Exclude<Element, 'dataset' | 'actions'> = 'main';
-const specKey = (id: Element) => specBindings[id].spec;
-const usersOf = (key: string | undefined) => elements.filter((id) => key !== undefined && specKey(id) === key).length;
-// An element's local changes as a spec's settings, relative to its prefix.
-const relative = (id: Element) => specBindings[id].changes().filter(([k]) => k !== `${id}/spec`).map(([k, v]): [string, string] => [String(k).slice(id.length + 1), String(v).slice(String(k).length + 1)]);
-function saveSpec(id: Element, as?: { key: string; label: string }) {
-  const key = specKey(id), now = key === undefined ? undefined : specs.get(key);
-  if (!as && !now) return;
-  const own = as ? [...specs.resolve(key ?? '')] : (now!.settings as [string, string][]);
-  const merged = new Map<string, string>(own);
-  for (const [k, v] of relative(id)) merged.set(k, v);
-  const spec: Spec = as ? { ...as, settings: [...merged] } : { ...now!, settings: [...merged] };
-  if (as) {
-    for (const e of elements) if (e !== 'dataset') trees[e].add(`${e}/spec/${as.key}`, `${e}/spec`, { datum: { key: `${e}/spec/${as.key}`, label: as.label } });
-    // Every view of an options tree sees its new leaf before anything lays it out again.
-    opts.refresh();
-    dial.view.refresh();
-  }
-  savedSpecs = [...savedSpecs.filter((s) => s.key !== spec.key), spec];
-  storeSpecs();
-  specs.define(spec);
-  if (as) settings.set(`${id}/spec`, `${id}/spec/${as.key}`);
-  // The changes are the spec's now, so none are the element's: the memory itself didn't change.
-  save();
-  status(as ? `saved as ${as.label}` : `saved ${spec.label}`);
-}
-// Config as text: the options an element's settings make that differ from the library's defaults,
-// as JSON; pasting some back chooses them as its local changes, over the spec it has.
-function exportConfig(id: Element) {
-  const t = trees[id], now: Record<string, unknown> = readOptions(t, settings), base: Record<string, unknown> = readOptions(t, new Memory(optionDefaults(t)));
-  const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(now)) {
-    if (v && typeof v === 'object') {
-      const b = base[k] as Record<string, unknown>, diff = Object.fromEntries(Object.entries(v).filter(([kk, vv]) => vv !== b[kk]));
-      if (Object.keys(diff).length) out[k] = diff;
-    } else if (v !== base[k]) out[k] = v;
-  }
+type Target = Exclude<Element, 'dataset' | 'controls'>;
+let menuFor: Target = 'main';
+
+// The options editor, which Edit opens: a floating frame, movable and resizable, holding its target
+// as if active while everything else dims. A row of its own settings over the options panel, which
+// shows the target's options tree: Show, every setting, those changed from the element's spec (its
+// local changes, what a reset undoes) or those changed from the library's defaults (the drift from
+// out of the box); and Pin, at the right, keeping it open whatever focus does. Being settings, a
+// click chooses them and the wheel turns them.
+const editorTree = fromHierarchy<OptionNode>({
+  key: 'editor', label: 'Editor', length: 0, children: [
+    { key: 'editor/show', label: 'Show', length: 0, children: [{ key: 'editor/show/all', label: 'all', default: true }, { key: 'editor/show/spec', label: 'from spec' }, { key: 'editor/show/defaults', label: 'from defaults' }] },
+    { key: 'editor/pin', label: 'Pin', length: 0, children: [{ key: 'editor/pin/off', label: 'off', default: true }, { key: 'editor/pin/on', label: 'on' }] },
+  ],
+}, { key: (d) => d.key, length: (d) => d.length ?? 1 });
+const showing = () => String(settings.get('editor/show') ?? 'editor/show/all').slice('editor/show/'.length) as 'all' | 'spec' | 'defaults';
+let showView!: Cladoscope<OptionNode>, pinView!: Cladoscope<OptionNode>, editorPane!: ReturnType<typeof panes>;
+const control = (root: string, title: string) => (host: HTMLElement) => navList(host, editorTree, { memory: settings, root, title });
+const gap = document.createElement('div');
+const editor = floatingFrame(document.body, (body) => {
+  editorPane = panes(body, {
+    layout: 'column',
+    children: [
+      { layout: 'row', children: [
+        { id: 'show', make: (host) => (showView = control('editor/show', 'Show')(host)) },
+        { id: 'gap', html: gap, length: 0, size: 'fill' },
+        { id: 'pin', make: (host) => (pinView = control('editor/pin', 'Pin')(host)) },
+      ] },
+      // Flex, with a fitted volume: it can show its tree in little room.
+      { id: 'panel', length: 0, min: 140, make: (host) => (opts = navList(host, trees.main, { memory: settings, title: 'Main view' })) },
+    ],
+  }, { page: focus });
+}, { page: focus, grip: (at) => openMenu('panel', at) });
+let shown = showing();
+settings.on('change', () => {
+  editor.pinned = settings.get('editor/pin') === 'editor/pin/on';
+  if (showing() === shown) return;
+  shown = showing();
+  showChanged();
+});
+
+// Config as text: the element's full options as JSON; pasting some back chooses them as its local
+// changes, over the spec it has.
+function copyConfig(id: Target) {
   // JSON has no -Infinity: an interest volume of "all" is written as null.
-  const text = JSON.stringify(out, (_, v) => (v === -Infinity ? null : v), 2);
+  const text = JSON.stringify(readOptions(trees[id], settings), (_, v) => (v === -Infinity ? null : v), 2);
   console.log(text);
   navigator.clipboard.writeText(text).then(() => status('config copied'), () => status('see console'));
 }
-function importConfig(id: Element) {
+function pasteConfig(id: Target) {
   const text = window.prompt('Paste a config (JSON options)');
   if (!text) return;
   let parsed: Partial<CladoscopeOptions<unknown>>;
@@ -290,76 +281,36 @@ function importConfig(id: Element) {
   specBindings[id].load([...entries, ...(choice === undefined ? [] : [[`${id}/spec`, choice] as [NodeKey, NodeKey]])]);
   status(`pasted ${entries.length}`);
 }
-const FRAME_ACTIONS = {
-  pin: () => (frame.pinned = !frame.pinned),
-  'config/copy': () => exportConfig(menuFor),
-  'config/paste': () => importConfig(menuFor),
-  'reset/spec': () => {
-    const choice = settings.get(`${menuFor}/spec`);
-    specBindings[menuFor].load(choice === undefined ? [] : [[`${menuFor}/spec`, choice]]);
-    status(`${menuFor} reset to its spec`);
-  },
-  'reset/defaults': () => reset([menuFor]),
-  'spec/save': () => saveSpec(menuFor),
-  'spec/saveAs': () => {
-    const label = window.prompt('Name the new spec', `${specs.get(specKey(menuFor) ?? '')?.label ?? 'My'} (mine)`)?.trim();
-    if (!label) return;
-    const key = label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'spec';
-    if (specs.get(key)) return status(`${label} exists`);
-    saveSpec(menuFor, { key, label });
-  },
-  show: () => {
-    show = show === 'all' ? 'spec' : show === 'spec' ? 'defaults' : 'all';
-    showChanged();
-  },
-} as const;
-const actionsTree = fromHierarchy<OptionNode>(
-  {
-    key: 'actions', label: 'Menu', children: [
-      { key: 'actions/show', label: '', length: 0 },
-      { key: 'actions/reset', label: 'Reset', children: [{ key: 'actions/reset/spec', label: 'to\nspec', length: 0 }, { key: 'actions/reset/defaults', label: 'to\ndefaults', length: 0 }] },
-      { key: 'actions/spec', label: 'Spec', children: [{ key: 'actions/spec/save', label: '', length: 0 }, { key: 'actions/spec/saveAs', label: 'save\nas', length: 0 }] },
-      { key: 'actions/config', label: 'Config', children: [{ key: 'actions/config/copy', label: 'copy', length: 0 }, { key: 'actions/config/paste', label: 'paste', length: 0 }] },
-      { key: 'actions/pin', label: '', length: 0 },
-    ],
-  },
-  { key: (d) => d.key, length: (d) => d.length ?? 1 },
-);
-const actionLabel = (i: number, t: Tree<OptionNode>) => {
-  const k = t.key(i);
-  if (k === 'actions/pin') return frameMade?.pinned ? 'Unpin' : 'Pin';
-  if (k === 'actions/show') return SHOWS[show];
-  // Saving changes every element using the spec: it says how many.
-  if (k === 'actions/spec/save') {
-    const key = specKey(menuFor), n = usersOf(key);
-    return key === undefined ? 'save' : `save\n${n} use${n === 1 ? '' : 's'}`;
-  }
-  return optionLabel(i, t);
-};
-let menu!: ReturnType<typeof panes>, frameMade: Frame | undefined;
-const frame = floatingFrame(document.body, (body) => {
-  menu = panes(body, {
-    layout: 'column',
-    children: [
-      { id: 'actions', make: (host) => (actions = new Cladoscope<OptionNode>(host, actionsTree, { label: actionLabel, title: 'Menu' })) },
-      // Flex, with a fitted volume: it can show its tree in little room.
-      { id: 'panel', length: 0, min: 140, make: (host) => (opts = navList(host, trees.main, { memory: settings, title: 'Main view' })) },
-    ],
-  }, { page: focus });
-}, { page: focus, width: 400, grip: () => openMenu('panel') });
-// Its contents are made before it is: their labels read it once it's there.
-frameMade = frame;
+// Its local changes go; its choice of spec stays.
+function resetToSpec(id: Target) {
+  const choice = settings.get(`${id}/spec`);
+  specBindings[id].load(choice === undefined ? [] : [[`${id}/spec`, choice]]);
+  status(`${id} reset to its spec`);
+}
 bindOptions(page, trees.buttons, settings);
 bindOptions(dataset.view, trees.datasetView, settings);
 bindOptions(dial.view, trees.dial, settings);
 const panelBinding = bindOptions(opts, trees.panel, settings);
-bindOptions(actions, trees.actions, settings);
-for (const v of [page, dataset.view, opts, actions]) focus.add(v);
+for (const v of [showView, pinView]) bindOptions(v, trees.controls, settings);
+bindOptions(contextView, trees.context, settings);
+for (const v of [page, dataset.view, opts, showView, pinView, contextView]) focus.add(v);
 page.on('activate', (e) => ACTIONS[String(pageTree.key(e.node)).slice('page/'.length) as keyof typeof ACTIONS]?.[1]());
-actions.on('activate', (e) => {
-  FRAME_ACTIONS[String(actionsTree.key(e.node)).slice('actions/'.length) as keyof typeof FRAME_ACTIONS]?.();
-  showChanged();
-  actions.setOptions({ label: actionLabel });
+// An item runs as the focus arrives on it, by a click or by down after proposing it, as a menu's
+// items do, rather than on a second move down as `activate` runs a leaf of some length.
+contextView.on('focuschange', (e) => {
+  if (!contextMenu.isOpen || !contextTree.isLeaf(e.focus)) return;
+  const item = String(contextTree.key(e.focus)).slice('context/'.length) as keyof typeof MENU_ITEMS, id = menuFor;
+  // After the move that brought it there has finished with the spine.
+  setTimeout(rest);
+  // Editing the menu itself keeps it open, as the editor's target, until the editor closes.
+  if (item === 'edit' && id === 'context') contextMenu.pinned = true;
+  else contextMenu.close();
+  ({ edit: () => edit(id), copy: () => copyConfig(id), paste: () => pasteConfig(id), reset: () => resetToSpec(id) })[item]?.();
+});
+editor.on('close', () => {
+  if (!contextMenu.pinned) return;
+  contextMenu.pinned = false;
+  contextMenu.close();
 });
 let made = [recipe().shape, recipe().leaves].join();
 settings.on('change', () => {
@@ -373,7 +324,7 @@ dataset.view.on('activate', () => {
   reload();
 });
 // Handy from the console.
-Object.assign(window, { view, opts, page, settings, focus, dialView: dial.view, dataset, column, frame, menu });
+Object.assign(window, { view, opts, page, settings, focus, dialView: dial.view, dataset, column, editor, editorPane, contextMenu, contextView });
 
 $('branchLabels').addEventListener('change', (e) => {
   const on = (e.target as HTMLInputElement).checked;
@@ -394,36 +345,51 @@ title.on('activate', () => showColumn(app.classList.contains('collapsed')));
 focus.add(title);
 
 // What each grip opens the menu for: the element's box, its view, and its options tree's name. The
-// frame's own grip opens it for the panel inside it.
+// editor's own grip opens it for the panel inside it; a right-click on the menu, for the menu.
 const box = (id: string) => document.querySelector<HTMLElement>(`[data-element="${id}"]`)!;
-const TARGETS: Record<Exclude<Element, 'dataset' | 'actions'>, { label: string; el: () => HTMLElement; view: () => PageView }> = {
+const TARGETS: Record<Target, { label: string; el: () => HTMLElement; view: () => PageView }> = {
   main: { label: 'Main view', el: () => $('stage'), view: () => view },
   title: { label: 'Title', el: () => $('title'), view: () => title },
   buttons: { label: 'Page buttons', el: () => box('buttons'), view: () => page },
   datasetView: { label: 'Dataset', el: () => box('dataset'), view: () => dataset.view },
   dial: { label: 'Bend dial', el: () => box('dial'), view: () => dial.view },
-  panel: { label: 'The options panel', el: () => frame.box, view: () => opts },
+  panel: { label: 'The options panel', el: () => editor.box, view: () => opts },
+  context: { label: 'This menu', el: () => contextMenu.box, view: () => contextView },
 };
+// A menu keeps no choice: its focus and spine back at its root, so no item rolls up into its title.
+function rest() {
+  contextView.focusOn(contextTree.root);
+  contextView.setSpine(contextTree.root);
+}
+function openMenu(id: Target, at: { x: number; y: number }) {
+  const t = TARGETS[id];
+  menuFor = id;
+  contextView.setOptions({ title: t.label });
+  rest();
+  contextMenu.open(t.el(), { view: t.view(), at });
+}
 function showChanged() {
   const t = trees[menuFor];
-  const changed = show === 'spec'
+  const show = showing(), changed = show === 'spec'
     ? specBindings[menuFor].changes().map(([k]) => k)
     : [...Array(t.size).keys()].map((i) => t.key(i)).filter((k) => settings.get(k) !== undefined && settings.get(k) !== (libraryDefaults.get(k) ?? specBindings[menuFor].base().get(k)));
   opts.setOptions({ simplify: show === 'all' ? {} : { prune: pruneSettings(t, changed) } });
-  menu.layout();
+  editorPane.layout();
 }
-function openMenu(id: keyof typeof TARGETS) {
+function edit(id: Target) {
   const t = TARGETS[id];
-  menuFor = id;
   opts.setTree(trees[id], { memory: settings });
   opts.setOptions({ title: t.label });
   panelBinding.apply();
   showChanged();
-  actions.setOptions({ label: actionLabel });
-  frame.open(t.el(), { view: t.view() });
+  editor.open(t.el(), { view: t.view() });
   // Its minimum follows its tree.
-  menu.layout();
+  editorPane.layout();
 }
-for (const id of ['main', 'title', 'buttons', 'datasetView', 'dial'] as const) grip(TARGETS[id].el(), { open: () => openMenu(id) });
+for (const id of ['main', 'title', 'buttons', 'datasetView', 'dial'] as const) grip(TARGETS[id].el(), { open: (at) => openMenu(id, at) });
+contextMenu.box.addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  openMenu('context', { x: e.clientX, y: e.clientY });
+});
 
 view.canvas.focus();

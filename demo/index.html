@@ -44,10 +44,15 @@
       [data-popout] { --cladoscope-background: transparent; border-radius: 6px; overflow: hidden; transition: box-shadow .15s; }
       [data-popout="open"] { --cladoscope-background: var(--panel); box-shadow: 0 0 0 1px var(--rule), 0 8px 24px rgb(0 0 0 / .18); }
       #stage { grid-area: main; min-height: 260px; }
-      /* The context menu (see `floatingFrame`): a frame over the page; everything but its target dims. */
+      /* The context menu and the options editor (see `floatingFrame`): frames over the page; everything but their target dims. */
       [data-frame] { --cladoscope-background: var(--panel); background: var(--panel); border-radius: 8px; padding: 18px 6px 6px; min-width: 200px; min-height: 160px;
         box-shadow: 0 0 0 1px var(--rule), 0 12px 32px rgb(0 0 0 / .25); }
       [data-frame] [data-layout="column"] { gap: 6px; }
+      /* The editor's own settings, across its top: Show at the left, Pin at the right. */
+      [data-frame] [data-element="show"] { width: 190px; }
+      [data-frame] [data-element="pin"] { width: 100px; }
+      /* The context menu: a frame with no grip, sized by its items. */
+      [data-frame]:not(:has(> [data-grip])) { padding: 4px 4px 6px; min-width: 0; min-height: 0; }
       :is(#stage, #title, [data-element]) { transition: opacity .2s; }
       [data-frame-open] :is(#stage, #title, [data-element]):not([data-frame-target]):not([data-frame] *) { opacity: .3; }
       /* Grips: a quiet handle at an element's top-right, a click for its menu; the frame's moves it. */

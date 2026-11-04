@@ -32,7 +32,7 @@
 - **The fake DOM has no resize observer:** a view measures itself only when made or when `resize()` is called, so a test of something the browser does after a resize calls `view.resize()` where the observer would fire. It doesn't refit fitted volumes as the browser does either; some size-dependent bugs can only be checked in the browser (say so in the commit).
 - **A parked view's first press on its title folds it:** its focus is already at the root, the label. An engaged view's first press brings the focus there; the second folds. The stem counts as the title, wherever the label is drawn.
 - **A folded element pops up while pointed at,** and stays up until focus leaves it: click a blank part of the page to close it.
-- **The options panel is in the context menu:** the grip (⋮) at each element's top-right opens a frame with the panel for that element (`frame`, `opts` and `menu` from the console); Esc or a click outside closes it.
+- **The options panel is the options editor:** the grip (⋮) at each element's top-right, or a right-click, opens its context menu; *Edit* opens the editor, a frame with the panel for that element (`contextMenu`, `editor`, `opts` and `editorPane` from the console); Esc or a click outside closes them. A right-click on the menu opens it for itself. `window.prompt` (Paste config) blocks the Chrome tools: stub it from the console first.
 - **The dial is a revealing pop-out:** its canvas is five windows tall, shifted up two, and clipped to its slot, so anything measuring the dial's canvas must add that offset.
 
 ## Conventions

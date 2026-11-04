@@ -12,7 +12,7 @@ const gripOf = (e: FakeElement) => e.children.find((c) => c.hasAttribute('data-g
 const press = (g: FakeElement, moves: [number, number][] = []) => {
   g.dispatch('pointerdown', { clientX: 0, clientY: 0, pointerId: 1 });
   for (const [x, y] of moves) g.dispatch('pointermove', { clientX: x, clientY: y, pointerId: 1 });
-  g.dispatch('pointerup', { pointerId: 1 });
+  g.dispatch('pointerup', { pointerId: 1, clientX: 0, clientY: 0 });
 };
 
 describe('grip', () => {
@@ -74,6 +74,26 @@ describe('floatingFrame', () => {
     f.open(target as unknown as HTMLElement, { view });
     doc.dispatch('focusin', { target: other });
     expect(f.isOpen).toBe(false);
+  });
+
+  it('closes only the frame opened last on Esc', () => {
+    const { target, f, doc } = make(), other = floatingFrame(el(1000, 800) as unknown as HTMLElement, () => {});
+    f.open(target as unknown as HTMLElement);
+    other.open(f.box);
+    doc.dispatch('keydown', { key: 'Escape' });
+    expect([f.isOpen, other.isOpen]).toEqual([true, false]);
+    doc.dispatch('keydown', { key: 'Escape' });
+    expect(f.isOpen).toBe(false);
+  });
+
+  it('as a menu: no grip, opened at a point, sized by its content', () => {
+    // The fake DOM sizes a box without a height of its own as its parent: a short one.
+    const container = el(1000, 100), target = el();
+    const f = floatingFrame(container as unknown as HTMLElement, () => {}, { movable: false, resizable: false, height: 'auto', width: 160 });
+    const box = f.box as unknown as FakeElement;
+    expect(box.children.some((c) => c.hasAttribute('data-grip'))).toBe(false);
+    f.open(target as unknown as HTMLElement, { at: { x: 300, y: 120 } });
+    expect([f.box.style.left, f.box.style.top, f.box.style.height ?? '', f.box.style.resize]).toEqual(['300px', '120px', '', 'none']);
   });
 
   it('stays where it was moved to as it retargets, holding the new target instead', () => {
