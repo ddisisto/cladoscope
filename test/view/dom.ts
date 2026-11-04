@@ -87,6 +87,9 @@ export class FakeElement {
   get clientHeight(): number {
     return this.size().height;
   }
+  get offsetWidth(): number {
+    return this.size().width;
+  }
   get offsetHeight(): number {
     return this.size().height;
   }
@@ -110,6 +113,12 @@ export class FakeElement {
   }
   hasAttribute(k: string): boolean {
     return this.attrs.has(k);
+  }
+  getAttribute(k: string): string | null {
+    return this.attrs.get(k) ?? null;
+  }
+  removeAttribute(k: string): void {
+    this.attrs.delete(k);
   }
   focus(): void {}
   setPointerCapture(): void {}

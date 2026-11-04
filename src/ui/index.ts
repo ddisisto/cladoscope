@@ -10,3 +10,5 @@ export { Page } from './page.js';
 export type { PageView } from './page.js';
 export { paneSpecs, panes, titleSize } from './panes.js';
 export type { HtmlElement, Pane, PaneNode, Panes, PanesOptions, PanesChangeEvent, PaneView, SizeHint, ViewElement } from './panes.js';
+export { floatingFrame, grip } from './frame.js';
+export type { Frame, FrameOpenOptions, FrameOptions, GripOptions } from './frame.js';

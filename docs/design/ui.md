@@ -96,12 +96,12 @@ A **spec** is a named set of settings: a reference to another spec it's based on
 
 ## The context menu
 
-Agreed 2026-11-04, to build. One floating frame over the page, and the options panel's new home: a tree that pops up anywhere, over whatever it's for.
+Agreed 2026-11-04, being built. One floating frame over the page, and the options panel's new home: a tree that pops up anywhere, over whatever it's for. Code: `grip`, `floatingFrame` (`src/ui/frame.ts`) and `Page.hold`; the demo fills the frame.
 
 - **A grip on everything:** each element, and the frame, has a small, quiet grip at its edge. A click or tap on it opens the context menu for what it's on; a hold or drag moves what it's on, where that can move (the frame). Right-click, the ContextMenu key or Shift+F10, and a long press on touch open it too. Over a gap between elements, the pane there is the target.
 - **One frame,** floating, movable by its grip, resizable from its corner, its place and size remembered; opening it on another target retargets it. Inside, a `panes()` column of two: an actions tree on top (zero-length buttons, see [Actions](#actions)), and the target's options tree below (the options panel, moved in).
-- **Its target holds:** using the frame makes it the page's active element, which would park the target and free it to fold. While its frame is open, the target is held as if active (it doesn't park, and never folds), so a change is judged where it shows.
-- **Everything but the target dims;** the target stays live, so the user can navigate it to see what a change does.
+- **Its target holds:** using the frame makes it the page's active element, which would park the target and free it to fold. While its frame is open, the target is held as if active (`Page.hold`: it doesn't park, and panes never fold it), so a change is judged where it shows. A held view draws as active too: the one exception to one lit view, and the frame says why.
+- **Everything but the target dims:** the frame marks its target `data-frame-target` and its container `data-frame-open`, and the page's CSS dims the rest; the target stays live, so the user can navigate it to see what a change does.
 - **Dismissed** by Esc, or by focus going anywhere but the frame and its target. The **pin**, a toggle in the top pane, keeps it open while the user visits other elements, as after changing a spec they share.
 - **Edit or inspect:** one entry, the options tree, labelled *edit*, or *inspect* where the target's settings are locked (`memory.lock`, a read-only page). Looking at a setting and changing it are the same act, so nothing else differs: everything is the user's to edit unless something says otherwise, and the label says which.
 - **Show changed:** a three-way toggle: *all*; *changed from spec*, the local edits (what *save* writes and *reset* undoes); *changed from defaults*, the spec's changes too (the drift from out of the box). The cascade already knows each layer (see [Specs](#specs)); the toggle prunes the rest of the options tree (`simplify.prune`). Colour marking waits on per-node label styling, a full diff view on Next.
