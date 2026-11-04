@@ -5,6 +5,8 @@
  * which elements fold to their titles when there isn't room for them all.
  */
 
+import { fromHierarchy } from '../model/build.js';
+import type { Tree } from '../model/tree.js';
 import type { TitlePressEvent, TitleWheelEvent } from '../view/types.js';
 import type { Page } from './page.js';
 
@@ -77,6 +79,33 @@ export interface PaneView {
 
 const isPane = (n: PaneNode): n is Pane => 'children' in n;
 
+// The page tree: elements by id, panes by their path of child indices.
+function pageTree(root: Pane): Tree<PaneNode> {
+  const keys = new Map<PaneNode, string>();
+  const name = (n: PaneNode, at: string) => {
+    keys.set(n, isPane(n) ? at : n.id);
+    if (isPane(n)) n.children.forEach((c, i) => name(c, `${at}/${i}`));
+  };
+  name(root, 'pane');
+  return fromHierarchy<PaneNode>(root, { children: (n) => (isPane(n) ? n.children : null), key: (n) => keys.get(n)!, length: (n) => n.length });
+}
+
+/**
+ * Each element's fold level on the page tree, from the active element (see interest.md): 6 dB down
+ * per halving of its length times its panes' (so flex, length 0, is -Infinity and folds first), and 6
+ * dB more per fork from the active element's path, its siblings one fork off. Unlike
+ * `interestLevels`, which reads each branch alone and keeps the path's nearest siblings, a page
+ * folds by how much of an element shows, and any element but the active one may fold.
+ */
+function foldLevel(tree: Tree<PaneNode>, i: number, active: number): number {
+  const onPath = new Set<number>();
+  for (let a = active < 0 ? -1 : tree.parent(active); a >= 0; a = tree.parent(a)) onPath.add(a);
+  let len = 0, forks = 1;
+  for (let a = i; a >= 0; a = tree.parent(a)) len += 6 * Math.log2(tree.length(a));
+  for (let a = tree.parent(i); a >= 0 && !onPath.has(a); a = tree.parent(a)) forks++;
+  return len - 6 * forks;
+}
+
 /** The specs of the panes above an element, outermost first: pass them to `bindSpec` as `under`. */
 export function paneSpecs(root: Pane, id: string): string[] {
   const walk = (p: Pane, above: string[]): string[] | null => {
@@ -93,6 +122,13 @@ export function paneSpecs(root: Pane, id: string): string[] {
 }
 
 export interface Panes {
+  /**
+   * The page as a tree, built once and read by folding: each node's datum the description's own pane
+   * or element object, by reference; elements keyed by id, panes by their path (`pane`, `pane/0`,
+   * `pane/0/2`: child indices); branch lengths as given, flex as zero-length. Show it in a view to
+   * see the page as it computes with it.
+   */
+  readonly tree: Tree<PaneNode>;
   /** An element's view, if it's a tree. */
   view(id: string): PaneView | undefined;
   /** Whether an element is folded to its title now. */
@@ -141,6 +177,8 @@ type State = 'open' | 'folded' | 'peek';
 
 interface Built {
   node: ViewElement | HtmlElement;
+  /** Its node in the page tree. */
+  index: number;
   /** The panes it's in, outermost first. */
   path: Pane[];
   /** Its length along the page tree (its own times its panes'), and its panes' volumes summed. */
@@ -185,6 +223,7 @@ interface Built {
  * styles them: flex for the layouts, a background and an edge for `peek`.
  */
 export function panes(container: HTMLElement, root: Pane, options: PanesOptions = {}): Panes {
+  const tree = pageTree(root);
   const all: Built[] = [], byId = new Map<string, Built>(), abort = new AbortController(), signal = abort.signal;
   const offs: (() => void)[] = [];
   const flex = (s: SizeHint | undefined, natural: boolean) => (s === 'fill' ? '1 1 0' : typeof s === 'number' ? `0 0 ${s}px` : natural ? '0 0 auto' : '1 1 0');
@@ -213,7 +252,7 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
       host.style.position = 'relative';
       el.appendChild(box);
       const length = path.reduce((l, q) => l * (q.length ?? 1), c.length ?? 1), volume = path.reduce((v, q) => v + (q.volume ?? 0), 0);
-      const b: Built = { node: c, path, box, host, state: 'open', frozen: false, frozenPx: '', held: 0, over: false, length, volume, growth: 0, wheel: { travel: 0, time: 0 }, titlePx: titleSize(length) };
+      const b: Built = { node: c, index: tree.indexOf(c.id), path, box, host, state: 'open', frozen: false, frozenPx: '', held: 0, over: false, length, volume, growth: 0, wheel: { travel: 0, time: 0 }, titlePx: titleSize(length) };
       if ('html' in c) {
         if (c.title) {
           const t = document.createElement('div');
@@ -427,16 +466,8 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
     const caps = new Map(all.map((b) => [b, b.host.style.maxHeight]));
     // A sized view rests at no more than its share, which follows its tree.
     for (const b of all) if (sized(b) && !flexy(b)) b.host.style.maxHeight = `${need(b)}px`;
-    const at = activeAt();
-    // The interest cut on the page tree (see interest.md): 6 dB down per halving of length, along
-    // the element's panes and its own, and 6 dB more per fork from the active element's path.
-    const dB = (l: number | undefined) => 6 * Math.log2(l ?? 1);
-    const level = (b: Built) => {
-      const a = all[at], len = b.path.reduce((t, p) => t + dB(p.length), dB(b.node.length));
-      let shared = 0;
-      if (a) while (shared < b.path.length && b.path[shared] === a.path[shared]) shared++;
-      return len - 6 * (b.path.length - shared + 1);
-    };
+    const at = activeAt(), levels = new Map(all.map((b) => [b, foldLevel(tree, b.index, all[at]?.index ?? -1)]));
+    const level = (b: Built) => levels.get(b)!;
     const fit = (p: Pane, el: HTMLElement) => {
       const kids = p.children.map((c, i) => [c, el.children[i] as HTMLElement] as const);
       for (const [c, e] of kids) if (isPane(c)) fit(c, e);
@@ -503,6 +534,7 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
   layout();
 
   return {
+    tree,
     view: (id) => byId.get(id)?.view,
     folded: (id) => byId.get(id)?.state !== 'open',
     fold(id, on) {

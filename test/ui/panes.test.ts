@@ -249,6 +249,18 @@ describe('panes', () => {
     expect(state()).toBe('folded open open');
   });
 
+  it('hand back the page as a tree of the description’s own objects, keyed by id and path', () => {
+    const html = (id: string) => ({ id, html: new FakeElement() as unknown as HTMLElement });
+    const inner: Pane = { layout: 'row', length: 0.5, children: [html('b'), { ...html('c'), length: 0 }] };
+    const root: Pane = { layout: 'column', children: [html('a'), inner] };
+    const t = panes(new FakeElement({ width: 300, height: 200 }) as unknown as HTMLElement, root).tree;
+    expect(t.datum(t.root)).toBe(root);
+    expect(t.datum(t.indexOf('pane/1'))).toBe(inner);
+    expect(t.datum(t.indexOf('b'))).toBe(inner.children[0]);
+    expect(['a', 'pane/1', 'b', 'c'].map((k) => t.parent(t.indexOf(k)))).toEqual([t.root, t.root, t.indexOf('pane/1'), t.indexOf('pane/1')]);
+    expect(['a', 'pane/1', 'c'].map((k) => t.length(t.indexOf(k)))).toEqual([1, 0.5, 0]);
+  });
+
   it('size titles by length tier', () => {
     expect([1, 2 ** 1.5, 2 ** -1.5, 1.3, 1000, 0.001].map(titleSize)).toEqual([10.5, 13, 8, 10.5, 18, 8]);
   });
