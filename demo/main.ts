@@ -1,6 +1,6 @@
 // Bare demo for the view, built on the public API.
 import { Cladoscope, Memory, fromHierarchy, type NodeKey, type Tree } from '../src/index.js';
-import { Page, Specs, bindOptions, bindSpec, dial as makeDial, navList, optionDefaults, optionLabel, optionsTree, panes, popOut, type Dial, type OptionNode, type PopOut } from '../src/ui/index.js';
+import { Page, Specs, bindOptions, bindSpec, dial as makeDial, floatingFrame, grip, navList, optionDefaults, optionLabel, optionsTree, panes, popOut, type Dial, type Frame, type OptionNode, type PageView, type PopOut } from '../src/ui/index.js';
 import { DEFAULTS } from './defaults.js';
 import { SPECS } from './specs.js';
 import { generate, type GenNode, type Shape } from '../test/fixtures/generators.js';
@@ -40,13 +40,13 @@ const memory = () => {
 };
 
 // Every element's settings live in one memory, under its own prefix: the main view, the options
-// panel, the bend dial, the dataset's recipe, and the page's controls (its buttons, the title and
-// the dataset's view). Each look is a spec (see specs.ts) with the element's own changes over it,
+// panel, the bend dial, the dataset's recipe, and the page's controls (its buttons, the title, the
+// dataset's view and the context menu's actions). Each look is a spec (see specs.ts) with the element's own changes over it,
 // and only those changes are saved; the recipe has the demo's defaults instead of a spec.
-const elements = ['main', 'panel', 'dial', 'dataset', 'buttons', 'title', 'datasetView'] as const;
+const elements = ['main', 'panel', 'dial', 'dataset', 'buttons', 'title', 'datasetView', 'actions'] as const;
 type Element = (typeof elements)[number];
 const specs = new Specs(SPECS);
-const specOf: Record<Exclude<Element, 'dataset'>, string> = { main: 'data', panel: 'menu', dial: 'dial', buttons: 'buttonRow', title: 'buttonColumn', datasetView: 'menu' };
+const specOf: Record<Exclude<Element, 'dataset'>, string> = { main: 'data', panel: 'menu', dial: 'dial', buttons: 'buttonRow', title: 'buttonColumn', datasetView: 'menu', actions: 'buttonRow' };
 const trees = {
   ...Object.fromEntries(Object.entries(specOf).map(([id, spec]) => [id, optionsTree(id, { specs: specs.list, spec })])),
   dataset: datasetTree,
@@ -183,12 +183,9 @@ const reload = () => {
 
 
 // The column: the page's controls as a pane, each at least its minimum, folding to its title when
-// the window is too short for them all (see `panes`). The options panel shows any element's options
-// tree, itself included, as a menu; it and the dataset rest at their minimum and grow over their
-// neighbours while in use. Each look comes from its spec and its own settings.
-const panelFor = $<HTMLSelectElement>('panelFor');
-const panelTitle = () => panelFor.selectedOptions[0]?.textContent ?? '';
-let page!: Cladoscope<OptionNode>, opts!: Cladoscope<OptionNode>, dataset!: PopOut<OptionNode>, dial!: Dial;
+// the window is too short for them all (see `panes`). The dataset rests at its minimum and grows
+// over its neighbours while in use. Each look comes from its spec and its own settings.
+let page!: Cladoscope<OptionNode>, opts!: Cladoscope<OptionNode>, actions!: Cladoscope<OptionNode>, dataset!: PopOut<OptionNode>, dial!: Dial;
 const column = panes($('column'), {
   layout: 'column',
   children: [
@@ -204,23 +201,41 @@ const column = panes($('column'), {
         { id: 'toolbox', title: 'Toolbox', html: $('toolbox') },
       ],
     },
-    { id: 'panelFor', html: panelFor },
-    // Flex: the room the rest leave it.
-    { id: 'panel', length: 0, make: (host) => (opts = popOut(host, (h) => navList(h, trees.main, { memory: settings, title: panelTitle() })).view) },
   ],
 }, { page: focus });
+
+// The context menu: a floating frame over the page, opened from the grip on any element (or a
+// right-click), holding its target as if active while everything else dims. Inside, a pane of the
+// menu's actions over the options panel, which shows the target's options tree as a menu.
+const FRAME_ACTIONS = { pin: () => (frame.pinned = !frame.pinned) } as const;
+const actionsTree = fromHierarchy<OptionNode>(
+  { key: 'actions', label: 'Menu', children: [{ key: 'actions/pin', label: 'Pin', length: 0 }] },
+  { key: (d) => d.key, length: (d) => d.length ?? 1 },
+);
+const actionLabel = (i: number, t: Tree<OptionNode>) => (t.key(i) === 'actions/pin' ? (frameMade?.pinned ? 'Unpin' : 'Pin') : optionLabel(i, t));
+let menu!: ReturnType<typeof panes>, frameMade: Frame | undefined;
+const frame = floatingFrame(document.body, (body) => {
+  menu = panes(body, {
+    layout: 'column',
+    children: [
+      { id: 'actions', make: (host) => (actions = new Cladoscope<OptionNode>(host, actionsTree, { label: actionLabel, title: 'Menu' })) },
+      // Flex: the room the actions leave it.
+      { id: 'panel', length: 0, make: (host) => (opts = navList(host, trees.main, { memory: settings, title: 'Main view' })) },
+    ],
+  }, { page: focus });
+}, { page: focus, grip: () => openMenu('panel') });
+// Its contents are made before it is: their labels read it once it's there.
+frameMade = frame;
 bindOptions(page, trees.buttons, settings);
 bindOptions(dataset.view, trees.datasetView, settings);
 bindOptions(dial.view, trees.dial, settings);
 const panelBinding = bindOptions(opts, trees.panel, settings);
-for (const v of [page, dataset.view, opts]) focus.add(v);
+bindOptions(actions, trees.actions, settings);
+for (const v of [page, dataset.view, opts, actions]) focus.add(v);
 page.on('activate', (e) => ACTIONS[String(pageTree.key(e.node)).slice('page/'.length) as keyof typeof ACTIONS]?.[1]());
-panelFor.addEventListener('change', () => {
-  opts.setTree(trees[panelFor.value as Element], { memory: settings });
-  opts.setOptions({ title: panelTitle() });
-  panelBinding.apply();
-  // Its minimum follows its tree.
-  column.layout();
+actions.on('activate', (e) => {
+  FRAME_ACTIONS[String(actionsTree.key(e.node)).slice('actions/'.length) as keyof typeof FRAME_ACTIONS]?.();
+  actions.setOptions({ label: actionLabel });
 });
 let made = [recipe().shape, recipe().leaves].join();
 settings.on('change', () => {
@@ -234,7 +249,7 @@ dataset.view.on('activate', () => {
   reload();
 });
 // Handy from the console.
-Object.assign(window, { view, opts, page, settings, focus, dialView: dial.view, dataset, column });
+Object.assign(window, { view, opts, page, settings, focus, dialView: dial.view, dataset, column, frame, menu });
 
 $('branchLabels').addEventListener('change', (e) => {
   const on = (e.target as HTMLInputElement).checked;
@@ -253,5 +268,27 @@ bindOptions(title, trees.title, settings);
 title.canvas.setAttribute('aria-label', 'Cladoscope: show or hide the column');
 title.on('activate', () => showColumn(app.classList.contains('collapsed')));
 focus.add(title);
+
+// What each grip opens the menu for: the element's box, its view, and its options tree's name. The
+// frame's own grip opens it for the panel inside it.
+const box = (id: string) => document.querySelector<HTMLElement>(`[data-element="${id}"]`)!;
+const TARGETS: Record<Exclude<Element, 'dataset' | 'actions'>, { label: string; el: () => HTMLElement; view: () => PageView }> = {
+  main: { label: 'Main view', el: () => $('stage'), view: () => view },
+  title: { label: 'Title', el: () => $('title'), view: () => title },
+  buttons: { label: 'Page buttons', el: () => box('buttons'), view: () => page },
+  datasetView: { label: 'Dataset', el: () => box('dataset'), view: () => dataset.view },
+  dial: { label: 'Bend dial', el: () => box('dial'), view: () => dial.view },
+  panel: { label: 'The options panel', el: () => frame.box, view: () => opts },
+};
+function openMenu(id: keyof typeof TARGETS) {
+  const t = TARGETS[id];
+  opts.setTree(trees[id], { memory: settings });
+  opts.setOptions({ title: t.label });
+  panelBinding.apply();
+  frame.open(t.el(), { view: t.view() });
+  // Its minimum follows its tree.
+  menu.layout();
+}
+for (const id of ['main', 'title', 'buttons', 'datasetView', 'dial'] as const) grip(TARGETS[id].el(), { open: () => openMenu(id) });
 
 view.canvas.focus();

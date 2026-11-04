@@ -93,7 +93,7 @@ export interface Frame {
   pinned: boolean;
   /**
    * Open it for `target`, or retarget it: beside the target until the frame is moved or resized,
-   * then where it was left. The target is marked `data-frame-target`, and the container
+   * then where it was left, unless that would cover the target. The target is marked `data-frame-target`, and the container
    * `data-frame-open`, for the page to dim the rest.
    */
   open(target: HTMLElement, options?: FrameOpenOptions): void;
@@ -140,11 +140,11 @@ export function floatingFrame(container: HTMLElement, make: (body: HTMLElement) 
     placed = true;
     place(at.left + dx, at.top + dy);
   }
-  // Beside the target: to its right if there's room, else its left, else over it; level with its top.
+  // Beside the target: to its right if there's room, else its left; with room on neither, on the
+  // side with more, over as little of it as can be. Level with its top.
   const beside = (t: HTMLElement) => {
-    const r = t.getBoundingClientRect(), w = box.offsetWidth;
-    const left = r.right + GAP + w <= vw() - GAP ? r.right + GAP : r.left - GAP - w >= GAP ? r.left - GAP - w : r.left;
-    place(left, r.top);
+    const r = t.getBoundingClientRect(), w = box.offsetWidth, right = vw() - r.right, left = r.left;
+    place(right >= w + 2 * GAP || (left < w + 2 * GAP && right >= left) ? r.right + GAP : r.left - GAP - w, r.top);
   };
   // Resized from its corner: it stays where it's left.
   if (typeof ResizeObserver === 'function') {
@@ -172,7 +172,9 @@ export function floatingFrame(container: HTMLElement, make: (body: HTMLElement) 
         box.style.height = `${Math.min(options.height ?? 440, vh() - 2 * GAP)}px`;
       }
     }
-    if (placed) place(at.left, at.top);
+    // Where it was left, unless that would cover its new target.
+    const r = t.getBoundingClientRect(), covers = at.left < r.right && at.left + box.offsetWidth > r.left && at.top < r.bottom && at.top + box.offsetHeight > r.top;
+    if (placed && !covers) place(at.left, at.top);
     else beside(t);
     release?.();
     release = o.view && options.page ? options.page.hold(o.view) : null;

@@ -44,6 +44,18 @@
       [data-popout] { --cladoscope-background: transparent; border-radius: 6px; overflow: hidden; transition: box-shadow .15s; }
       [data-popout="open"] { --cladoscope-background: var(--panel); box-shadow: 0 0 0 1px var(--rule), 0 8px 24px rgb(0 0 0 / .18); }
       #stage { grid-area: main; min-height: 260px; }
+      /* The context menu (see `floatingFrame`): a frame over the page; everything but its target dims. */
+      [data-frame] { --cladoscope-background: var(--panel); background: var(--panel); border-radius: 8px; padding: 18px 6px 6px; min-width: 200px; min-height: 160px;
+        box-shadow: 0 0 0 1px var(--rule), 0 12px 32px rgb(0 0 0 / .25); }
+      [data-frame] [data-layout="column"] { gap: 6px; }
+      :is(#stage, #title, [data-element]) { transition: opacity .2s; }
+      [data-frame-open] :is(#stage, #title, [data-element]):not([data-frame-target]):not([data-frame] *) { opacity: .3; }
+      /* Grips: a quiet handle at an element's top-right, a click for its menu; the frame's moves it. */
+      [data-grip] { width: 18px; height: 18px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--muted); opacity: .3; cursor: pointer; font-size: 13px; line-height: 18px; }
+      [data-grip]::before { content: "⋮"; }
+      :hover > [data-grip], [data-grip]:focus-visible { opacity: .9; }
+      [data-frame] > [data-grip] { cursor: move; top: 2px; right: 4px; }
+      [data-frame] > [data-grip]::before { content: "⠿"; }
       /* The bend dial turns under its window (see `dial`), which needs a size. */
       [data-element="dial"] > [data-host] { width: 150px; height: 60px; overflow: visible; }
       /* Two rows that never wrap, so changing readouts can't change the stage's height. */
@@ -79,7 +91,6 @@
         <div class="row"><button id="fitFocus" type="button">Fit focus</button><button id="fitAll" type="button">Fit all</button></div>
         <label class="check"><input type="checkbox" id="branchLabels" /> branch labels in lanes</label>
       </div>
-      <select id="panelFor" aria-label="Options for"><option value="main" selected>Main view</option><option value="panel">The options panel</option><option value="dial">Bend dial</option><option value="buttons">Page buttons</option><option value="title">Title</option><option value="datasetView">Dataset</option></select>
     </div>
     <script type="module" src="./main.ts"></script>
   </body>

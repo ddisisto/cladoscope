@@ -81,7 +81,7 @@ describe('floatingFrame', () => {
     const otherView = new Cladoscope(other as unknown as HTMLElement, tree(), {});
     page.add(otherView);
     f.open(target as unknown as HTMLElement, { view });
-    f.moveBy(-100, 50);
+    f.moveBy(300, 200);
     const at = [f.box.style.left, f.box.style.top];
     f.open(other as unknown as HTMLElement, { view: otherView });
     expect([f.box.style.left, f.box.style.top]).toEqual(at);
@@ -91,5 +91,9 @@ describe('floatingFrame', () => {
     expect(otherView.active).toBe(true);
     page.activate(otherView);
     expect(view.active).toBe(false);
+    // Left over its new target, it goes beside it instead.
+    f.moveBy(-1000, -1000);
+    f.open(target as unknown as HTMLElement, { view });
+    expect(f.box.style.left).toBe(`${200 + 8}px`);
   });
 });

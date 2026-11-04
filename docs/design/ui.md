@@ -109,12 +109,13 @@ Agreed 2026-11-04, being built. One floating frame over the page, and the option
 - **Save and save as:** *save* writes the local edits into the spec, in the browser's storage, changing every element that uses it (the menu says how many first); *save as* makes a new spec, a new leaf in the spec fork. Most users change single elements; changing a spec is for page builders.
 - **Export and import:** the element's config as text (`optionEntries` one way, `readOptions` the other), to copy and paste. A page's built-in defaults live in its source, so export is how its owner makes changes the default.
 - **Go to:** *go to parent* (the element's pane: its volume and spec), *go to spec* (the spec itself, whose changes reach every element using it), *go to page tree* (`built.tree`, navigable, as the sample page's *This page*). "Go to", not "view": the frame edits or inspects whatever it's on.
-- **What goes:** the column's Options section and its "Options for" select (muted first, then removed), and the earlier plan of a pop-up beside its target. Fit focus and fit all go in main's menu.
+- **What went:** the column's Options section and its "Options for" select, and the earlier plan of a pop-up beside its target. Fit focus and fit all go in main's menu.
+- **In the demo:** the frame's pane is the actions (*Pin* for now, a Button row) over the options panel (flex); each grip opens it for its element, retargeting the panel's tree as the select did, and the frame's own grip for the panel inside it. Opening goes beside the target, on the side with more room; a frame moved stays where it's left, unless that would cover its next target. Closing hides it, so whatever was under the pointer engages, as any hover does.
 - **Build order:** the frame, holding its target; the options panel in it; show changed; reset, save and save as; export and import; go to; the Dial spec as its changes over Menu (trimming `demo/defaults.ts` as it needs).
 
 ## Panes
 
-The window divides into **panes**: boxes of elements, described as data, drawn by the page however it likes (the demo: CSS flex). `panes(container, root, { page })` (`src/ui/panes.ts`) builds the boxes (`[data-pane]` with `data-layout`, `[data-element]` with `data-state`: `open`, `folded`, or `peek` while popped up; each element's content in a `[data-host]`) and decides which elements fold; it never decides sizes beyond that. The page keeps the one focus (`Page`) and binds specs, with `paneSpecs(root, id)` giving `bindSpec` an element's pane specs as `under`. The demo's column is a pane: the buttons, the dataset, a row of the dial and the toolbox (HTML), the panel's "Options for" select (HTML), and the panel.
+The window divides into **panes**: boxes of elements, described as data, drawn by the page however it likes (the demo: CSS flex). `panes(container, root, { page })` (`src/ui/panes.ts`) builds the boxes (`[data-pane]` with `data-layout`, `[data-element]` with `data-state`: `open`, `folded`, or `peek` while popped up; each element's content in a `[data-host]`) and decides which elements fold; it never decides sizes beyond that. The page keeps the one focus (`Page`) and binds specs, with `paneSpecs(root, id)` giving `bindSpec` an element's pane specs as `under`. The demo's column is a pane: the buttons, the dataset, and a row of the dial and the toolbox (HTML); the options panel is in the context menu's frame, a pane of its own.
 
 ```
 pane    = { layout: 'row' | 'column', spec?, children: [element | pane] }
@@ -169,7 +170,7 @@ Agreed 2026-11-02. The page description is a tree, so its branches have lengths:
 ### Controls that grow
 
 - **The dataset is a control, like the dial:** at rest it's its minimum size and doesn't change shape until something in it changes; then it opens to twice that over its neighbours, the spine fixed and the growth peripheral, until dismissed.
-- **The options panel takes the room it's left** (length 0, flex): its natural size by its volume, capped by what the column leaves it, so on a big screen it shows more by volume alone, and it shrinks to its minimum before anything else folds. It moves into each element's context menu, and is muted, then removed, from the column once that's in.
+- **The options panel takes the room it's left** (length 0, flex), in the context menu's frame now: its natural size by its volume, capped by what the frame leaves it, so a bigger frame shows more by volume alone.
 - **Leaving changes nothing,** except what's already transitory: a dial or a pop-out closing after its linger.
 
 ## Growth
@@ -184,7 +185,7 @@ Agreed 2026-11-01; steps settled 2026-11-02, with size from length and volume.
 
 ## The page
 
-Agreed 2026-10-30, and being reshaped by the sections above: the title, Page and Dataset are built, and the column is a pane; the Toolbox's buttons and the Options select are still HTML. Everything on the page is a tree, and everything exists to serve the main view, so nothing takes room from it.
+Agreed 2026-10-30, and being reshaped by the sections above: the title, Page and Dataset are built, and the column is a pane; the Toolbox's buttons are still HTML, and the options panel has moved to the context menu. Everything on the page is a tree, and everything exists to serve the main view, so nothing takes room from it.
 
 ```
 title   |  main
@@ -201,7 +202,6 @@ column  |
   - **Dataset:** the recipe as a tree, `dataset/` in the settings memory (so it's saved, reset and copied with the rest): **Shape** (a radio: Birth–death, Uneven rates, Bursts, Comb, Wide forks, Directory; the tests keep every generator), **Leaves** (a log slider of 19 values from 10 to 10k, tiered like the options tree: 10, 100, 1k, 10k full length; 20, 50, 200, 500, 2k, 5k a tier shorter; 15, 30, 70, 150, 300, 700, 1.5k, 3k, 7k shorter again; free input later), and **New tree** (an action, a new seed); 100 leaves of Birth–death by default. One view in a growing pop-out (see Templates) with the Menu spec, the panel's look (`midBranch` included, as in every control: see [navigation](navigation.md#moves)): its minimum at rest, growing to twice that over the sections below while in use. Later loading (Newick, JSON hierarchy and CSV rows, by paste, upload or drop, errors with line and column, a choice of which fields become labels). The data the recipe makes is always a distinct tree, shown in main; pasted text stays HTML.
     - **This page** as data (later, beyond the context menu's *go to page tree*): the page's own description (panes, elements, specs, settings) as a tree in main, a snapshot taken when chosen. Safe because main shows it with its own private memory and no way to write it back: it must never share the settings memory, or navigating it would change what it shows.
   - **Toolbox:** tools for the main view: the bend dial, and for now Fit focus, Fit all and branch labels as HTML; the rest to be decided.
-  - **Options** (until the context menu): which element's options, and the nav list at its natural height, capped.
 - **Context menu** on any element: see [The context menu](#the-context-menu).
 - **Titles and labels:** section headings are plain HTML for now; elements have titles on their canvases (see One focus): main is titled for the data it shows ("Birth–death · 100 leaves"), which scales to tabs later; the panel for the element it edits; the dataset's title replaces its heading. Not yet the dial (its 60 px window has no room beside the value) nor the page controls (the title and the Page row, which are headings themselves).
 - **View chrome** on main: a dim "?" holding the help text, and optionally the hover info in a small box in a corner; the status bar goes.
