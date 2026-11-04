@@ -34,14 +34,14 @@ let made = 0;
 const menu = (group: string, length: number): PaneNode => {
   const id = `${group}${++made}`, tree = optionsTree(id), memory = new Memory();
   memory.seed(optionDefaults(tree));
-  const root = group === 'all' ? tree.root : tree.indexOf(`${id}/${group}`);
+  const root = group === 'all' ? tree.key(tree.root) : `${id}/${group}`;
   const title = `${group} · ${lengthLabel(length)}`;
-  return { id, length, make: (host) => navList(host, tree, memory, { ...MENU, root, title }) };
+  return { id, length, make: (host) => navList(host, tree, { ...MENU, memory, root, title }) };
 };
 const knob = (setting: string, label: string, length: number): PaneNode => {
   const id = `dial${++made}`, tree = optionsTree(id), memory = new Memory();
   memory.seed(optionDefaults(tree));
-  return { id, title: `${label} · ${lengthLabel(length)}`, length, min: 62, make: (host) => dial(host, tree, `${id}/${setting}`, memory, { ...DIAL, page }).view };
+  return { id, title: `${label} · ${lengthLabel(length)}`, length, min: 62, make: (host) => dial(host, tree, { ...DIAL, root: `${id}/${setting}`, memory, page }).view };
 };
 const data = (name: string, newick: string, length: number): PaneNode => {
   const id = `${name}${++made}`;

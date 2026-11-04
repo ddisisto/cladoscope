@@ -37,7 +37,7 @@ Three views worth keeping as starting points. Their settings live in the demo's 
 
 ## One API shape
 
-Agreed 2026-11-04, to build. The surface will keep growing, and branches and leaves may move, but the primitives and how they combine stay consistent at every scale.
+Agreed 2026-11-04. Built: the constructor shape and options by key; the rest to build. The surface will keep growing, and branches and leaves may move, but the primitives and how they combine stay consistent at every scale.
 
 - **One constructor shape:** what a thing is made in and of is positional, everything else is an option: `new Cladoscope(container, tree, options)`, `navList(container, tree, options)`, `dial(container, tree, options)`, `memory` an option in each (a private one if left out). A dial is a view of one setting, so its setting is its `root`. Wrappers that host any view take a maker instead of a tree: `popOut(slot, make, options)`, and a pane element's `make(host)`. Bindings are of their subject and its memory, both required, so positional: `bindOptions(view, tree, memory)`, `bindSpec(tree, memory, specs, options)`.
 - **Options name nodes by key, calls by index:** options outlast a tree (`setTree`, a saved spec, a page description), so they say which node by key: `root` (and a dial's setting) is a `NodeKey`. Calls act on the tree as it is now, so `focusOn`, `setSpine`, events and `tree.key(i)` / `tree.indexOf(key)` stay with dense indices. A tree built without keys keys each node by its index, so nothing changes for it.

@@ -590,7 +590,7 @@ describe('shared memory', () => {
 
   it('reaches a view of the whole from a subtree view', async () => {
     const memory = new Memory();
-    const whole = makeView(tree, { order: 'insertion', memory }), sub = makeView(tree, { order: 'insertion', memory, root: ix('a') });
+    const whole = makeView(tree, { order: 'insertion', memory }), sub = makeView(tree, { order: 'insertion', memory, root: 'a' });
     await settle();
     expect(key(sub.view.focus)).toBe('a');
     sub.view.focusOn(ix('b'));
@@ -841,7 +841,7 @@ describe('size', () => {
     const { view, host, canvas } = makeView(tree, { orientation: 'right', size: 'natural', duration: 0 });
     await settle();
     pointer.move(canvas, [200, 50]);
-    view.setOptions({ root: ix('a') });
+    view.setOptions({ root: 'a' });
     await settle();
     expect(host.style.height).toBe('110px');
     pointer.leave(canvas);

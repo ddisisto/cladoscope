@@ -194,19 +194,19 @@ const column = panes($('column'), {
   children: [
     { id: 'buttons', make: (host) => (page = new Cladoscope<OptionNode>(host, pageTree, { label: optionLabel, title: 'Page' })) },
     // A control: rests at its natural height, under its minimum, and grows in use.
-    { id: 'dataset', make: (host) => (dataset = popOut(host, (h) => navList(h, datasetTree, settings, { title: 'Dataset' }))).view },
+    { id: 'dataset', make: (host) => (dataset = popOut(host, (h) => navList(h, datasetTree, { memory: settings, title: 'Dataset' }))).view },
     {
       // Tools are short: the page tree's lengths set what folds first, how much shows, and title sizes.
       layout: 'row',
       length: 2 ** -1.5,
       children: [
-        { id: 'dial', title: 'Bend', min: 62, make: (host) => (dial = makeDial(host, trees.main, 'main/layout/bend', settings, { duration: 260, page: focus })).view },
+        { id: 'dial', title: 'Bend', min: 62, make: (host) => (dial = makeDial(host, trees.main, { root: 'main/layout/bend', memory: settings, duration: 260, page: focus })).view },
         { id: 'toolbox', title: 'Toolbox', html: $('toolbox') },
       ],
     },
     { id: 'panelFor', html: panelFor },
     // Flex: the room the rest leave it.
-    { id: 'panel', length: 0, make: (host) => (opts = popOut(host, (h) => navList(h, trees.main, settings, { title: panelTitle() })).view) },
+    { id: 'panel', length: 0, make: (host) => (opts = popOut(host, (h) => navList(h, trees.main, { memory: settings, title: panelTitle() })).view) },
   ],
 }, { page: focus });
 bindOptions(page, trees.buttons, settings);

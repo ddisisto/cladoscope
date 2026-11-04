@@ -6,7 +6,7 @@ import type { Orientation } from '../layout/projection.js';
 import type { InterestOptions } from '../model/interest.js';
 import type { SiblingOrder } from '../model/order.js';
 import type { SimplifyOptions } from '../model/simplify.js';
-import type { Tree } from '../model/tree.js';
+import type { NodeKey, Tree } from '../model/tree.js';
 import type { Memory } from '../nav/memory.js';
 import type { SidewaysMode } from '../nav/navigator.js';
 import type { Anchor } from './camera.js';
@@ -32,11 +32,12 @@ export interface CladoscopeOptions<T> {
    */
   interest?: InterestOptions;
   /**
-   * Show only this node's subtree (see `SimplifyOptions.root`), by index in
-   * the current tree: the focus stays inside it, and choices inside it still
-   * write the memory of the nodes above it. `setTree` resets it.
+   * Show only this node's subtree (see `SimplifyOptions.root`), by key, as
+   * options name nodes (they outlast a tree: a key means the same node in the
+   * next one): the focus stays inside it, and choices inside it still write
+   * the memory of the nodes above it. `setTree` resets it.
    */
-  root?: number | undefined;
+  root?: NodeKey | undefined;
   /**
    * Spacing of the depth grid: the grid lines and axis labels fall on its
    * multiples. Left out or 0, they fall on round numbers that suit the zoom.

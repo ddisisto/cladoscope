@@ -4,7 +4,6 @@
  */
 
 import type { Tree, NodeKey } from '../model/tree.js';
-import type { Memory } from '../nav/memory.js';
 import { Cladoscope, type CladoscopeOptions } from '../view/cladoscope.js';
 import type { OptionNode } from './options.js';
 import type { Page } from './page.js';
@@ -16,14 +15,14 @@ export const optionLabel = (i: number, tree: Tree<OptionNode>): string => tree.d
  * The nav list: an options tree as a menu, value leaves labelled at their
  * tips and settings and groups along their branches. Its look is up to
  * `options` (the demo's panel: a strip opening rightwards, insertion
- * order, nearest-pick, an interest cut and a mild lens).
+ * order, nearest-pick, an interest cut and a mild lens), and its settings
+ * memory is `options.memory`, as any view's.
  */
-export function navList(container: HTMLElement, tree: Tree<OptionNode>, memory: Memory, options: CladoscopeOptions<OptionNode> = {}): Cladoscope<OptionNode> {
+export function navList(container: HTMLElement, tree: Tree<OptionNode>, options: CladoscopeOptions<OptionNode> = {}): Cladoscope<OptionNode> {
   return new Cladoscope(container, tree, {
     label: optionLabel,
     branchLabel: (i, t) => (t.isLeaf(i) ? null : optionLabel(i, t)),
     ...options,
-    memory,
   });
 }
 
@@ -209,6 +208,8 @@ export function popOut<T>(slot: HTMLElement, make: (host: HTMLElement) => Clados
 }
 
 export interface DialOptions extends CladoscopeOptions<OptionNode> {
+  /** The setting it turns, by key: a dial is a subtree view of it. */
+  root: NodeKey;
   /** The whole dial's height, as a multiple of its window's. Defaults to 5. */
   extent?: number;
   /** Milliseconds the dial stays open after its value moves, if the pointer isn't on it. Defaults to 700. */
@@ -231,7 +232,7 @@ export interface Dial {
 
 /**
  * A dial: one setting of an options tree as a control, turning under a
- * window. The view is a subtree view of the setting, `extent` times the
+ * window. The view is a subtree view of the setting (`root`), `extent` times the
  * window's height, in a revealing pop-out (see `popOut`) that opens only
  * when the value moves; its look is up to `options` (the demo's: a log
  * depth axis, a spine band showing the value, nearest-pick and midBranch).
@@ -247,14 +248,12 @@ export interface Dial {
  * `frame` is the window: it should have a size and a position other than
  * static. The dial fills its width.
  */
-export function dial(frame: HTMLElement, tree: Tree<OptionNode>, setting: NodeKey, memory: Memory, options: DialOptions = {}): Dial {
+export function dial(frame: HTMLElement, tree: Tree<OptionNode>, options: DialOptions): Dial {
   const { extent = 5, linger = 700, page, ...rest } = options;
   const pop = popOut(frame, (host) => new Cladoscope<OptionNode>(host, tree, {
     label: optionLabel,
     branchLabel: optionLabel,
     ...rest,
-    memory,
-    root: tree.indexOf(setting),
   }), { mode: 'reveal', opens: 'change', linger, extent });
   const view = pop.view, cv = view.canvas, abort = new AbortController(), signal = abort.signal;
 

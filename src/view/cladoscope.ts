@@ -471,7 +471,7 @@ export class Cladoscope<T = unknown> {
    * per tree to switch between trees without losing choices) and a subtree
    * `root` in it.
    */
-  setTree(tree: Tree<T>, opts: { memory?: Memory; root?: number } = {}): void {
+  setTree(tree: Tree<T>, opts: { memory?: Memory; root?: NodeKey } = {}): void {
     this.tree_ = tree;
     this.opts = { ...this.opts, root: opts.root };
     this.nextMemory = opts.memory;
@@ -942,7 +942,9 @@ export class Cladoscope<T = unknown> {
 
   // The view's snap setting, applied over the consumer's simplify options.
   private simplifyOptions(cut = true): SimplifyOptions {
-    const snap = this.snapSpacing(this.opts), root = this.opts.root, base = this.opts.simplify ?? {};
+    const snap = this.snapSpacing(this.opts), key = this.opts.root, base = this.opts.simplify ?? {};
+    const root = key === undefined ? undefined : this.tree_.indexOf(key);
+    if (root === -1) throw new Error(`root: no node with key ${String(key)}`);
     const out: SimplifyOptions = { ...base, ...(snap ? { snap } : {}), ...(root !== undefined ? { root } : {}) };
     const prune = cut && this.cut.prune(this.ordering_, this.opts.interest, this.opts.lens, root, base.prune, this.opts.interest?.fit ? this.fitRoom() : Infinity);
     if (prune) out.prune = prune;

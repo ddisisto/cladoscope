@@ -14,7 +14,7 @@ const ix = (k: string) => options.indexOf(k);
 describe('navList', () => {
   it('shows an options tree as a menu that writes the settings', () => {
     const settings = new Memory(optionDefaults(options));
-    const view = navList(new FakeElement() as unknown as HTMLElement, options, settings, { order: 'insertion' });
+    const view = navList(new FakeElement() as unknown as HTMLElement, options, { memory: settings, order: 'insertion' });
     view.focusOn(ix('v/layout/bend/0.5'));
     expect(settings.get('v/layout/bend')).toBe('v/layout/bend/0.5');
   });
@@ -38,7 +38,7 @@ describe('dial', () => {
   };
   const make = () => {
     const settings = new Memory(optionDefaults(options)), frame = new FakeElement({ width: 150, height: 60 });
-    const d = dial(frame as unknown as HTMLElement, options, 'v/layout/bend', settings, look);
+    const d = dial(frame as unknown as HTMLElement, options, { ...look, root: 'v/layout/bend', memory: settings });
     return { d, settings, frame, canvas: d.view.canvas as unknown as FakeElement, host: () => d.view.container as unknown as FakeElement };
   };
 
@@ -101,9 +101,9 @@ describe('dial', () => {
 
   it('on a page, engages and parks with the page rather than the pointer', async () => {
     const settings = new Memory(optionDefaults(options)), page = new Page();
-    const other = navList(new FakeElement() as unknown as HTMLElement, options, settings);
+    const other = navList(new FakeElement() as unknown as HTMLElement, options, { memory: settings });
     page.add(other);
-    const d = dial(new FakeElement({ width: 150, height: 60 }) as unknown as HTMLElement, options, 'v/layout/bend', settings, { ...look, page });
+    const d = dial(new FakeElement({ width: 150, height: 60 }) as unknown as HTMLElement, options, { ...look, root: 'v/layout/bend', memory: settings, page });
     const view = d.view, canvas = view.canvas as unknown as FakeElement, root = view.simplified.root;
     expect([view.active, view.focus]).toEqual([false, root]);
     canvas.dispatch('pointerenter');
@@ -129,7 +129,7 @@ describe('popOut', () => {
   const make = (opts: PopOutOptions = { cap: 400, opens: 'use' }) => {
     const settings = new Memory(optionDefaults(options)), slot = new FakeElement({ width: 200, height: 100 });
     slot.style.maxHeight = '100px';
-    const p = popOut(slot as unknown as HTMLElement, (host) => navList(host, options, settings, { order: 'insertion', orientation: 'right', size: 'natural', interest: { volume: -Infinity, fit: true } }), opts);
+    const p = popOut(slot as unknown as HTMLElement, (host) => navList(host, options, { memory: settings, order: 'insertion', orientation: 'right', size: 'natural', interest: { volume: -Infinity, fit: true } }), opts);
     const host = p.view.container as unknown as FakeElement;
     return { p, settings, slot, host, canvas: p.view.canvas as unknown as FakeElement };
   };
@@ -196,7 +196,7 @@ describe('popOut', () => {
 
   it('opens for a moment after a change made elsewhere', async () => {
     const { p, settings } = make();
-    navList(new FakeElement() as unknown as HTMLElement, options, settings).focusOn(ix('v/layout/bend/1'));
+    navList(new FakeElement() as unknown as HTMLElement, options, { memory: settings }).focusOn(ix('v/layout/bend/1'));
     await Promise.resolve();
     expect(p.isOpen).toBe(true);
     vi.advanceTimersByTime(800);
@@ -209,7 +209,7 @@ describe('popOut', () => {
     canvas.dispatch('pointerenter');
     canvas.dispatch('focusin', { bubbles: true });
     canvas.dispatch('pointerleave');
-    navList(new FakeElement() as unknown as HTMLElement, options, settings).focusOn(ix('v/layout/bend/1'));
+    navList(new FakeElement() as unknown as HTMLElement, options, { memory: settings }).focusOn(ix('v/layout/bend/1'));
     await Promise.resolve();
     expect(p.isOpen).toBe(true);
     vi.advanceTimersByTime(800);
