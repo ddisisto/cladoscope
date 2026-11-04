@@ -67,24 +67,30 @@ try {
 } catch {
   // No storage: settings won't survive a reload.
 }
-// The editor's own settings turn under the wheel, as settings do, on the Button column's look.
-const CONTROL_DEFAULTS: [NodeKey, NodeKey][] = [['controls/input/wheel', 'controls/input/wheel/navigate']];
+// Elements' defaults over their specs: the editor's own settings turn under the wheel, as settings
+// do, on the Button column's look.
+const ELEMENT_DEFAULTS: Partial<Record<Element, [NodeKey, NodeKey][]>> = {
+  dataset: DEFAULTS.filter(([k]) => k.startsWith('dataset/')),
+  controls: [['controls/input/wheel', 'controls/input/wheel/navigate']],
+};
 const specBindings = Object.fromEntries(elements.map((id) => [
   id,
-  bindSpec(trees[id], settings, specs, id === 'dataset' ? { defaults: DEFAULTS.filter(([k]) => k.startsWith('dataset/')) } : id === 'controls' ? { defaults: CONTROL_DEFAULTS } : {}),
+  bindSpec(trees[id], settings, specs, ELEMENT_DEFAULTS[id] ? { defaults: ELEMENT_DEFAULTS[id] } : {}),
 ])) as Record<Element, ReturnType<typeof bindSpec>>;
 // Each element takes its own saved changes, without saving part way through.
 let loading = false;
 const load = (entries: [NodeKey, NodeKey][], ids: readonly Element[] = elements) => {
   loading = true;
   for (const id of ids) specBindings[id].load(entries.filter(([k]) => String(k).startsWith(id + '/')));
+  // The options editor's own settings (see editorTree).
+  settings.restore(entries.filter(([k]) => String(k).startsWith('editor/')));
   loading = false;
   save();
 };
 const save = () => {
   if (loading) return;
   try {
-    localStorage.setItem(STORE, JSON.stringify(elements.flatMap((id) => specBindings[id].changes())));
+    localStorage.setItem(STORE, JSON.stringify([...elements.flatMap((id) => specBindings[id].changes()), ...settings.snapshot().filter(([k]) => String(k).startsWith('editor/'))]));
   } catch {
     // Settings just won't survive a reload.
   }
@@ -214,12 +220,21 @@ const contextTree = fromHierarchy<OptionNode>(
   { key: 'context', label: 'Context', length: 0, children: Object.entries(MENU_ITEMS).map(([k, label]) => ({ key: `context/${k}`, label })) },
   { key: (d) => d.key, length: (d) => d.length ?? 1 },
 );
+// Its title is a header over the tree rather than the tree's own: a title on the line would roll
+// the last item up into it (as a setting shows its value), and take the clicks meant for the item.
 let contextView!: Cladoscope<OptionNode>;
-const contextMenu = floatingFrame(document.body, (body) => (contextView = new Cladoscope<OptionNode>(body, contextTree, { label: optionLabel })), {
+const contextTitle = document.createElement('div');
+contextTitle.setAttribute('data-title', '');
+const contextMenu = floatingFrame(document.body, (body) => {
+  const host = document.createElement('div');
+  host.style.position = 'relative';
+  body.append(contextTitle, host);
+  contextView = new Cladoscope<OptionNode>(host, contextTree, { label: optionLabel });
+}, {
   page: focus, movable: false, resizable: false, height: 'auto', width: 200, dismiss: 'outside',
 });
 // What the menu is open for: an element with an options tree and a spec.
-type Target = Exclude<Element, 'dataset' | 'controls'>;
+type Target = Exclude<Element, 'dataset'>;
 let menuFor: Target = 'main';
 
 // The options editor, which Edit opens: a floating frame, movable and resizable, holding its target
@@ -234,6 +249,8 @@ const editorTree = fromHierarchy<OptionNode>({
     { key: 'editor/pin', label: 'Pin', length: 0, children: [{ key: 'editor/pin/off', label: 'off', default: true }, { key: 'editor/pin/on', label: 'on' }] },
   ],
 }, { key: (d) => d.key, length: (d) => d.length ?? 1 });
+// Always set to one of them: their defaults are seeded, and a choice is saved with the rest.
+settings.seed(optionDefaults(editorTree));
 const showing = () => String(settings.get('editor/show') ?? 'editor/show/all').slice('editor/show/'.length) as 'all' | 'spec' | 'defaults';
 let showView!: Cladoscope<OptionNode>, pinView!: Cladoscope<OptionNode>, editorPane!: ReturnType<typeof panes>;
 const control = (root: string, title: string) => (host: HTMLElement) => navList(host, editorTree, { memory: settings, root, title });
@@ -355,16 +372,17 @@ const TARGETS: Record<Target, { label: string; el: () => HTMLElement; view: () =
   dial: { label: 'Bend dial', el: () => box('dial'), view: () => dial.view },
   panel: { label: 'The options panel', el: () => editor.box, view: () => opts },
   context: { label: 'This menu', el: () => contextMenu.box, view: () => contextView },
+  controls: { label: 'Editor controls', el: () => editor.box, view: () => showView },
 };
-// A menu keeps no choice: its focus and spine back at its root, so no item rolls up into its title.
+// Its focus back at its root, so a click on any item, the last one too, moves it there and runs it;
+// the spine stays on the last item, as a choice made, which a move down picks up again.
 function rest() {
   contextView.focusOn(contextTree.root);
-  contextView.setSpine(contextTree.root);
 }
 function openMenu(id: Target, at: { x: number; y: number }) {
   const t = TARGETS[id];
   menuFor = id;
-  contextView.setOptions({ title: t.label });
+  contextTitle.textContent = t.label;
   rest();
   contextMenu.open(t.el(), { view: t.view(), at });
 }
@@ -386,10 +404,10 @@ function edit(id: Target) {
   // Its minimum follows its tree.
   editorPane.layout();
 }
-for (const id of ['main', 'title', 'buttons', 'datasetView', 'dial'] as const) grip(TARGETS[id].el(), { open: (at) => openMenu(id, at) });
-contextMenu.box.addEventListener('contextmenu', (e) => {
-  e.preventDefault();
-  openMenu('context', { x: e.clientX, y: e.clientY });
-});
+// The data view's menu is behind its grip, its right-click kept for the data; the controls' is a
+// right-click away, with no handle, for whoever looks for it.
+grip($('stage'), { open: (at) => openMenu('main', at), rightClick: false });
+for (const id of ['title', 'buttons', 'datasetView', 'dial', 'context'] as const) grip(TARGETS[id].el(), { open: (at) => openMenu(id, at), handle: false });
+for (const id of ['show', 'pin']) grip(box(id), { open: (at) => openMenu('controls', at), handle: false });
 
 view.canvas.focus();

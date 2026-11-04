@@ -26,6 +26,25 @@ describe('grip', () => {
     expect(log).toEqual(['open', 'move 10 5', 'move 2 0', 'open']);
   });
 
+  it('can go without its handle, or leave the right-click to the element', () => {
+    const quiet = el(), data = el(), log: string[] = [];
+    grip(quiet as unknown as HTMLElement, { open: () => log.push('quiet'), handle: false });
+    grip(data as unknown as HTMLElement, { open: () => log.push('data'), rightClick: false });
+    expect([quiet.children.length, data.children.length]).toEqual([0, 1]);
+    expect([quiet.dispatch('contextmenu'), data.dispatch('contextmenu')]).toEqual([true, false]);
+    press(gripOf(data));
+    expect(log).toEqual(['quiet', 'data']);
+  });
+
+  it('inside another, takes the right-click for itself', () => {
+    const outer = el(), inner = el(), log: string[] = [];
+    outer.appendChild(inner);
+    grip(outer as unknown as HTMLElement, { open: () => log.push('outer') });
+    grip(inner as unknown as HTMLElement, { open: () => log.push('inner'), handle: false });
+    inner.dispatch('contextmenu', { bubbles: true });
+    expect(log).toEqual(['inner']);
+  });
+
   it('opens on any press where nothing moves', () => {
     const target = el(), log: string[] = [];
     grip(target as unknown as HTMLElement, { open: () => log.push('open') });
@@ -125,6 +144,11 @@ describe('floatingFrame', () => {
     expect(otherView.active).toBe(true);
     page.activate(otherView);
     expect(view.active).toBe(false);
+    // Retargeted to itself, as an editor editing its own panel, it stays where it is.
+    f.moveBy(-300, -200);
+    const here = [f.box.style.left, f.box.style.top];
+    f.open(f.box);
+    expect([f.box.style.left, f.box.style.top]).toEqual(here);
     // Left over its new target, it goes beside it instead.
     f.moveBy(-1000, -1000);
     f.open(target as unknown as HTMLElement, { view });

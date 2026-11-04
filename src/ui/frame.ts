@@ -14,6 +14,10 @@ export interface GripOptions {
   open(at: { x: number; y: number }): void;
   /** A drag on the grip, by CSS pixels since the last call: what it's on moves. Left out, it doesn't. */
   move?(dx: number, dy: number): void;
+  /** Show the handle. Defaults to true; without it, only a right-click (or its keys) opens the menu. */
+  handle?: boolean;
+  /** Open on a right-click on the element, its ContextMenu key or Shift+F10. Defaults to true; off, the element keeps them (a data view's, for its data). */
+  rightClick?: boolean;
 }
 
 /** Pointer travel, in CSS pixels, past which a press on a grip that moves is a drag rather than a click. */
@@ -21,8 +25,8 @@ const DRAG_PX = 4;
 
 /**
  * Put a grip on `element`, a small, quiet handle at its top-right edge (`[data-grip]`, styled by the
- * page), and open the menu from a right-click on the element too: see `GripOptions`. The element
- * should be positioned. Returns the function that takes it off again.
+ * page), and open the menu from a right-click on the element too, either of them optional: see
+ * `GripOptions`. The element should be positioned. Returns the function that takes it off again.
  */
 export function grip(element: HTMLElement, options: GripOptions): () => void {
   const abort = new AbortController(), signal = abort.signal;
@@ -31,7 +35,7 @@ export function grip(element: HTMLElement, options: GripOptions): () => void {
   g.setAttribute('aria-label', 'Menu');
   g.setAttribute('type', 'button');
   Object.assign(g.style, { position: 'absolute', top: '0', right: '0', zIndex: '5', touchAction: 'none' });
-  element.appendChild(g);
+  if (options.handle !== false) element.appendChild(g);
   let press: { x: number; y: number; dragged: boolean } | null = null;
   g.addEventListener('pointerdown', (e) => {
     e.preventDefault();
@@ -66,9 +70,13 @@ export function grip(element: HTMLElement, options: GripOptions): () => void {
     }
   }, { signal });
   // A right-click, the ContextMenu key or Shift+F10 (and a long press, where the browser makes one a context menu).
-  element.addEventListener('contextmenu', (e) => {
+  if (options.rightClick !== false) element.addEventListener('contextmenu', (e) => {
     e.preventDefault();
-    options.open(e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : under());
+    // The innermost grip's: an element inside another's, as a frame's contents are.
+    e.stopPropagation();
+    // Without a handle, a key opens it at the element's top-left.
+    const r = element.getBoundingClientRect();
+    options.open(e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : options.handle === false ? { x: r.left, y: r.top } : under());
   }, { signal });
   return () => {
     abort.abort();
@@ -114,7 +122,7 @@ export interface Frame {
   pinned: boolean;
   /**
    * Open it for `target`, or retarget it (Esc closes the frame opened last first): beside the target until the frame is moved or resized,
-   * then where it was left, unless that would cover the target. The target is marked `data-frame-target`, and the container
+   * then where it was left, unless that would cover the target; retargeted to itself, or to something in it, where it is. The target is marked `data-frame-target`, and the container
    * `data-frame-open`, for the page to dim the rest.
    */
   open(target: HTMLElement, options?: FrameOpenOptions): void;
@@ -194,7 +202,8 @@ export function floatingFrame(container: HTMLElement, make: (body: HTMLElement) 
     t.setAttribute('data-frame-target', '');
     container.setAttribute('data-frame-open', '');
     marks.set(box, { target: t, container });
-    if (box.style.display === 'none') {
+    const shown = box.style.display !== 'none';
+    if (!shown) {
       box.style.display = 'flex';
       if (!box.style.width) {
         box.style.width = `${Math.min(options.width ?? 320, vw() - 2 * GAP)}px`;
@@ -202,9 +211,11 @@ export function floatingFrame(container: HTMLElement, make: (body: HTMLElement) 
         else box.style.height = `${Math.min((options.height as number | undefined) ?? 440, vh() - 2 * GAP)}px`;
       }
     }
-    // At the point asked; else where it was left, unless that would cover its new target; else beside it.
+    // At the point asked; else, open for itself (what's in it), where it is; else where it was left,
+    // unless that would cover its new target; else beside it.
     const r = t.getBoundingClientRect(), covers = at.left < r.right && at.left + box.offsetWidth > r.left && at.top < r.bottom && at.top + box.offsetHeight > r.top;
     if (o.at) place(o.at.x, o.at.y);
+    else if (shown && box.contains(t)) place(at.left, at.top);
     else if (placed && !covers) place(at.left, at.top);
     else beside(t);
     release?.();

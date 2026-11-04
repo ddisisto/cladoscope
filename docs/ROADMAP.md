@@ -12,6 +12,8 @@ The page as a tree ([ui](design/ui.md#one-focus)):
 ## Next
 
 - **The editor's tools:** save into a spec (saying how many use it) and save as a new one; reset to defaults; go to parent, spec and page tree; setting a pane's volume and spec. Built once in the `context-menu` branch's history.
+- **Context menus off for controls:** a page option for a finished page, leaving a simple tool's controls plain; the data view's grip stays ([ui](design/ui.md#the-context-menu)).
+- **Items that run on arrival:** an option for a leaf to run as the focus arrives on it (a click, or down after proposing it), independent of how it's drawn, as the demo's context menu does by hand; today `activate` runs a leaf of some length only on a second move down.
 - **Diff view:** an element's settings against its spec or the defaults, side by side or inline, colour-marked; after per-node label styling ([ui](design/ui.md#the-context-menu)).
 - **Text on a stem:** a single-branch tree's length against its text's: a title, or notes wrapped in the branch's room; whichever binds is attended, a long title pushing the tree along rather than leaving for the top-left ([ui](design/ui.md#lengths-in-the-page-tree)).
 - **Room a fold frees:** today only flex elements take it, and a column without one leaves it empty; a spike and brainstorm first: sharing it by length, capped at natural height (the favourite), against the active or grown element taking it, maybe as a panes option ([ui](design/ui.md#minimum-size-and-folding)).
