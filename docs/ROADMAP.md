@@ -6,12 +6,13 @@ What's next, in order. One line per item, linking to the design docs for detail.
 
 The page as a tree ([ui](design/ui.md#one-focus)):
 
-1. **Context menu:** a dimmed pop-up beside its target, with the options panel as *edit*, and *save*, *save as* and *load* specs; a *view* sub-menu (*view parent*, *view page tree*) popping up a dismissable frame to navigate the page's own tree (`built.tree`, as the sample page's *This page* does); the Options section goes. The Dial spec as its changes over Menu, which needs `defaults.ts` trimmed ([ui](design/ui.md#templates)).
+1. **Context menu** ([ui](design/ui.md#the-context-menu)), in this order: a floating frame opened from a grip on each element (click to open, drag to move), holding its target as if active and dimming the rest, pinnable; the options panel in it (*edit*, or *inspect* where locked), the column's Options section going; show changed (all, from spec, from defaults); reset, save and save as; export and import; go to parent, spec and page tree; the Dial spec as its changes over Menu, trimming `demo/defaults.ts`.
 2. **Toolbox:** the rest of the tools as views (fits and branch labels are HTML for now).
 3. **View chrome:** main's "?" for help, an optional hover box; the status bar goes.
 
 ## Next
 
+- **Diff view:** an element's settings against its spec or the defaults, side by side or inline, colour-marked; after per-node label styling ([ui](design/ui.md#the-context-menu)).
 - **Text on a stem:** a single-branch tree's length against its text's: a title, or notes wrapped in the branch's room; whichever binds is attended, a long title pushing the tree along rather than leaving for the top-left ([ui](design/ui.md#lengths-in-the-page-tree)).
 - **Room a fold frees:** today only flex elements take it, and a column without one leaves it empty; a spike and brainstorm first: sharing it by length, capped at natural height (the favourite), against the active or grown element taking it, maybe as a panes option ([ui](design/ui.md#minimum-size-and-folding)).
 - **Roots on one vertical:** the page gives each strip a root x, its camera fitting round it at its own scale, so forks line up across elements ([ui](design/ui.md#lengths-in-the-page-tree)).
