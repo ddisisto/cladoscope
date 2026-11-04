@@ -36,8 +36,17 @@ export const SPECS: Spec[] = [
     label: 'Button row',
     settings: [
       ['layout/size', 'natural'], ['layout/order', 'insertion'], ['camera/anchor', 'still'], ['camera/follow', 'false'], ['camera/pan', 'false'],
-      ['input/activate', 'true'], ['draw/axis', 'false'], ['draw/cut', 'false'], ['draw/markers', 'false'], ['draw/weight', '2'],
+      ['navigation/idle', 'stay'], ['input/activate', 'true'], ['draw/axis', 'false'], ['draw/cut', 'false'], ['draw/markers', 'false'], ['draw/weight', '2'],
     ],
   },
-  { key: 'buttonColumn', label: 'Button column', base: 'buttonRow', settings: [['layout/orientation', 'right']] },
+  // Choices down a column, plain: fine lines, no clade colours, the ghost showing where a click goes.
+  {
+    key: 'buttonColumn',
+    label: 'Button column',
+    base: 'buttonRow',
+    settings: [
+      ['layout/orientation', 'right'], ['navigation/midBranch', 'true'], ['navigation/idle', 'lock'], ['input/nearest', 'true'], ['input/ghost', 'true'],
+      ['draw/reach', 'tip'], ['draw/weight', '1'], ['appearance/colourClades', 'false'],
+    ],
+  },
 ];

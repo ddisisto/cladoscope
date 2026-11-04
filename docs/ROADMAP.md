@@ -13,6 +13,8 @@ The page as a tree ([ui](design/ui.md#one-focus)):
 
 - **The editor's tools:** save into a spec (saying how many use it) and save as a new one; reset to defaults; go to parent, spec and page tree; setting a pane's volume and spec. Built once in the `context-menu` branch's history.
 - **Context menus off for controls:** a page option for a finished page, leaving a simple tool's controls plain; the data view's grip stays ([ui](design/ui.md#the-context-menu)).
+- **Idle modes:** drop `park` (a view jumping from where it was left; and with items run on arrival, coming back re-runs the last one); `lock` and following choices made elsewhere, quietly (`stay`) or with the focus, maybe as a per-view property rather than an idle one. Lock today refuses the user's own change from a second control of one setting (the editor's panel holding main's bend refuses the dial's): settle that first.
+- **The data view's context menu:** a right-click for its data and axes, keeping the browser's image items (save as, copy) that a canvas's own menu gives.
 - **Items that run on arrival:** an option for a leaf to run as the focus arrives on it (a click, or down after proposing it), independent of how it's drawn, as the demo's context menu does by hand; today `activate` runs a leaf of some length only on a second move down.
 - **Diff view:** an element's settings against its spec or the defaults, side by side or inline, colour-marked; after per-node label styling ([ui](design/ui.md#the-context-menu)).
 - **Text on a stem:** a single-branch tree's length against its text's: a title, or notes wrapped in the branch's room; whichever binds is attended, a long title pushing the tree along rather than leaving for the top-left ([ui](design/ui.md#lengths-in-the-page-tree)).
