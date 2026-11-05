@@ -12,7 +12,7 @@ The page as a tree ([ui](design/ui.md#one-focus)):
 
 ## Next
 
-- **Labels:** branch labels on by default, in lanes; Draw's *Tip labels* becomes *Labels*, for both, with placement and the like as options nested under it, and upright labels for glyphs (a strip's tip labels turn with depth, so arrows would point wrong: the orientation row uses words for now). The demo's *branch labels in lanes* checkbox has gone ahead of it.
+- **Labels:** branch labels on by default, in lanes; Draw's *Tip labels* becomes *Labels*, for both, with placement and the like as options nested under it, and upright labels for glyphs (a strip's tip labels turn with depth, so arrows would point wrong). The demo's *branch labels in lanes* checkbox has gone ahead of it.
 - **Locks across tabs:** a tab whose view holds a lock refuses the settings another tab saves, then saves its own back over them, so a change in one tab is undone; a load from storage should pass the lock, or a refused tab not save.
 - **The editor's tools:** save into a spec (saying how many use it) and save as a new one; reset to defaults; go to parent, spec and page tree; setting a pane's volume and spec. Built once in the `context-menu` branch's history.
 - **A spine drawn but not straightened:** an option for a still, crooked tree with the spine still in the spine colour; the ghost's own layout already draws one while it moves things.

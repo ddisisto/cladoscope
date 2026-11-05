@@ -43,12 +43,12 @@ const memory = () => {
 
 // Every element's settings live in one memory, under its own prefix: the main view, the options
 // panel, the bend dial, the dataset's recipe, and the page's controls (its buttons, the title, the
-// dataset's view, the context menu, the options editor's controls, and the View tools and orientation). Each look is a spec (see specs.ts) with the element's own changes over it,
+// dataset's view, the context menu, the options editor's controls, and the View tools). Each look is a spec (see specs.ts) with the element's own changes over it,
 // and only those changes are saved; the recipe has the demo's defaults instead of a spec.
-const elements = ['main', 'panel', 'dial', 'dataset', 'buttons', 'title', 'datasetView', 'context', 'controls', 'viewTools', 'orientation'] as const;
+const elements = ['main', 'panel', 'dial', 'dataset', 'buttons', 'title', 'datasetView', 'context', 'controls', 'viewTools'] as const;
 type Element = (typeof elements)[number];
 const specs = new Specs(SPECS);
-const specOf: Record<Exclude<Element, 'dataset'>, string> = { main: 'data', panel: 'menu', dial: 'dial', buttons: 'buttonRow', title: 'buttonColumn', datasetView: 'dataMenu', context: 'menu', controls: 'buttonColumn', viewTools: 'menu', orientation: 'buttonRow' };
+const specOf: Record<Exclude<Element, 'dataset'>, string> = { main: 'data', panel: 'menu', dial: 'dial', buttons: 'buttonRow', title: 'buttonColumn', datasetView: 'dataMenu', context: 'menu', controls: 'buttonColumn', viewTools: 'menu' };
 const trees = {
   ...Object.fromEntries(Object.entries(specOf).map(([id, spec]) => [id, optionsTree(id, { specs: specs.list, spec })])),
   dataset: datasetTree,
@@ -198,26 +198,27 @@ const reload = () => {
 // The column: the page's controls as a pane, each at least its minimum, folding to its title when
 // the window is too short for them all (see `panes`). Each look comes from its spec and its own settings.
 // The View tools: main's own settings, their nodes (so their keys, and so the memory, are main's),
-// gathered beside two actions, which run as main's F and 0 do. Orientation is a row of its own
-// (main's tree from that setting, as the dial is), left and up short as in the options tree.
+// gathered beside two actions, which run as main's F and 0 do. Orientation's values run down the
+// tree in the order they point, left and up short, so the wheel lands on right or down.
 const mainNode = (k: string) => trees.main.datum(trees.main.indexOf(k))!;
 const viewTree = fromHierarchy<OptionNode>({
   key: 'tools/view', label: 'View', length: 0, children: [
     { key: 'tools/view/fitFocus', label: 'Fit focus', length: 0 },
     { key: 'tools/view/fitAll', label: 'Fit all', length: 0 },
+    mainNode('main/layout/orientation'),
     { key: 'tools/view/camera', label: 'Camera', children: [mainNode('main/camera/follow'), mainNode('main/camera/anchor')] },
-    { ...mainNode('main/interest/volume'), label: 'Detail' },
+    // Detail as a count of leaves: easier to reckon with than a volume, which stays in the editor.
+    { ...mainNode('main/interest/leaves'), label: 'Detail' },
   ],
 }, { key: (d) => d.key, length: (d) => d.length ?? 1 });
 
 let page!: Cladoscope<OptionNode>, opts!: Cladoscope<OptionNode>, dataset!: Cladoscope<OptionNode>, dial!: Dial;
-let viewTools!: Cladoscope<OptionNode>, orientation!: Cladoscope<OptionNode>;
+let viewTools!: Cladoscope<OptionNode>;
 const column = panes($('column'), {
   layout: 'column',
   children: [
     { id: 'buttons', make: (host) => (page = new Cladoscope<OptionNode>(host, pageTree, { label: optionLabel, title: 'Page' })) },
     { id: 'viewTools', make: (host) => (viewTools = navList(host, viewTree, { memory: settings, title: 'View' })) },
-    { id: 'orientation', length: 2 ** -1.5, make: (host) => (orientation = navList(host, trees.main, { root: 'main/layout/orientation', memory: settings, title: 'Orientation' })) },
     {
       // Tools are short: the page tree's lengths set what folds first, how much shows, and title sizes.
       layout: 'row',
@@ -380,12 +381,11 @@ function resetToSpec(id: Target) {
 bindOptions(page, trees.buttons, settings);
 bindOptions(dataset, trees.datasetView, settings);
 bindOptions(viewTools, trees.viewTools, settings);
-bindOptions(orientation, trees.orientation, settings);
 bindOptions(dial.view, trees.dial, settings);
 const panelBinding = bindOptions(opts, trees.panel, settings);
 for (const v of [showView, pinView]) bindOptions(v, trees.controls, settings);
 bindOptions(contextView, trees.context, settings);
-for (const v of [page, dataset, viewTools, orientation, opts, showView, pinView, contextView]) focus.add(v);
+for (const v of [page, dataset, viewTools, opts, showView, pinView, contextView]) focus.add(v);
 page.on('activate', (e) => ACTIONS[String(pageTree.key(e.node)).slice('page/'.length) as keyof typeof ACTIONS]?.[1]());
 // An item runs as the focus arrives on it, by a click or by down after proposing it, as a menu's
 // items do, rather than on a second move down as `activate` runs a leaf of some length.
@@ -421,7 +421,7 @@ dataset.on('activate', () => {
   reload();
 });
 // Handy from the console.
-Object.assign(window, { view, opts, page, settings, focus, dialView: dial.view, dataset, datasetMenu, viewTools, orientation, column, editor, editorPane, contextMenu, contextView });
+Object.assign(window, { view, opts, page, settings, focus, dialView: dial.view, dataset, datasetMenu, viewTools, column, editor, editorPane, contextMenu, contextView });
 
 // F and 0 are the page's: they fit main wherever the keyboard focus is, ahead of the element there.
 window.addEventListener('keydown', (e) => {
@@ -454,7 +454,6 @@ const TARGETS: Record<Target, { label: string; el: () => HTMLElement; view: () =
   datasetView: { label: 'Dataset', el: () => datasetMenu.box, view: () => dataset },
   dial: { label: 'Bend dial', el: () => box('dial'), view: () => dial.view },
   viewTools: { label: 'View', el: () => box('viewTools'), view: () => viewTools },
-  orientation: { label: 'Orientation', el: () => box('orientation'), view: () => orientation },
   panel: { label: 'The options panel', el: () => editor.box, view: () => opts },
   context: { label: 'This menu', el: () => contextMenu.box, view: () => contextView },
   controls: { label: 'Editor controls', el: () => editor.box, view: () => showView },
@@ -492,7 +491,7 @@ function edit(id: Target) {
 // The data view's menu is behind its grip, its right-click kept for the data; the controls' is a
 // right-click away, with no handle, for whoever looks for it.
 grip($('stage'), { open: (at) => openMenu('main', at), rightClick: false });
-for (const id of ['title', 'buttons', 'datasetView', 'viewTools', 'orientation', 'dial', 'context'] as const) grip(TARGETS[id].el(), { open: (at) => openMenu(id, at), handle: false });
+for (const id of ['title', 'buttons', 'datasetView', 'viewTools', 'dial', 'context'] as const) grip(TARGETS[id].el(), { open: (at) => openMenu(id, at), handle: false });
 for (const id of ['show', 'pin']) grip(box(id), { open: (at) => openMenu('controls', at), handle: false });
 
 view.canvas.focus();
