@@ -35,6 +35,8 @@ describe('options tree', () => {
     expect(lengths('main/grid/grid').filter(([, l]) => (l as number) < L * L - 1e-9).map(([v]) => v)).toEqual([0.01]);
     // Volume: whole 12 dB steps longest, then 6, then 3.
     expect(lengths('main/interest/volume').filter(([, l]) => l === 1).map(([v]) => v)).toEqual([-Infinity, -96, -84, -72, -60, -48, -36, -24, -12, 0]);
+    // Orientation in the order the values point, the rarely wanted left and up short.
+    expect(lengths('main/layout/orientation')).toEqual([['left', L], ['right', 1], ['up', L], ['down', 1]].map(([v, l]) => [v, expect.closeTo(l as number, 12)]));
     // Settings without steps keep unit lengths.
     expect(t.children(t.indexOf('main/draw/lines')).map((c) => t.length(c))).toEqual([1, 1, 1]);
   });

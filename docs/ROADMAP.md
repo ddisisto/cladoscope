@@ -12,6 +12,7 @@ The page as a tree ([ui](design/ui.md#one-focus)):
 
 ## Next
 
+- **Labels:** branch labels on by default, in lanes; Draw's *Tip labels* becomes *Labels*, for both, with placement and the like as options nested under it. The demo's *branch labels in lanes* checkbox has gone ahead of it.
 - **Locks across tabs:** a tab whose view holds a lock refuses the settings another tab saves, then saves its own back over them, so a change in one tab is undone; a load from storage should pass the lock, or a refused tab not save.
 - **The editor's tools:** save into a spec (saying how many use it) and save as a new one; reset to defaults; go to parent, spec and page tree; setting a pane's volume and spec. Built once in the `context-menu` branch's history.
 - **A spine drawn but not straightened:** an option for a still, crooked tree with the spine still in the spine colour; the ghost's own layout already draws one while it moves things.
@@ -31,6 +32,7 @@ The page as a tree ([ui](design/ui.md#one-focus)):
 
 ## Later
 
+- **Specs across the page:** every spec side by side, and the page tree showing which elements use each; until then, looks are tuned in chat.
 - **This page as data:** the page's own description as a dataset shape, a snapshot in main with its own memory ([ui](design/ui.md#the-page)).
 - **Detail against expand-to-depth:** the interest volume beside the usual way of opening a tree level by level, on the same data.
 - **Use-case demos** in the [vision](vision.md)'s directions: low priority; each step widens what they can be.
