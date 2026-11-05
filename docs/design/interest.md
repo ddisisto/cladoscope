@@ -25,6 +25,7 @@ The cut that folds away detail far from the focus, with one control: a volume in
 - The room is the box the page gives: a natural size's `max-height`, or the container. With natural size and no cap everything fits, so the volume is as set. A new room (a resize) fits again.
 - While the pointer is over the view, the fitted volume only falls (more detail) where it still fits, and never rises, so nothing folds away under the pointer; it settles when the pointer leaves, as natural size does.
 - `fittedVolume` reports the volume in use.
+- **A count of leaves** (`leaves: n`): the same search, the room n tips rather than the box's slots, so it's the same wherever the camera is; with `fit` too, whichever leaves fewer. It doesn't hold while pointed at: the pointer is where navigating happens, and a held volume would let the count creep past n. The kept nodes can pass a small count.
 - Strips only; a bent view uses its volume as set.
 
 ## Haze

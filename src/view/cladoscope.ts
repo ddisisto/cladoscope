@@ -722,7 +722,7 @@ export class Cladoscope<T = unknown> {
       this.setGhost(-1);
       if (from) this.focusOn(from.focus, { at: from.at });
     }
-    if (!this.atFit) this.follow();
+    if (!this.atFit || this.opts.follow === 'fit') this.follow();
   }
 
   // Hover, and the ghost, for what is under the pointer now.
@@ -1170,7 +1170,7 @@ export class Cladoscope<T = unknown> {
     if (this.laidOut !== this.simplified_ || ghosted || this.nav.spine !== this.layout_.spine || this.nav.proposal !== this.layout_.proposed) this.relayout(true);
     else this.retargetLens(true);
     // The camera holds still under a dragged focus, so the pointer stays where it points.
-    if (!this.atFit && !this.dragFrom) this.follow();
+    if ((!this.atFit || this.opts.follow === 'fit') && !this.dragFrom) this.follow();
     this.busy(this.span || this.duration);
     this.span = 0;
     this.afterChange();
@@ -1214,9 +1214,10 @@ export class Cladoscope<T = unknown> {
     return projectionFor(this.camTo, this.targetShape(), this.anchor()).point(this.xTo[f]!, this.nav.focusDistance);
   }
 
-  // Pan so the focus is on screen, if it would leave it. A fixed spine only pans along the depth axis.
+  // Pan so the focus is on screen, if it would leave it, or fit it. A fixed spine only pans along the depth axis.
   private follow(): void {
     if (this.opts.follow === false) return;
+    if (this.opts.follow === 'fit') return this.fitFocus();
     const pos = this.focusScreen();
     if (!pos) return;
     const [x, y] = pos, fr = this.frame(), o = this.opts.orientation ?? 'down';

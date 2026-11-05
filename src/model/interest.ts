@@ -27,6 +27,11 @@ export interface InterestOptions {
    * scale; `volume` is then the most detail allowed. See `fitVolume`.
    */
   fit?: boolean;
+  /**
+   * Raise the volume until at most this many tips show (Infinity, or left out, for no limit); with
+   * `fit` too, whichever leaves fewer. The kept nodes always show, so a small count can be passed.
+   */
+  leaves?: number;
 }
 
 const DEFAULT_FALLOFF = 6;

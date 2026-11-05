@@ -113,7 +113,8 @@ const TOP: { [K in keyof Top]-?: (Spec<Top>[K] & { group: Group }) | null } = {
   ghost: { group: 'input', ...toggle('Ghost spine on hover', false) },
   activate: { group: 'input', ...toggle('Down runs actions', false) },
   anchor: { group: 'camera', ...radio('Anchor', ['spine', 'fill', 'free', 'still'], 'spine') },
-  follow: { group: 'camera', ...toggle('Follow focus', true) },
+  // Pan, off or fit: true and false keep their keys from when it was a toggle.
+  follow: { group: 'camera', label: 'Follow focus', control: 'radio', values: [true, false, 'fit'], default: true, format: (v) => (v === 'fit' ? 'fit' : v ? 'pan' : 'off') },
   pan: { group: 'camera', ...toggle('Pan and zoom', true) },
   panAcross: { group: 'camera', ...toggle('Pan across', false) },
   grid: { group: 'grid', label: 'Spacing', control: 'slider', values: [0, 0.01, 0.02, 0.025, 0.05, 0.1, 0.125, 0.2, 0.25, 0.5], tier: byList([0, 0.25, 0.5], [0.1, 0.125, 0.2], [0.02, 0.025, 0.05]), default: 0, format: (v) => (v ? `${v * 100}%` : 'auto'), relative: true },
@@ -156,6 +157,8 @@ const INTEREST: Spec<InterestOptions> = {
   // A fixed part of the decay, so one volume is the only thing to set.
   falloff: null,
   fit: toggle('Fit to view', false),
+  // Powers of ten full length, the steps between a tier shorter.
+  leaves: { label: 'Leaves', control: 'slider', values: [10, 20, 50, 100, 200, 500, 1000, Infinity], tier: (v) => (v === Infinity ? 0 : byList([10, 100, 1000])(v)), default: Infinity, format: (v) => (v === Infinity ? 'all' : String(v)) },
 };
 
 const DRAW: Spec<DrawOptions> = {

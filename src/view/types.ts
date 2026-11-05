@@ -163,8 +163,12 @@ export interface CladoscopeOptions<T> {
    * The spine then stays wherever it is dragged to. A free camera always pans.
    */
   panAcross?: boolean;
-  /** After a move, pan to keep the focus in view. Defaults to true; off, the camera stays put unless fitting. */
-  follow?: boolean;
+  /**
+   * After a move, pan to keep the focus in view (true, the default); `fit`: fit the focus and
+   * everything below it, as F does, after every move, from a fitted whole tree too; off, the camera
+   * stays put unless fitting.
+   */
+  follow?: boolean | 'fit';
   /** Drag, wheel scroll and pinch pan and zoom the camera. Defaults to true. */
   pan?: boolean;
   /** Arrow keys (following the orientation), Home, F (fit focus) and 0 (fit all) on the focused canvas. Defaults to true. */

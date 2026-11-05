@@ -10,10 +10,10 @@ import type { Tree } from '../model/tree.js';
 import type { Memory } from '../nav/memory.js';
 import { lensGain, type Lens } from './lens.js';
 
-/** Whether these options cut at all: a volume above -Infinity, or one fitted to the view. */
+/** Whether these options cut at all: a volume above -Infinity, or one fitted to the view or to a count of leaves. */
 export function cutting(interest: InterestOptions | undefined): interest is InterestOptions {
   const v = interest?.volume;
-  return !!interest?.fit || (v !== undefined && v > -Infinity);
+  return !!interest?.fit || (interest?.leaves ?? Infinity) < Infinity || (v !== undefined && v > -Infinity);
 }
 
 export class InterestCut {
@@ -67,7 +67,8 @@ export class InterestCut {
    * The prune for `simplify`: nodes below the volume, as well as whatever
    * `own` prunes. Around the subtree `root` (or the tree's) until aimed.
    * With `fit`, the volume is raised until the shown tree has at most `room`
-   * terminals. Undefined with no cut, leaving `own` alone.
+   * terminals; with `leaves`, at most that many. The hold applies to the room
+   * alone: a count is the same wherever the pointer is. Undefined with no cut, leaving `own` alone.
    */
   prune<T>(ordering: Ordering<T>, interest: InterestOptions | undefined, lens: Lens | undefined, root: number | undefined, own?: (i: number) => boolean, room = Infinity): ((i: number) => boolean) | undefined {
     if (!cutting(interest)) {
@@ -86,6 +87,8 @@ export class InterestCut {
       this.room = room;
       this.floorSlots = terminalsAt(tree, levels, interest.volume, root ?? tree.root, own);
     }
+    const leaves = interest.leaves ?? Infinity;
+    if (leaves < Infinity) volume = Math.max(volume, fitVolume(tree, levels, interest.volume, leaves, root ?? tree.root, own));
     this.volume = volume;
     return own ? (i) => own(i) || levels[i]! < volume : (i) => levels[i]! < volume;
   }

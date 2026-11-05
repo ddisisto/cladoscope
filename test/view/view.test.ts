@@ -528,6 +528,35 @@ describe('interest cut', () => {
     expect(small.fittedVolume).toBeGreaterThanOrEqual(0);
   });
 
+  it('with follow fit, fits the focus after every move, from a fitted whole tree too', async () => {
+    // Both start fitted to the whole tree; the plain one fits by hand, as F would.
+    const cam = (v: object) => (v as { camTo: unknown }).camTo;
+    const fitting = makeView(big, { duration: 0, follow: 'fit' }).view, plain = makeView(big, { duration: 0, follow: false }).view;
+    await settle();
+    for (const d of ['next', 'child', 'next', 'child', 'parent', 'next'] as const) {
+      fitting.move(d);
+      plain.move(d);
+      plain.fitFocus();
+      expect(cam(fitting)).toEqual(cam(plain));
+    }
+  });
+
+  it('cuts to a count of leaves, wherever the camera is and wherever the pointer is', async () => {
+    const shown = (v: { simplified: { terminals: ArrayLike<number> } }) => v.simplified.terminals.length;
+    const { view, canvas } = makeView(big, { orientation: 'right', duration: 0, interest: { volume: -Infinity, leaves: 20 } }, { width: 400, height: 900 });
+    await settle();
+    expect(shown(view)).toBeLessThanOrEqual(20);
+    expect(shown(view)).toBeGreaterThan(10);
+    // Pointed at, moves still keep to the count, rather than only adding detail.
+    pointer.move(canvas, [200, 100]);
+    for (const d of ['next', 'child', 'next', 'child', 'parent', 'parent', 'next', 'child'] as const) {
+      view.move(d);
+      expect(shown(view)).toBeLessThanOrEqual(20);
+    }
+    view.setOptions({ interest: { volume: -Infinity, leaves: 100 } });
+    expect(shown(view)).toBeGreaterThan(50);
+  });
+
   it('fits a natural height to its cap, and holds while pointed at', async () => {
     const opts = { orientation: 'right' as const, size: 'natural' as const, duration: 0, wrap: true, interest: { volume: -Infinity, fit: true } };
     const { view, canvas } = makeView(big, opts, undefined, { maxHeight: '250px' });
