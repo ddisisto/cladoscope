@@ -22,19 +22,15 @@
       .app.collapsed #title { position: absolute; z-index: 1; margin: 8px 10px; }
       /* Page controls sit on the page: no box, and a transparent background. */
       /* Page controls sit on the page: no box, and a transparent background. */
-      #title, [data-element="buttons"] { --cladoscope-background: transparent; }
+      #title, [data-element="buttons"], [data-element="orientation"] { --cladoscope-background: transparent; }
       #title { grid-area: title; width: 160px; position: relative; }
       /* The column is a pane (see `panes`): it never scrolls; elements fold to their titles instead. */
       #column { grid-area: column; min-height: 0; }
       [data-layout="column"] { gap: 14px; }
       [data-layout="row"] { gap: 10px; align-items: flex-start; }
-      [data-layout="row"] > [data-element="toolbox"] { flex: 1 1 0; }
       [data-title] { font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); padding: 6px 0 6px 8px; cursor: pointer; }
       /* Popped up while folded: boxed over its neighbours. */
       [data-state="peek"] > [data-host] { --cladoscope-background: var(--panel); background: var(--panel); border-radius: 6px; box-shadow: 0 0 0 1px var(--rule), 0 8px 24px rgb(0 0 0 / .18); }
-      #toolbox { display: flex; flex-direction: column; gap: 6px; }
-      .row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
-      .check { display: flex; align-items: center; gap: 6px; font-size: 13px; }
       select, button { font: inherit; font-size: 13px; color: var(--ink); background: var(--panel); border: 1px solid var(--rule); border-radius: 5px; padding: 5px 9px; }
       button { cursor: pointer; }
       /* The views read --cladoscope-* properties from their containers. */
@@ -89,13 +85,6 @@
         </div>
         <div class="help"><kbd>arrows</kbd> move · <kbd>Home</kbd> root · <kbd>F</kbd> fit focus · <kbd>0</kbd> fit all · click a branch · wheel steps (<kbd>Shift</kbd> sideways) · <kbd>Ctrl</kbd>+wheel zooms · drag pans</div>
       </footer>
-    </div>
-    <!-- Plain HTML parts of the column, moved into its panes by main.ts. -->
-    <div hidden>
-      <div id="toolbox">
-        <div class="row"><button id="fitFocus" type="button">Fit focus</button><button id="fitAll" type="button">Fit all</button></div>
-        <label class="check"><input type="checkbox" id="branchLabels" /> branch labels in lanes</label>
-      </div>
     </div>
     <script type="module" src="./main.ts"></script>
   </body>

@@ -6,13 +6,13 @@ What's next, in order. One line per item, linking to the design docs for detail.
 
 The page as a tree ([ui](design/ui.md#one-focus)):
 
-1. **Toolbox:** View and Lab, a hand-picked part of main's options tree beside Fit focus and Fit all; orientation as left, right, up, down, left and up short; camera follow and anchor; F and 0 always on main ([ui](design/ui.md#the-toolbox)).
+1. **Toolbox:** View is built; Lab next: the dial, ghost, trace and the lens, as a second element ([ui](design/ui.md#the-toolbox)).
 2. **Keys:** Esc back to main once nothing's left to close; show where keys go when the keyboard focus isn't the engaged element, or make it follow the pointer more readily ([ui](design/ui.md#the-toolbox)).
 3. **View chrome:** main's "?" for help, an optional hover box; the status bar goes.
 
 ## Next
 
-- **Labels:** branch labels on by default, in lanes; Draw's *Tip labels* becomes *Labels*, for both, with placement and the like as options nested under it. The demo's *branch labels in lanes* checkbox has gone ahead of it.
+- **Labels:** branch labels on by default, in lanes; Draw's *Tip labels* becomes *Labels*, for both, with placement and the like as options nested under it, and upright labels for glyphs (a strip's tip labels turn with depth, so arrows would point wrong: the orientation row uses words for now). The demo's *branch labels in lanes* checkbox has gone ahead of it.
 - **Locks across tabs:** a tab whose view holds a lock refuses the settings another tab saves, then saves its own back over them, so a change in one tab is undone; a load from storage should pass the lock, or a refused tab not save.
 - **The editor's tools:** save into a spec (saying how many use it) and save as a new one; reset to defaults; go to parent, spec and page tree; setting a pane's volume and spec. Built once in the `context-menu` branch's history.
 - **A spine drawn but not straightened:** an option for a still, crooked tree with the spine still in the spine colour; the ghost's own layout already draws one while it moves things.
