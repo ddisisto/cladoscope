@@ -6,13 +6,13 @@ What's next, in order. One line per item, linking to the design docs for detail.
 
 The page as a tree ([ui](design/ui.md#one-focus)):
 
-1. **Dataset under main's label:** a press on main's title opens the dataset's menu; the column's Dataset goes ([ui](design/ui.md#the-toolbox)).
-2. **Toolbox:** View and Lab, a hand-picked part of main's options tree beside Fit focus and Fit all; orientation as left, right, up, down, left and up short; camera follow and anchor; F and 0 always on main ([ui](design/ui.md#the-toolbox)).
-3. **Keys:** Esc back to main once nothing's left to close; show where keys go when the keyboard focus isn't the engaged element, or make it follow the pointer more readily ([ui](design/ui.md#the-toolbox)).
-4. **View chrome:** main's "?" for help, an optional hover box; the status bar goes.
+1. **Toolbox:** View and Lab, a hand-picked part of main's options tree beside Fit focus and Fit all; orientation as left, right, up, down, left and up short; camera follow and anchor; F and 0 always on main ([ui](design/ui.md#the-toolbox)).
+2. **Keys:** Esc back to main once nothing's left to close; show where keys go when the keyboard focus isn't the engaged element, or make it follow the pointer more readily ([ui](design/ui.md#the-toolbox)).
+3. **View chrome:** main's "?" for help, an optional hover box; the status bar goes.
 
 ## Next
 
+- **Locks across tabs:** a tab whose view holds a lock refuses the settings another tab saves, then saves its own back over them, so a change in one tab is undone; a load from storage should pass the lock, or a refused tab not save.
 - **The editor's tools:** save into a spec (saying how many use it) and save as a new one; reset to defaults; go to parent, spec and page tree; setting a pane's volume and spec. Built once in the `context-menu` branch's history.
 - **A spine drawn but not straightened:** an option for a still, crooked tree with the spine still in the spine colour; the ghost's own layout already draws one while it moves things.
 - **Prune here:** main shows the focus's subtree, the focus a temporary root with a stem, and steps back out to the whole ([ui](design/ui.md#the-toolbox)).

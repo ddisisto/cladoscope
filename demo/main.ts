@@ -1,6 +1,6 @@
 // Bare demo for the view, built on the public API.
 import { Cladoscope, Memory, fromHierarchy, type CladoscopeOptions, type NodeKey, type Tree } from '../src/index.js';
-import { Page, Specs, bindOptions, bindSpec, dial as makeDial, floatingFrame, grip, navList, optionDefaults, optionEntries, optionLabel, optionsTree, panes, popOut, pruneSettings, readOptions, type Dial, type Frame, type OptionNode, type PageView, type PopOut } from '../src/ui/index.js';
+import { Page, Specs, bindOptions, bindSpec, dial as makeDial, floatingFrame, grip, navList, optionDefaults, optionEntries, optionLabel, optionsTree, panes, pruneSettings, readOptions, type Dial, type Frame, type OptionNode, type PageView } from '../src/ui/index.js';
 import { DEFAULTS } from './defaults.js';
 import { SPECS } from './specs.js';
 import { generate, type GenNode, type Shape } from '../test/fixtures/generators.js';
@@ -46,7 +46,7 @@ const memory = () => {
 const elements = ['main', 'panel', 'dial', 'dataset', 'buttons', 'title', 'datasetView', 'context', 'controls'] as const;
 type Element = (typeof elements)[number];
 const specs = new Specs(SPECS);
-const specOf: Record<Exclude<Element, 'dataset'>, string> = { main: 'data', panel: 'menu', dial: 'dial', buttons: 'buttonRow', title: 'buttonColumn', datasetView: 'menu', context: 'menu', controls: 'buttonColumn' };
+const specOf: Record<Exclude<Element, 'dataset'>, string> = { main: 'data', panel: 'menu', dial: 'dial', buttons: 'buttonRow', title: 'buttonColumn', datasetView: 'dataMenu', context: 'menu', controls: 'buttonColumn' };
 const trees = {
   ...Object.fromEntries(Object.entries(specOf).map(([id, spec]) => [id, optionsTree(id, { specs: specs.list, spec })])),
   dataset: datasetTree,
@@ -191,15 +191,12 @@ const reload = () => {
 
 
 // The column: the page's controls as a pane, each at least its minimum, folding to its title when
-// the window is too short for them all (see `panes`). The dataset rests at its minimum and grows
-// over its neighbours while in use. Each look comes from its spec and its own settings.
-let page!: Cladoscope<OptionNode>, opts!: Cladoscope<OptionNode>, dataset!: PopOut<OptionNode>, dial!: Dial;
+// the window is too short for them all (see `panes`). Each look comes from its spec and its own settings.
+let page!: Cladoscope<OptionNode>, opts!: Cladoscope<OptionNode>, dataset!: Cladoscope<OptionNode>, dial!: Dial;
 const column = panes($('column'), {
   layout: 'column',
   children: [
     { id: 'buttons', make: (host) => (page = new Cladoscope<OptionNode>(host, pageTree, { label: optionLabel, title: 'Page' })) },
-    // A control: rests at its natural height, under its minimum, and grows in use.
-    { id: 'dataset', make: (host) => (dataset = popOut(host, (h) => navList(h, datasetTree, { memory: settings, title: 'Dataset' }))).view },
     {
       // Tools are short: the page tree's lengths set what folds first, how much shows, and title sizes.
       layout: 'row',
@@ -211,6 +208,24 @@ const column = panes($('column'), {
     },
   ],
 }, { page: focus });
+
+// The dataset: a menu under main's title, which names the data, so what's shown is chosen from
+// the thing showing it. A press on the title opens it, or closes it again.
+// Whether it was open as the press began: the press itself closes it first, being outside it, so
+// this listens before the frame does.
+let pressed = { x: 0, open: false };
+document.addEventListener('pointerdown', (e) => (pressed = { x: e.clientX, open: datasetMenu.isOpen }), { capture: true });
+const datasetMenu = floatingFrame(document.body, (body) => {
+  const host = document.createElement('div');
+  host.style.position = 'relative';
+  body.append(host);
+  dataset = navList(host, datasetTree, { memory: settings, title: 'Dataset' });
+}, { page: focus, movable: false, resizable: false, height: 'auto', width: 240, dismiss: 'outside' });
+view.on('titlepress', () => {
+  if (pressed.open) return;
+  const r = $('stage').getBoundingClientRect();
+  datasetMenu.open($('stage'), { view, at: { x: pressed.x - 12, y: r.top + view.titleY + 6 } });
+});
 
 // The context menu: a plain menu opened from the grip on any element, or a right-click, of four
 // items: edit its options, copy or paste its config, and reset it to its spec. It's an element
@@ -305,12 +320,12 @@ function resetToSpec(id: Target) {
   status(`${id} reset to its spec`);
 }
 bindOptions(page, trees.buttons, settings);
-bindOptions(dataset.view, trees.datasetView, settings);
+bindOptions(dataset, trees.datasetView, settings);
 bindOptions(dial.view, trees.dial, settings);
 const panelBinding = bindOptions(opts, trees.panel, settings);
 for (const v of [showView, pinView]) bindOptions(v, trees.controls, settings);
 bindOptions(contextView, trees.context, settings);
-for (const v of [page, dataset.view, opts, showView, pinView, contextView]) focus.add(v);
+for (const v of [page, dataset, opts, showView, pinView, contextView]) focus.add(v);
 page.on('activate', (e) => ACTIONS[String(pageTree.key(e.node)).slice('page/'.length) as keyof typeof ACTIONS]?.[1]());
 // An item runs as the focus arrives on it, by a click or by down after proposing it, as a menu's
 // items do, rather than on a second move down as `activate` runs a leaf of some length.
@@ -336,12 +351,12 @@ settings.on('change', () => {
   made = now;
   reload();
 });
-dataset.view.on('activate', () => {
+dataset.on('activate', () => {
   seed++;
   reload();
 });
 // Handy from the console.
-Object.assign(window, { view, opts, page, settings, focus, dialView: dial.view, dataset, column, editor, editorPane, contextMenu, contextView });
+Object.assign(window, { view, opts, page, settings, focus, dialView: dial.view, dataset, datasetMenu, column, editor, editorPane, contextMenu, contextView });
 
 $('branchLabels').addEventListener('change', (e) => {
   const on = (e.target as HTMLInputElement).checked;
@@ -368,7 +383,7 @@ const TARGETS: Record<Target, { label: string; el: () => HTMLElement; view: () =
   main: { label: 'Main view', el: () => $('stage'), view: () => view },
   title: { label: 'Title', el: () => $('title'), view: () => title },
   buttons: { label: 'Page buttons', el: () => box('buttons'), view: () => page },
-  datasetView: { label: 'Dataset', el: () => box('dataset'), view: () => dataset.view },
+  datasetView: { label: 'Dataset', el: () => datasetMenu.box, view: () => dataset },
   dial: { label: 'Bend dial', el: () => box('dial'), view: () => dial.view },
   panel: { label: 'The options panel', el: () => editor.box, view: () => opts },
   context: { label: 'This menu', el: () => contextMenu.box, view: () => contextView },

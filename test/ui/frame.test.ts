@@ -119,6 +119,21 @@ describe('floatingFrame', () => {
     expect(f.isOpen).toBe(false);
   });
 
+  it('stays open on a press in a frame opened after it, as an editor over the menu it edits', () => {
+    const { target, other, f, doc } = make(), over = floatingFrame(el(1000, 800) as unknown as HTMLElement, () => {}, { dismiss: 'outside' });
+    const menu = floatingFrame(el(1000, 800) as unknown as HTMLElement, () => {}, { dismiss: 'outside' });
+    menu.open(target as unknown as HTMLElement, { at: { x: 10, y: 10 } });
+    over.open(menu.box);
+    doc.dispatch('pointerdown', { target: (over.box as unknown as FakeElement).children[0] });
+    expect([menu.isOpen, over.isOpen]).toEqual([true, true]);
+    // Not the other way round: a press in the menu closes what was opened over it.
+    doc.dispatch('pointerdown', { target: (menu.box as unknown as FakeElement).children[0] });
+    expect([menu.isOpen, over.isOpen]).toEqual([true, false]);
+    f.open(target as unknown as HTMLElement);
+    doc.dispatch('pointerdown', { target: other });
+    expect([menu.isOpen, f.isOpen]).toEqual([false, false]);
+  });
+
   it('as a menu: no grip, opened at a point, sized by its content', () => {
     // The fake DOM sizes a box without a height of its own as its parent: a short one.
     const container = el(1000, 100), target = el();

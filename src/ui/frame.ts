@@ -96,7 +96,8 @@ export interface FrameOptions {
   resizable?: boolean;
   /**
    * What closes it: a press or focus anywhere but the frame and its target (`away`, the default),
-   * or anything outside the frame itself, a wheel too (`outside`: a menu's).
+   * or anything outside the frame itself, a wheel too (`outside`: a menu's). Frames opened after it
+   * count as part of it.
    */
   dismiss?: 'away' | 'outside';
   /** A click on its grip: the frame's own menu, at the pointer. */
@@ -243,11 +244,13 @@ export function floatingFrame(container: HTMLElement, make: (body: HTMLElement) 
     box.style.display = 'none';
     emit('close', t);
   };
-  // Anywhere but the frame and its target closes it (or anywhere but the frame), unless pinned.
+  // Anywhere but the frame and its target closes it (or anywhere but the frame), unless pinned. A
+  // frame opened after it counts as its own: an editor over the menu it's editing.
   const outside = options.dismiss === 'outside';
   const away = (e: Event) => {
     const n = e.target as Node | null;
     if (!target || pinned || !n || box.contains(n) || (!outside && target.contains(n))) return;
+    if (opened.slice(opened.indexOf(box) + 1).some((b) => b.contains(n))) return;
     close();
   };
   document.addEventListener('pointerdown', away, { signal, capture: true });

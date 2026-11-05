@@ -28,6 +28,8 @@ const MENU = fromDefaults('panel', 'menu', 'Menu');
 export const SPECS: Spec[] = [
   fromDefaults('main', 'data', 'Data view'),
   MENU,
+  // A menu in the data's place: the data view's clade colours and weight, so it's known by its look.
+  { key: 'dataMenu', label: 'Data menu', base: 'menu', settings: [['appearance/colourClades', 'true'], ['draw/weight', '2']] },
   // A menu in all but its look (see ui.md, Templates): its changes over Menu.
   overSpec(MENU, 'dial', 'dial', 'Dial'),
   // Buttons at their natural size, still, with nothing but the tree drawn.
