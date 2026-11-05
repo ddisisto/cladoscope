@@ -180,6 +180,21 @@ describe('panes', () => {
     expect(canvas.getBoundingClientRect().top + view.titleY - box.getBoundingClientRect().top).toBeCloseTo(8 + 10.5 / 2, 0);
   });
 
+  it("keep a popped-up element its width, so a row's neighbour stays put under the pointer", async () => {
+    const container = new FakeElement({ width: 300, height: 400 });
+    const p = panes(container as unknown as HTMLElement, { layout: 'row', children: [
+      { id: 'x', make: (host) => new Cladoscope(host, tree(), { title: 'x' }) },
+      { id: 'y', html: new FakeElement() as unknown as HTMLElement },
+    ] });
+    p.fold('x', true);
+    const box = container.children[0]!.children[0] as FakeElement;
+    box.dispatch('pointerenter');
+    await settle();
+    expect([box.getAttribute('data-state'), box.style.width]).toEqual(['peek', `${box.offsetWidth}px`]);
+    box.dispatch('pointerleave');
+    expect([box.getAttribute('data-state'), box.style.width]).toEqual(['folded', '']);
+  });
+
   it('lift a view folded as its column shrinks by where its title settles at its size as folded', async () => {
     const container = new FakeElement({ width: 300, height: 400 });
     let view!: Cladoscope<Node>;

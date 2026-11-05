@@ -12,6 +12,8 @@ The page as a tree ([ui](design/ui.md#one-focus)):
 ## Next
 
 - **The editor's tools:** save into a spec (saying how many use it) and save as a new one; reset to defaults; go to parent, spec and page tree; setting a pane's volume and spec. Built once in the `context-menu` branch's history.
+- **Folded titles that don't settle:** a folded element sometimes doesn't come to rest with its spine under its camera, its title out of the folded row; most easily seen in a pop-out folded at the page's first layout in a short window (the dataset's label missing entirely) ([ui](design/ui.md#minimum-size-and-folding)).
+- **A shared ghost:** the pointer on a node in any view shows the ghost in every view of the same memory that has `ghost` on, wherever that node's key is in it, as if pointed at there; read-only, as echoes are.
 - **Context menus off for controls:** a page option for a finished page, leaving a simple tool's controls plain; the data view's grip stays ([ui](design/ui.md#the-context-menu)).
 - **The data view's context menu:** a right-click for its data and axes, keeping the browser's image items (save as, copy) that a canvas's own menu gives.
 - **Items that run on arrival:** an option for a leaf to run as the focus arrives on it (a click, or down after proposing it), independent of how it's drawn, as the demo's context menu does by hand; today `activate` runs a leaf of some length only on a second move down.

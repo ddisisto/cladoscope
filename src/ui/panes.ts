@@ -364,6 +364,9 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
       host.style.minHeight = '';
     }
     const hs = host.style;
+    // Popped up, its host leaves the flow: the box keeps its width, or in a row it would shrink to
+    // nothing and its neighbour slide in under the pointer, which leaves it and folds it again.
+    box.style.width = state === 'peek' ? `${box.offsetWidth}px` : '';
     if (state === 'open') {
       box.style.height = box.style.overflow = '';
       if (b.frozen) hs.height = '';
