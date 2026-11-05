@@ -6,9 +6,8 @@ What's next, in order. One line per item, linking to the design docs for detail.
 
 The page as a tree ([ui](design/ui.md#one-focus)):
 
-1. **Toolbox:** View is built; Lab next: the dial, ghost, trace and the lens, as a second element ([ui](design/ui.md#the-toolbox)).
-2. **Keys:** Esc back to main once nothing's left to close; show where keys go when the keyboard focus isn't the engaged element, or make it follow the pointer more readily ([ui](design/ui.md#the-toolbox)).
-3. **View chrome:** main's "?" for help, an optional hover box; the status bar goes.
+1. **Keys:** Esc back to main once nothing's left to close; show where keys go when the keyboard focus isn't the engaged element, or make it follow the pointer more readily ([ui](design/ui.md#the-toolbox)).
+2. **View chrome:** main's "?" for help, an optional hover box; the status bar goes.
 
 ## Next
 

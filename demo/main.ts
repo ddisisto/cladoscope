@@ -43,12 +43,12 @@ const memory = () => {
 
 // Every element's settings live in one memory, under its own prefix: the main view, the options
 // panel, the bend dial, the dataset's recipe, and the page's controls (its buttons, the title, the
-// dataset's view, the context menu, the options editor's controls, and the View tools). Each look is a spec (see specs.ts) with the element's own changes over it,
+// dataset's view, the context menu, the options editor's controls, and the View and Lab tools). Each look is a spec (see specs.ts) with the element's own changes over it,
 // and only those changes are saved; the recipe has the demo's defaults instead of a spec.
-const elements = ['main', 'panel', 'dial', 'dataset', 'buttons', 'title', 'datasetView', 'context', 'controls', 'viewTools'] as const;
+const elements = ['main', 'panel', 'dial', 'dataset', 'buttons', 'title', 'datasetView', 'context', 'controls', 'viewTools', 'labTools'] as const;
 type Element = (typeof elements)[number];
 const specs = new Specs(SPECS);
-const specOf: Record<Exclude<Element, 'dataset'>, string> = { main: 'data', panel: 'menu', dial: 'dial', buttons: 'buttonRow', title: 'buttonColumn', datasetView: 'dataMenu', context: 'menu', controls: 'buttonColumn', viewTools: 'menu' };
+const specOf: Record<Exclude<Element, 'dataset'>, string> = { main: 'data', panel: 'menu', dial: 'dial', buttons: 'buttonRow', title: 'buttonColumn', datasetView: 'dataMenu', context: 'menu', controls: 'buttonColumn', viewTools: 'menu', labTools: 'menu' };
 const trees = {
   ...Object.fromEntries(Object.entries(specOf).map(([id, spec]) => [id, optionsTree(id, { specs: specs.list, spec })])),
   dataset: datasetTree,
@@ -212,13 +212,24 @@ const viewTree = fromHierarchy<OptionNode>({
   ],
 }, { key: (d) => d.key, length: (d) => d.length ?? 1 });
 
+// The Lab: what this viewer does that others don't, from main's settings in the same way: the
+// ghost, trace and the lens, with the bend's dial below.
+const labTree = fromHierarchy<OptionNode>({
+  key: 'tools/lab', label: 'Lab', length: 0, children: [
+    { ...mainNode('main/input/ghost'), label: 'Ghost' },
+    { ...mainNode('main/navigation/trace'), label: 'Trace' },
+    { ...mainNode('main/lens'), label: 'Lens' },
+  ],
+}, { key: (d) => d.key, length: (d) => d.length ?? 1 });
+
 let page!: Cladoscope<OptionNode>, opts!: Cladoscope<OptionNode>, dataset!: Cladoscope<OptionNode>, dial!: Dial;
-let viewTools!: Cladoscope<OptionNode>;
+let viewTools!: Cladoscope<OptionNode>, labTools!: Cladoscope<OptionNode>;
 const column = panes($('column'), {
   layout: 'column',
   children: [
     { id: 'buttons', make: (host) => (page = new Cladoscope<OptionNode>(host, pageTree, { label: optionLabel, title: 'Page' })) },
     { id: 'viewTools', make: (host) => (viewTools = navList(host, viewTree, { memory: settings, title: 'View' })) },
+    { id: 'labTools', make: (host) => (labTools = navList(host, labTree, { memory: settings, title: 'Lab' })) },
     {
       // Tools are short: the page tree's lengths set what folds first, how much shows, and title sizes.
       layout: 'row',
@@ -381,11 +392,12 @@ function resetToSpec(id: Target) {
 bindOptions(page, trees.buttons, settings);
 bindOptions(dataset, trees.datasetView, settings);
 bindOptions(viewTools, trees.viewTools, settings);
+bindOptions(labTools, trees.labTools, settings);
 bindOptions(dial.view, trees.dial, settings);
 const panelBinding = bindOptions(opts, trees.panel, settings);
 for (const v of [showView, pinView]) bindOptions(v, trees.controls, settings);
 bindOptions(contextView, trees.context, settings);
-for (const v of [page, dataset, viewTools, opts, showView, pinView, contextView]) focus.add(v);
+for (const v of [page, dataset, viewTools, labTools, opts, showView, pinView, contextView]) focus.add(v);
 page.on('activate', (e) => ACTIONS[String(pageTree.key(e.node)).slice('page/'.length) as keyof typeof ACTIONS]?.[1]());
 // An item runs as the focus arrives on it, by a click or by down after proposing it, as a menu's
 // items do, rather than on a second move down as `activate` runs a leaf of some length.
@@ -421,7 +433,7 @@ dataset.on('activate', () => {
   reload();
 });
 // Handy from the console.
-Object.assign(window, { view, opts, page, settings, focus, dialView: dial.view, dataset, datasetMenu, viewTools, column, editor, editorPane, contextMenu, contextView });
+Object.assign(window, { view, opts, page, settings, focus, dialView: dial.view, dataset, datasetMenu, viewTools, labTools, column, editor, editorPane, contextMenu, contextView });
 
 // F and 0 are the page's: they fit main wherever the keyboard focus is, ahead of the element there.
 window.addEventListener('keydown', (e) => {
@@ -454,6 +466,7 @@ const TARGETS: Record<Target, { label: string; el: () => HTMLElement; view: () =
   datasetView: { label: 'Dataset', el: () => datasetMenu.box, view: () => dataset },
   dial: { label: 'Bend dial', el: () => box('dial'), view: () => dial.view },
   viewTools: { label: 'View', el: () => box('viewTools'), view: () => viewTools },
+  labTools: { label: 'Lab', el: () => box('labTools'), view: () => labTools },
   panel: { label: 'The options panel', el: () => editor.box, view: () => opts },
   context: { label: 'This menu', el: () => contextMenu.box, view: () => contextView },
   controls: { label: 'Editor controls', el: () => editor.box, view: () => showView },
@@ -491,7 +504,7 @@ function edit(id: Target) {
 // The data view's menu is behind its grip, its right-click kept for the data; the controls' is a
 // right-click away, with no handle, for whoever looks for it.
 grip($('stage'), { open: (at) => openMenu('main', at), rightClick: false });
-for (const id of ['title', 'buttons', 'datasetView', 'viewTools', 'dial', 'context'] as const) grip(TARGETS[id].el(), { open: (at) => openMenu(id, at), handle: false });
+for (const id of ['title', 'buttons', 'datasetView', 'viewTools', 'labTools', 'dial', 'context'] as const) grip(TARGETS[id].el(), { open: (at) => openMenu(id, at), handle: false });
 for (const id of ['show', 'pin']) grip(box(id), { open: (at) => openMenu('controls', at), handle: false });
 
 view.canvas.focus();
