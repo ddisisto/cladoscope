@@ -14,9 +14,11 @@ let seed = 7;
 const SHAPES: [Shape, string][] = [['bd', 'Birth–death'], ['rates', 'Uneven rates'], ['burst', 'Bursts'], ['comb', 'Comb'], ['nary', 'Wide forks'], ['flat', 'Directory']];
 const LEAVES = [10, 15, 20, 30, 50, 70, 100, 150, 200, 300, 500, 700, 1000, 1500, 2000, 3000, 5000, 7000, 10000];
 const leafTier = (n: number) => ([10, 100, 1000, 10000].includes(n) ? 0 : [20, 50, 200, 500, 2000, 5000].includes(n) ? 1 : 2);
+// Its root has no stem, so it opens downwards from its label (see the dataset's menu below).
 const datasetTree = fromHierarchy<OptionNode>({
   key: 'dataset',
   label: 'Dataset',
+  length: 0,
   children: [
     { key: 'dataset/shape', label: 'Shape', option: 'shape', children: SHAPES.map(([v, label]) => ({ key: `dataset/shape/${v}`, label, value: v, ...(v === 'bd' ? { default: true as const } : {}) })) },
     {
@@ -107,7 +109,8 @@ const libraryDefaults = new Map(elements.flatMap((id) => optionDefaults(trees[id
 const focus = new Page();
 const dataTitle = () => {
   const { shape, leaves } = recipe();
-  return `${SHAPES.find(([v]) => v === shape)?.[1] ?? shape} · ${leaves} leaves`;
+  // The ellipsis says there's more behind it: the dataset's menu.
+  return `${SHAPES.find(([v]) => v === shape)?.[1] ?? shape} · ${leaves} leaves …`;
 };
 const view = new Cladoscope<GenNode>($('stage'), newTree(), { label: (i) => 'n' + i, memory: memory(), title: dataTitle() });
 focus.add(view);
@@ -210,21 +213,59 @@ const column = panes($('column'), {
 }, { page: focus });
 
 // The dataset: a menu under main's title, which names the data, so what's shown is chosen from
-// the thing showing it. A press on the title opens it, or closes it again.
+// the thing showing it. Pointed at, the title becomes the dataset folded over it, its choices
+// rolled up; a click on that (or on main's title, where nothing points, as by touch) pulls the menu
+// down, and another puts it away. Folded, it goes as the pointer leaves.
 // Whether it was open as the press began: the press itself closes it first, being outside it, so
 // this listens before the frame does.
 let pressed = { x: 0, open: false };
 document.addEventListener('pointerdown', (e) => (pressed = { x: e.clientX, open: datasetMenu.isOpen }), { capture: true });
+// The view's host is clipped to its title's row while folded: a natural-sized view sets its own height.
+const datasetClip = document.createElement('div');
 const datasetMenu = floatingFrame(document.body, (body) => {
   const host = document.createElement('div');
   host.style.position = 'relative';
-  body.append(host);
+  datasetClip.style.overflow = 'hidden';
+  datasetClip.append(host);
+  body.append(datasetClip);
   dataset = navList(host, datasetTree, { memory: settings, title: 'Dataset' });
 }, { page: focus, movable: false, resizable: false, height: 'auto', width: 240, dismiss: 'outside' });
+datasetMenu.box.setAttribute('data-dataset', '');
+// The frame's padding: its body's place in it.
+const framePad = () => {
+  const b = datasetMenu.body.getBoundingClientRect(), f = datasetMenu.box.getBoundingClientRect();
+  return { x: b.left - f.left, y: b.top - f.top };
+};
+const foldDataset = (on: boolean) => {
+  dataset.setFolded(on);
+  datasetClip.style.height = on ? `${Math.ceil(2 * dataset.titleY)}px` : '';
+};
+// Folded over main's title, the two titles' lines level and their labels starting together.
+function showDataset() {
+  const place = () => {
+    const t = view.titleBounds, c = view.canvas.getBoundingClientRect(), own = dataset.titleBounds, pad = framePad();
+    if (t) datasetMenu.open($('stage'), { view, at: { x: c.left + t.x0 - pad.x - (own?.x0 ?? 0), y: c.top + (t.y0 + t.y1) / 2 - pad.y - dataset.titleY } });
+  };
+  foldDataset(true);
+  place();
+  // Its own title is where it was last drawn: again once it has been.
+  requestAnimationFrame(() => requestAnimationFrame(() => datasetMenu.isOpen && place()));
+}
+$('stage').addEventListener('pointermove', (e) => {
+  const t = view.titleBounds, c = view.canvas.getBoundingClientRect(), x = e.clientX - c.left, y = e.clientY - c.top;
+  if (!datasetMenu.isOpen && t && x >= t.x0 && x <= t.x1 && y >= t.y0 && y <= t.y1) showDataset();
+});
+datasetMenu.box.addEventListener('pointerleave', () => {
+  if (dataset.folded && datasetMenu.isOpen) datasetMenu.close();
+});
+dataset.on('titlepress', () => {
+  if (dataset.folded) foldDataset(false);
+  else datasetMenu.close();
+});
 view.on('titlepress', () => {
   if (pressed.open) return;
-  const r = $('stage').getBoundingClientRect();
-  datasetMenu.open($('stage'), { view, at: { x: pressed.x - 12, y: r.top + view.titleY + 6 } });
+  showDataset();
+  foldDataset(false);
 });
 
 // The context menu: a plain menu opened from the grip on any element, or a right-click, of four

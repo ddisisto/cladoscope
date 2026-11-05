@@ -313,6 +313,14 @@ export class Cladoscope<T = unknown> {
     return this.label(true).titleY;
   }
 
+  /**
+   * The title's box where it was last drawn, in CSS pixels from the canvas's top-left, or null with
+   * none drawn: for a page to put something over it.
+   */
+  get titleBounds(): Box | null {
+    return this.titleBox && { ...this.titleBox };
+  }
+
   /** How long a transition takes, in milliseconds: `duration`, or 0 with reduced motion. */
   get transitionTime(): number {
     return this.duration;
