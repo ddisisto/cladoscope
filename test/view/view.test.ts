@@ -655,6 +655,28 @@ describe('one focus', () => {
     expect(other.view.active).toBe(true);
   });
 
+  it('splits the keys\' view and the pointer\'s while they differ, until the pointer, a key or a click settles it', async () => {
+    const { page, one, other } = await two(), doc = document as unknown as FakeElement;
+    const keysIn = (c: FakeElement) => doc.dispatch('focusin', { target: c });
+    const split = () => [one.view.split, other.view.split];
+    keysIn(one.canvas);
+    expect(split()).toEqual([false, false]);
+    other.canvas.dispatch('pointerenter');
+    expect([...split(), other.view.active, page.keyboard === one.view]).toEqual([true, true, true, true]);
+    one.canvas.dispatch('pointerenter');
+    expect(split()).toEqual([false, false]);
+    other.canvas.dispatch('pointerenter');
+    one.canvas.dispatch('keydown', { key: 'ArrowRight' });
+    expect([...split(), one.view.active]).toEqual([false, false, true]);
+    other.canvas.dispatch('pointerenter');
+    keysIn(other.canvas);
+    expect(split()).toEqual([false, false]);
+    // Keys going nowhere split nothing.
+    one.canvas.dispatch('pointerenter');
+    doc.dispatch('focusout', { target: other.canvas, relatedTarget: null });
+    expect([...split(), page.keyboard]).toEqual([false, false, null]);
+  });
+
   it('holds a view as if active while another is engaged, until let go', async () => {
     const { page, one, other } = await two();
     other.canvas.dispatch('pointerenter');

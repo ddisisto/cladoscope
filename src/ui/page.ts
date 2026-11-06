@@ -1,7 +1,9 @@
 /**
  * The page's one focus: of the views on a page, the one last engaged by any input is active, and
  * only it draws its spine in the spine colour; the others go idle (see `CladoscopeOptions.idle`).
- * A view can be held as if active while another is (a context menu's target, see `hold`).
+ * A view can be held as if active while another is (a context menu's target, see `hold`). Where
+ * the keyboard focus is in one view and the pointer has engaged another, both are split: drawn
+ * between active and idle, until a click, the pointer going back, or a key settles it.
  */
 
 /** What a page needs of a view: a `Cladoscope` of any data. */
@@ -9,6 +11,10 @@ export interface PageView {
   readonly active: boolean;
   setActive(on: boolean): void;
   on(type: 'engage', fn: () => void): () => void;
+  /** What holds the keyboard focus for it, to tell where keys go. */
+  readonly canvas?: HTMLElement;
+  /** Draw it between active and idle: the keys and the pointer are in different views, this one of them. */
+  setSplit?(on: boolean): void;
 }
 
 export class Page {
@@ -17,6 +23,20 @@ export class Page {
   /** Held views, and how many holds each: it's let go when the last is. */
   private readonly held = new Map<PageView, number>();
   private readonly listeners = new Set<(e: { active: PageView | null }) => void>();
+  /** The view holding the keyboard focus, if any. */
+  private keys: PageView | null = null;
+
+  constructor() {
+    if (typeof document === 'undefined') return;
+    const owner = (n: unknown) => [...this.views.keys()].find((v) => v.canvas && n && v.canvas.contains(n as Node)) ?? null;
+    document.addEventListener('focusin', (e) => this.keysTo(owner(e.target)));
+    document.addEventListener('focusout', (e) => (e as FocusEvent).relatedTarget === null && this.keysTo(null));
+  }
+
+  /** The view the keys go to: the one holding the keyboard focus, or null. */
+  get keyboard(): PageView | null {
+    return this.keys;
+  }
 
   /** The active view, or null before any is added. */
   get active(): PageView | null {
@@ -42,7 +62,9 @@ export class Page {
     off();
     this.views.delete(view);
     this.held.delete(view);
+    view.setSplit?.(false);
     view.setActive(true);
+    if (this.keys === view) this.keys = null;
     if (this.active_ === view) this.set(null);
   }
 
@@ -89,6 +111,19 @@ export class Page {
 
   private set(view: PageView | null): void {
     this.active_ = view;
+    this.resplit();
     for (const fn of this.listeners) fn({ active: view });
+  }
+
+  private keysTo(view: PageView | null): void {
+    if (view === this.keys) return;
+    this.keys = view;
+    this.resplit();
+  }
+
+  // Split the keyboard's view and the active one while they differ; nothing otherwise.
+  private resplit(): void {
+    const k = this.keys, a = this.active_, split = !!k && !!a && k !== a;
+    for (const v of this.views.keys()) v.setSplit?.(split && (v === k || v === a));
   }
 }

@@ -172,6 +172,7 @@ export class Cladoscope<T = unknown> {
   // The page's one focus: whether this is the active element, how present it's drawn (easing
   // between 0 and 1), when the edge glow started, and whether the view is on screen (a lock holds only then).
   private active_ = true;
+  private split_ = false;
   private readonly presence = new Tween<number>(1, (a, b, e) => a + (b - a) * e);
   // How far the title still has to slide between its folded and open places: 1 at the other, 0 landed.
   private readonly slide = new Tween<number>(0, (a, b, e) => a + (b - a) * e);
@@ -296,11 +297,32 @@ export class Cladoscope<T = unknown> {
   setActive(on: boolean): void {
     if (on === this.active_) return;
     this.active_ = on;
-    this.presence.to(on ? 1 : 0, performance.now(), this.duration * 0.4);
+    this.presence.to(this.presenceTarget(), performance.now(), this.duration * 0.4);
     if (!on) this.setGhost(-1);
     this.relock();
     this.kick();
     this.emit('activechange', { active: on });
+  }
+
+  /** Whether the view is split (see `setSplit`). */
+  get split(): boolean {
+    return this.split_;
+  }
+
+  /**
+   * Draw the view halfway between active and idle, or not: a page splits the view holding the
+   * keyboard focus and the one the pointer engaged while they differ (see `Page`). Only the drawing
+   * changes; the active one still acts as active.
+   */
+  setSplit(on: boolean): void {
+    if (on === this.split_) return;
+    this.split_ = on;
+    this.presence.to(this.presenceTarget(), performance.now(), this.duration * 0.4);
+    this.kick();
+  }
+
+  private presenceTarget(): number {
+    return this.split_ ? 0.5 : this.active_ ? 1 : 0;
   }
 
   /**
