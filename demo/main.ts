@@ -437,6 +437,12 @@ window.addEventListener('keydown', (e) => {
   e.preventDefault();
   e.stopPropagation();
 }, { capture: true });
+// Esc, once nothing else has used it (a frame closing, a pane stepping back), takes the keys back to main.
+window.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || e.defaultPrevented || document.activeElement === view.canvas) return;
+  e.preventDefault();
+  view.canvas.focus({ preventScroll: true });
+});
 
 // The title: one action, which shows or hides the column; a narrow window starts without it.
 const app = document.querySelector<HTMLElement>('.app')!;

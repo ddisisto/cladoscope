@@ -36,6 +36,10 @@
       /* The views read --cladoscope-* properties from their containers. */
       .view { --cladoscope-background: var(--panel); position: relative; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
       .view:focus-within { border-color: var(--muted); }
+      /* Keys go where the keyboard focus is: an element without a border of its own gets one while
+         it has it, as main's border brightens, so a key never lands somewhere that looks idle. */
+      :is([data-element], #title):focus-within > :is([data-host], canvas) { box-shadow: 0 0 0 1px var(--muted); border-radius: 6px; }
+      [data-frame]:focus-within { box-shadow: 0 0 0 1px var(--muted), 0 12px 32px rgb(0 0 0 / .25); }
       /* Pop-outs (see `popOut`) blend into the page at rest and are boxed while open. */
       [data-popout] { --cladoscope-background: transparent; border-radius: 6px; overflow: hidden; transition: box-shadow .15s; }
       [data-popout="open"] { --cladoscope-background: var(--panel); box-shadow: 0 0 0 1px var(--rule), 0 8px 24px rgb(0 0 0 / .18); }
