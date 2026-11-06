@@ -4,23 +4,22 @@ What's next, in order. One line per item, linking to the design docs for detail.
 
 ## Now
 
-The page as a tree ([ui](design/ui.md#one-focus)):
+Small items, smallest first, before planning the next major piece (Labels, the likely one):
 
-1. **View chrome:** main's "?" for help, an optional hover box; the status bar goes.
+1. **Locks across tabs:** a tab whose view holds a lock refuses the settings another tab saves, then saves its own back over them, so a change in one tab is undone; a load from storage should pass the lock, or a refused tab not save.
+2. **Items that run on arrival:** an option for a leaf to run as the focus arrives on it (a click, or down after proposing it), independent of how it's drawn, as the demo's context menu does by hand; today `activate` runs a leaf of some length only on a second move down.
+3. **Context menus off for controls:** a page option for a finished page, leaving a simple tool's controls plain; the data view's grip stays ([ui](design/ui.md#the-context-menu)).
+4. **Density:** pixels per slot as a setting, driving both the interest fit's room and a natural size's height, so fewer leaves get more room each; the first piece of Size constraints (Later). After Labels in spirit, but small enough to go first.
+5. **A spine drawn but not straightened:** an option for a still, crooked tree with the spine still in the spine colour; the ghost's own layout already draws one while it moves things.
+6. **Folded titles that don't settle:** a folded element sometimes doesn't come to rest with its spine under its camera, its title out of the folded row; most easily seen in a pop-out folded at the page's first layout in a short window (the dataset's label missing entirely) ([ui](design/ui.md#minimum-size-and-folding)).
 
 ## Next
 
 - **Labels:** branch labels on by default, in lanes; Draw's *Tip labels* becomes *Labels*, for both, with placement and the like as options nested under it, and upright labels for glyphs (a strip's tip labels turn with depth, so arrows would point wrong). The demo's *branch labels in lanes* checkbox has gone ahead of it.
-- **Density:** pixels per slot as a setting, driving both the interest fit's room and a natural size's height, so fewer leaves get more room each; the first piece of Size constraints (Later).
-- **Locks across tabs:** a tab whose view holds a lock refuses the settings another tab saves, then saves its own back over them, so a change in one tab is undone; a load from storage should pass the lock, or a refused tab not save.
 - **The editor's tools:** save into a spec (saying how many use it) and save as a new one; reset to defaults; go to parent, spec and page tree; setting a pane's volume and spec. Built once in the `context-menu` branch's history.
-- **A spine drawn but not straightened:** an option for a still, crooked tree with the spine still in the spine colour; the ghost's own layout already draws one while it moves things.
 - **Prune here:** main shows the focus's subtree, the focus a temporary root with a stem, and steps back out to the whole ([ui](design/ui.md#the-toolbox)).
-- **Folded titles that don't settle:** a folded element sometimes doesn't come to rest with its spine under its camera, its title out of the folded row; most easily seen in a pop-out folded at the page's first layout in a short window (the dataset's label missing entirely) ([ui](design/ui.md#minimum-size-and-folding)).
 - **A shared ghost:** the pointer on a node in any view shows the ghost in every view of the same memory that has `ghost` on, wherever that node's key is in it, as if pointed at there; read-only, as echoes are.
-- **Context menus off for controls:** a page option for a finished page, leaving a simple tool's controls plain; the data view's grip stays ([ui](design/ui.md#the-context-menu)).
 - **The data view's context menu:** a right-click for its data and axes, keeping the browser's image items (save as, copy) that a canvas's own menu gives.
-- **Items that run on arrival:** an option for a leaf to run as the focus arrives on it (a click, or down after proposing it), independent of how it's drawn, as the demo's context menu does by hand; today `activate` runs a leaf of some length only on a second move down.
 - **Diff view:** an element's settings against its spec or the defaults, side by side or inline, colour-marked; after per-node label styling ([ui](design/ui.md#the-context-menu)).
 - **Text on a stem:** a single-branch tree's length against its text's: a title, or notes wrapped in the branch's room; whichever binds is attended, a long title pushing the tree along rather than leaving for the top-left ([ui](design/ui.md#lengths-in-the-page-tree)).
 - **Room a fold frees:** today only flex elements take it, and a column without one leaves it empty; a spike and brainstorm first: sharing it by length, capped at natural height (the favourite), against the active or grown element taking it, maybe as a panes option ([ui](design/ui.md#minimum-size-and-folding)).
@@ -31,6 +30,7 @@ The page as a tree ([ui](design/ui.md#one-focus)):
 
 ## Later
 
+- **View chrome:** main's "?" for help, an optional hover box, the status bar gone; each when something wants its room, not as a goal.
 - **A zoom dial:** the camera's zoom as a setting (it isn't one yet), shown as the page's dial, the one to show off; whether View or Lab need splitting into panes is for then too.
 - **Specs across the page:** every spec side by side, and the page tree showing which elements use each; until then, looks are tuned in chat.
 - **This page as data:** the page's own description as a dataset shape, a snapshot in main with its own memory ([ui](design/ui.md#the-page)).
