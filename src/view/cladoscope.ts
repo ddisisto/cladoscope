@@ -525,20 +525,28 @@ export class Cladoscope<T = unknown> {
 
   // After a move down with `activate`: landing on a zero-length leaf runs it, and the focus goes
   // back to its fork, there being no depth to move into; finding nowhere to go from a leaf runs that.
+  // With `arrive`, landing on any other leaf runs it too.
   private activated(moved: boolean): boolean {
     const n = this.nav, s = this.simplified_, f = n.focus;
     let node = -1;
     if (moved && this.zeroLength(f)) {
       node = f;
       n.focusOn(s.effParent[f]!);
-    } else if (!moved && f >= 0 && this.tree_.isLeaf(f) && n.focusDistance >= s.y[f]!) node = f;
+    } else if (moved ? this.arrives(f) : f >= 0 && this.tree_.isLeaf(f) && n.focusDistance >= s.y[f]!) node = f;
     if (moved) this.navigated();
-    if (node >= 0) {
-      if (this.duration > 0) this.pulse = { node, start: performance.now() };
-      this.kick();
-      this.emit('activate', { node });
-    }
+    if (node >= 0) this.run(node);
     return moved || node >= 0;
+  }
+
+  private run(node: number): void {
+    if (this.duration > 0) this.pulse = { node, start: performance.now() };
+    this.kick();
+    this.emit('activate', { node });
+  }
+
+  // Whether the focus arriving on a node runs it: a leaf, with `activate: 'arrive'`.
+  private arrives(i: number): boolean {
+    return this.opts.activate === 'arrive' && i >= 0 && this.tree_.isLeaf(i);
   }
 
   // A leaf at its fork's depth.
@@ -713,7 +721,10 @@ export class Cladoscope<T = unknown> {
     const hit = this.hitAt(x, y);
     if (!hit) return;
     if (this.opts.activate && this.zeroLength(hit.node)) this.activated(this.nav.focusOn(hit.node) || this.nav.focus === hit.node);
-    else this.focusOn(hit.node, { at: hit.at });
+    else {
+      this.focusOn(hit.node, { at: hit.at });
+      if (this.nav.focus === hit.node && this.arrives(hit.node)) this.run(hit.node);
+    }
   }
 
   // Whether a canvas point is on the focus ring (or the band's width of it, where the band is drawn).

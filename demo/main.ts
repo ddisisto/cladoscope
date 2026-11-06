@@ -48,7 +48,7 @@ const memory = () => {
 const elements = ['main', 'panel', 'dial', 'dataset', 'buttons', 'title', 'datasetView', 'context', 'controls', 'viewTools', 'labTools'] as const;
 type Element = (typeof elements)[number];
 const specs = new Specs(SPECS);
-const specOf: Record<Exclude<Element, 'dataset'>, string> = { main: 'data', panel: 'menu', dial: 'dial', buttons: 'buttonRow', title: 'buttonColumn', datasetView: 'dataMenu', context: 'menu', controls: 'buttonColumn', viewTools: 'menu', labTools: 'menu' };
+const specOf: Record<Exclude<Element, 'dataset'>, string> = { main: 'data', panel: 'menu', dial: 'dial', buttons: 'buttonRow', title: 'buttonColumn', datasetView: 'dataMenu', context: 'contextMenu', controls: 'buttonColumn', viewTools: 'menu', labTools: 'menu' };
 const trees = {
   ...Object.fromEntries(Object.entries(specOf).map(([id, spec]) => [id, optionsTree(id, { specs: specs.list, spec })])),
   dataset: datasetTree,
@@ -393,11 +393,9 @@ for (const v of [showView, pinView]) bindOptions(v, trees.controls, settings);
 bindOptions(contextView, trees.context, settings);
 for (const v of [page, dataset, viewTools, labTools, opts, showView, pinView, contextView]) focus.add(v);
 page.on('activate', (e) => ACTIONS[String(pageTree.key(e.node)).slice('page/'.length) as keyof typeof ACTIONS]?.[1]());
-// An item runs as the focus arrives on it, by a click or by down after proposing it, as a menu's
-// items do, rather than on a second move down as `activate` runs a leaf of some length.
-contextView.on('focuschange', (e) => {
-  if (!contextMenu.isOpen || !contextTree.isLeaf(e.focus)) return;
-  const item = String(contextTree.key(e.focus)).slice('context/'.length) as keyof typeof MENU_ITEMS, id = menuFor;
+contextView.on('activate', (e) => {
+  if (!contextMenu.isOpen) return;
+  const item = String(contextTree.key(e.node)).slice('context/'.length) as keyof typeof MENU_ITEMS, id = menuFor;
   // After the move that brought it there has finished with the spine.
   setTimeout(rest);
   // Editing the menu itself keeps it open, as the editor's target, until the editor closes.

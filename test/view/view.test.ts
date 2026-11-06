@@ -381,6 +381,27 @@ describe('activate', () => {
     expect([name(view.focus), name(view.spine), ran]).toEqual(['go', 'y', ['y']]);
   });
 
+  it('runs any leaf as the focus arrives on it, by down or a click, with arrive, and never sideways', async () => {
+    const { view, canvas, ran } = make({ activate: 'arrive', nearest: true, orientation: 'right' });
+    view.move('next');
+    view.move('next');
+    expect(ran).toEqual([]);
+    view.move('child');
+    expect([name(view.focus), ran]).toEqual(['d', ['d']]);
+    view.focusOn(at('r'));
+    await settle();
+    const [x, y] = onBranch(view, at('d'));
+    pointer.click(canvas, [x, y]);
+    expect([name(view.focus), ran]).toEqual(['d', ['d', 'd']]);
+    // Sideways from leaf to leaf runs nothing.
+    const row = fromHierarchy<N>({ name: 'p', children: [{ name: 'a' }, { name: 'b' }] }, { key: (n) => n.name });
+    const list = makeView(row, { order: 'insertion', activate: 'arrive' }).view, listRan: unknown[] = [];
+    list.on('activate', (e) => listRan.push(e.node));
+    list.focusOn(row.indexOf('a'));
+    list.move('next');
+    expect([row.key(list.focus), listRan]).toEqual(['b', []]);
+  });
+
   it('does nothing of the kind when off: down lands on the leaf, and focusing never runs', () => {
     const { view, ran } = make({ activate: false });
     view.focusOn(at('go'));

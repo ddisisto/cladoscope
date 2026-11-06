@@ -78,9 +78,11 @@ export interface CladoscopeOptions<T> {
    * `activate`: from a leaf, the leaf; at a fork whose down target (or a
    * click) is a zero-length leaf, that leaf, which becomes the spine's end
    * while the focus stays at the fork. For controls, where zero-length
-   * leaves are actions. Off by default.
+   * leaves are actions. `arrive`: as well, any leaf runs as a click or a
+   * move down brings the focus onto it, the focus staying there, as a menu's
+   * items do; it's drawn as a leaf still. Off by default.
    */
-  activate?: boolean;
+  activate?: boolean | 'arrive';
   /** Magnify around the focus along either axis or both, keeping the rest in view. Off by default. */
   lens?: Lens;
   /** Let the focus sit partway up a branch (see `NavigatorOptions.midBranch`). Off by default: every move lands on a node. */

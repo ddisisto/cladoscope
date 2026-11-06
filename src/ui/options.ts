@@ -111,7 +111,7 @@ const TOP: { [K in keyof Top]-?: (Spec<Top>[K] & { group: Group }) | null } = {
   wheel: { group: 'input', ...radio('Wheel', ['scroll', 'navigate', 'zoom'], 'scroll') },
   nearest: { group: 'input', ...toggle('Pick nearest branch', false) },
   ghost: { group: 'input', ...toggle('Ghost spine on hover', false) },
-  activate: { group: 'input', ...toggle('Down runs actions', false) },
+  activate: { group: 'input', label: 'Runs actions', control: 'radio', values: [false, true, 'arrive'], default: false, format: (v) => (v === 'arrive' ? 'on arrival' : v ? 'down' : 'off') },
   anchor: { group: 'camera', ...radio('Anchor', ['spine', 'fill', 'free', 'still'], 'spine') },
   // Pan, off or fit: true and false keep their keys from when it was a toggle.
   follow: { group: 'camera', label: 'Follow focus', control: 'radio', values: [true, false, 'fit'], default: true, format: (v) => (v === 'fit' ? 'fit' : v ? 'pan' : 'off') },

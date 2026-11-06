@@ -30,6 +30,8 @@ export const SPECS: Spec[] = [
   MENU,
   // A menu in the data's place: the data view's clade colours and weight, so it's known by its look.
   { key: 'dataMenu', label: 'Data menu', base: 'menu', settings: [['appearance/colourClades', 'true'], ['draw/weight', '2']] },
+  // A menu whose items run as the focus arrives on them, by a click or by down after proposing one.
+  { key: 'contextMenu', label: 'Context menu', base: 'menu', settings: [['input/activate', 'arrive']] },
   // A menu in all but its look (see ui.md, Templates): its changes over Menu.
   overSpec(MENU, 'dial', 'dial', 'Dial'),
   // Buttons at their natural size, still, with nothing but the tree drawn.
