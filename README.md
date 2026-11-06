@@ -66,6 +66,7 @@ All can be changed later with `view.setOptions({...})`. From `cladoscope/ui`, `o
 | `bend` | 0 is a straight strip, 1 a closed circle. |
 | `depthAxis` | `linear` (default) or `log`, which gives short branches room beside long ones without changing their lengths. |
 | `size` | `container` (default): fill the container. `natural`: set the container's height to what the shown tree needs (20 px a slot, or `slot`'s, 40 px per longest branch along depth), capped by a `max-height`; strips only. |
+| `straight` | Pull the spine straight (the default); `false` holds the tree still in its plain layout, the spine drawn in its colour along its own path, the camera lining up the focus's branch. |
 | `slot` | Pixels a slot along the leaf axis at the natural scale (20 by default): a natural size's height, and the room an interest fit cuts to, so a larger slot keeps fewer leaves, each with more room. |
 | `anchor`, `spineAt`, `spineWidth` | Keep the spine fixed on screen (`spine`, the default), in the middle but moving out near the tree's ends so the view stays full (`fill`), let a strip's content stay put (`free`), or keep the picture `still`; where a fixed spine sits; widen it into a band. |
 | `follow`, `pan`, `panAcross` | Pan to keep the focus in view after a move (`fit`: fit it after every move, as F does); let drag, scroll and pinch move the camera; let a fixed spine be panned across. |

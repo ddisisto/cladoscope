@@ -7,8 +7,7 @@ What's next, in order. One line per item, linking to the design docs for detail.
 Small items, smallest first, before planning the next major piece (Labels, the likely one):
 
 1. **A natural height the page doesn't see:** panes lay out only as the page resizes, so a natural view that grows past its cap (a larger `slot`, a bigger dataset) stays capped until a reload or a resize; the view could say when its natural height changes (an event), and the page lay out again.
-2. **A spine drawn but not straightened:** an option for a still, crooked tree with the spine still in the spine colour; the ghost's own layout already draws one while it moves things.
-3. **Folded titles that don't settle:** a folded element sometimes doesn't come to rest with its spine under its camera, its title out of the folded row; seen in a pop-out folded at the page's first layout in a short window (the column's old dataset, its label missing entirely): to reproduce afresh, the sample page first ([ui](design/ui.md#minimum-size-and-folding)).
+2. **Folded titles that don't settle:** a folded element sometimes doesn't come to rest with its spine under its camera, its title out of the folded row; seen in a pop-out folded at the page's first layout in a short window (the column's old dataset, its label missing entirely): to reproduce afresh, the sample page first ([ui](design/ui.md#minimum-size-and-folding)).
 
 ## Next
 

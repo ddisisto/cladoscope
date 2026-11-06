@@ -812,7 +812,8 @@ function drawTree<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
   if (!sc.folded && sc.hover >= 0 && !sc.button?.(sc.hover)) {
     P.point(x[sc.hover]!, hoverAt, pt);
     c.save();
-    c.globalAlpha = 0.7;
+    // Dim: it sits under the pointer, where the eye already is.
+    c.globalAlpha = 0.4;
     c.fillStyle = th.background;
     c.strokeStyle = th.ink;
     c.lineWidth = 2.5;

@@ -164,6 +164,13 @@ export interface CladoscopeOptions<T> {
    * keeps fewer leaves, each with more room. Defaults to 20.
    */
   slot?: number;
+  /**
+   * Pull the spine straight (the default). `false`: the tree holds still in
+   * its plain layout, whatever the focus, and the spine is drawn in its
+   * colour along its own path; the camera lines up the focus's own branch
+   * where a straight spine would sit.
+   */
+  straight?: boolean;
   /** Where the fixed spine sits, as a fraction of the plot along the leaf axis. Defaults to 0.5. */
   spineAt?: number;
   /**

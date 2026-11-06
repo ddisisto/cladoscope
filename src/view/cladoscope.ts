@@ -471,7 +471,7 @@ export class Cladoscope<T = unknown> {
     if ('wrap' in next && !!next.wrap !== !!prev.wrap) this.nav.setWrap(!!next.wrap);
     // A new orientation turns the whole picture, and a new anchor changes what the camera means,
     // so start again from fitting everything.
-    const refit = (['orientation', 'depthAxis', 'anchor', 'spineAt', 'root', 'stemScale'] as const).some((k) => k in next && next[k] !== prev[k]) || ('draw' in next && (next.draw?.margins !== prev.draw?.margins || next.draw?.tipLabels !== prev.draw?.tipLabels || next.draw?.axis !== prev.draw?.axis));
+    const refit = (['orientation', 'depthAxis', 'anchor', 'spineAt', 'root', 'stemScale', 'straight'] as const).some((k) => k in next && next[k] !== prev[k]) || ('draw' in next && (next.draw?.margins !== prev.draw?.margins || next.draw?.tipLabels !== prev.draw?.tipLabels || next.draw?.axis !== prev.draw?.axis));
     if (refit) this.atFit = true;
     // The grid spacing only changes the drawing, unless forks snap to it.
     const resnap = this.snapSpacing(prev) !== this.snapSpacing(this.opts);
@@ -892,16 +892,23 @@ export class Cladoscope<T = unknown> {
     if (this.ghostEnd >= 0 && !(this.ghostEnd < n && s.navigable(this.ghostEnd))) this.ghostEnd = -1;
     // Under a ghost, the live spine holds its own thread straight from where the two part, so they
     // fork in one place only, whatever the memory or `trace`.
-    const trace = this.opts.trace !== false, live = nav.spine, ord = this.ordering_;
+    const trace = this.opts.trace !== false, live = nav.spine, ord = this.ordering_, straight = this.opts.straight !== false;
     const remembered = this.ghostEnd >= 0 && live >= 0 ? (i: number) => (ord.contains(i, live) ? live : trace ? nav.remembered(i) : -1) : trace ? (i: number) => nav.remembered(i) : null;
-    this.layout_ = layoutSpine(s, {
-      ...(this.ghostEnd >= 0 ? { spine: this.ghostEnd } : this.nav.spine >= 0 ? { spine: this.nav.spine, proposed: this.nav.proposal } : {}),
-      ...(remembered ? { remembered } : {}),
-      ...(this.opts.draw?.lines === 'gutter' ? { place: 'edge' as const } : {}),
-    });
+    const place = this.opts.draw?.lines === 'gutter' ? { place: 'edge' as const } : {};
+    // Not straightened, the tree holds still in its plain layout whatever the spine, which is drawn
+    // along its own crooked path.
+    this.layout_ = !straight
+      ? layoutSpine(s, place)
+      : layoutSpine(s, {
+          ...(this.ghostEnd >= 0 ? { spine: this.ghostEnd } : this.nav.spine >= 0 ? { spine: this.nav.spine, proposed: this.nav.proposal } : {}),
+          ...(remembered ? { remembered } : {}),
+          ...place,
+        });
+    // What the camera lines up: the straight spine, or not straightened, the focus's own branch.
+    const lined = straight ? this.nav.spine : this.nav.focus;
     const to: Scalars = {
       // A ghost leaves the straight column where the live spine put it, so nothing under the pointer moves.
-      centre: this.ghostEnd >= 0 ? this.scTo.centre : this.nav.spine >= 0 && this.anchor() !== 'still' ? this.layout_.x[this.nav.spine]! : this.layout_.width / 2,
+      centre: this.ghostEnd >= 0 ? this.scTo.centre : lined >= 0 && this.anchor() !== 'still' ? this.layout_.x[lined]! : this.layout_.width / 2,
       width: Math.max(this.layout_.width, 1e-9),
       depth: n && s.visDeepest[s.root]! > 0 ? s.visDeepest[s.root]! : 1,
       bend: this.opts.bend ?? 0,
@@ -1233,7 +1240,7 @@ export class Cladoscope<T = unknown> {
     const ghosted = this.ghostEnd >= 0;
     this.ghostEnd = -1;
     this.recut();
-    if (this.laidOut !== this.simplified_ || ghosted || this.nav.spine !== this.layout_.spine || this.nav.proposal !== this.layout_.proposed) this.relayout(true);
+    if (this.laidOut !== this.simplified_ || ghosted || this.nav.spine !== this.layout_.spine || this.nav.proposal !== this.layout_.proposed || this.opts.straight === false) this.relayout(true);
     else this.retargetLens(true);
     // The camera holds still under a dragged focus, so the pointer stays where it points.
     if ((!this.atFit || this.opts.follow === 'fit') && !this.dragFrom) this.follow();

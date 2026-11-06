@@ -414,6 +414,24 @@ describe('activate', () => {
   });
 });
 
+describe('straight', () => {
+  it("off, holds the tree still whatever the focus, and lines up the focus's own branch", async () => {
+    const { view } = makeView(tree, { order: 'insertion', straight: false, trace: true });
+    await settle();
+    const plain = Array.from(view.layout.x);
+    view.focusOn(ix('b'));
+    await settle();
+    expect(Array.from(view.layout.x)).toEqual(plain);
+    // a still sits between b and c, b off the column it would make straightened.
+    expect(view.layout.x[ix('a')]).not.toBe(view.layout.x[ix('b')]);
+    const sc = (v: object) => (v as { scTo: { centre: number } }).scTo.centre;
+    expect(sc(view)).toBe(view.layout.x[ix('b')]);
+    view.move('parent');
+    await settle();
+    expect(sc(view)).toBe(view.layout.x[ix('a')]);
+  });
+});
+
 describe('ghost', () => {
   it('lays out the spine a click would make, without choosing it, and drops it when the pointer leaves', async () => {
     const memory = new Memory();

@@ -97,6 +97,7 @@ const TOP: { [K in keyof Top]-?: (Spec<Top>[K] & { group: Group }) | null } = {
   orientation: { group: 'layout', ...radio('Orientation', ['left', 'right', 'up', 'down'], 'down'), tier: (v) => (v === 'left' || v === 'up' ? 1 : 0) },
   bend: { group: 'layout', label: 'Bend', control: 'slider', values: steps(0, 1, 0.01), tier: byStep(1, 0.25, 0.05), default: 0, format: (v) => (v === 0 ? 'flat' : v === 1 ? 'circle' : fixed2(v)) },
   spineWidth: { group: 'layout', label: 'Spine width', control: 'slider', values: steps(0, 320, 10), tier: byStep(80, 40, 20), default: 0, format: (v) => (v ? `${v}px` : 'line') },
+  straight: { group: 'layout', ...toggle('Straight spine', true) },
   depthAxis: { group: 'layout', ...radio('Depth axis', ['linear', 'log'], 'linear') },
   size: { group: 'layout', ...radio('Size', ['container', 'natural'], 'container') },
   slot: { group: 'layout', label: 'Slot', control: 'slider', values: [12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64], tier: byList([20, 40], [16, 24, 32, 48, 64]), default: 20, format: (v) => `${v}px` },

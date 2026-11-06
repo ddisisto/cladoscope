@@ -11,6 +11,7 @@ order → simplify (with the interest cut) → navigator → `layoutSpine` → w
 `layoutSpine(simplified, { spine, proposed, remembered, place })` places every node along the leaf axis in slot units, slots end to end (width 1 by default); fitting is the view's job.
 
 - Spine nodes sit at the spine's slot; with `remembered` (trace) every node sits on its remembered terminal's slot; others midway across their children. Hidden nodes sit at their visible ancestor; absorbed nodes over their children.
+- **Not straightened** (`straight: false`): the view lays the tree out plain, with no spine and no remembered runs, so the picture holds still whatever the focus, the spine (and the ghost) drawn in their colours along their own crooked paths; the camera lines up the focus's own branch where a straight spine would sit.
 - `place: 'edge'` (gutter) puts each node at the lower edge of its slots (a fork on its first child), so lines run along lane edges and lanes are clear for content.
 - Depth is `Simplified.y`. **No edge or bar ever crosses another**: each node stays within its own leaf range. Tested geometrically across fixtures, random spines, slot widths, prune, combs and subtrees.
 
@@ -59,7 +60,7 @@ A **lane** is a node's own rectangle: its slots across, its branch along depth (
 
 - **Band interior is for content:** with an open band, every line and mark stops at its near edge; the focus is marked on both edges.
 - **What's in play stands out:** lanes and edges are strongest below the focus, or, from a depth tip, across its fork out to the focus's depth (where sideways steps go), and below the node under the pointer; the rest is dimmer.
-- **Hover:** the node under the pointer has its thread to the root highlighted from where a click would put the focus (partway up its branch with `midBranch`, else at the node), and a ring there in ink, the focus ring's size, so a click only turns it the spine's colour. A button (see `activate`) glows instead.
+- **Hover:** the node under the pointer has its thread to the root highlighted from where a click would put the focus (partway up its branch with `midBranch`, else at the node), and a ring there in ink, the focus ring's size, dimmed (it sits under the pointer, where the eye already is), so a click only turns it the spine's colour. A button (see `activate`) glows instead.
 - **Branch labels** (`branchLabel`): beside the line where the lane has room, clipped with an ellipsis at the fork. Spine segments draw theirs centred in the visible part of the band, bold, sized to it.
 - **Buttons:** with `activate`, zero-length leaves' labels are drawn as buttons: upright in every orientation, in an edged box just outward from the tip (so a downward row reads across), lines broken at `\n`, glowing under the pointer and pulsing in the spine colour when run; the last one run is edged in the spine colour. The whole box is a click target, and margins make room for it. A natural height for a tree of only zero-length branches has no depth to show, just the buttons.
 - **Markers:** parent and child as rings in the spine colour, sideways neighbours in the cut colour.
