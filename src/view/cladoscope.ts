@@ -647,7 +647,8 @@ export class Cladoscope<T = unknown> {
         // A cap lowered as the pointer leaves (a pop-out closing) counts in this refit, not another.
         this.maxHeight = this.heightCap();
         this.cut.hold(false);
-        if (this.opts.interest?.fit) this.refit();
+        // Only a new room refits: the pointer going elsewhere (another screen) changes nothing here.
+        if (this.opts.interest?.fit && this.fitRoom() !== this.cut.room) this.refit();
         this.sizeBox(true);
       },
       clicked: (x, y) => this.clickAt(x, y),

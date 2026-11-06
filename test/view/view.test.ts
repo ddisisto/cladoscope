@@ -557,13 +557,13 @@ describe('interest cut', () => {
     expect(shown(view)).toBeGreaterThan(50);
   });
 
-  it('fits a natural height to its cap, and holds while pointed at', async () => {
+  it('fits a natural height to its cap, holds while pointed at, and stays as left', async () => {
     const opts = { orientation: 'right' as const, size: 'natural' as const, duration: 0, wrap: true, interest: { volume: -Infinity, fit: true } };
     const { view, canvas } = makeView(big, opts, undefined, { maxHeight: '250px' });
     await settle();
     expect(view.simplified.terminals.length * 20).toBeLessThanOrEqual(250 - 36 - 14);
     expect(view.simplified.terminals.length).toBeGreaterThan(3);
-    // While pointed at, moves only lower the volume; leaving fits afresh, as a view never pointed at does.
+    // While pointed at, moves only lower the volume; leaving keeps it, and the next move fits afresh, as in a view never pointed at.
     const other = makeView(big, opts, undefined, { maxHeight: '250px' }).view;
     pointer.move(canvas, [200, 100]);
     let held = view.fittedVolume;
@@ -575,6 +575,10 @@ describe('interest cut', () => {
     }
     pointer.leave(canvas);
     await settle();
+    expect(view.fittedVolume).toBe(held);
+    expect(held).toBeLessThan(other.fittedVolume);
+    view.move('parent');
+    other.move('parent');
     expect(view.fittedVolume).toBe(other.fittedVolume);
   });
 

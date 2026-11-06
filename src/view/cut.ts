@@ -56,10 +56,10 @@ export class InterestCut {
 
   /**
    * While held (the pointer is over the view), a fitted volume only falls:
-   * more detail where it fits, nothing folded away. Letting go cuts afresh.
+   * more detail where it fits, nothing folded away. Letting go leaves the cut
+   * as it is, until something else moves it: a move, a new room.
    */
   hold(on: boolean): void {
-    if (this.holding && !on) this.stale = true;
     this.holding = on;
   }
 
