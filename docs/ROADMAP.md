@@ -31,6 +31,7 @@ The page as a tree ([ui](design/ui.md#one-focus)):
 
 ## Later
 
+- **A zoom dial:** the camera's zoom as a setting (it isn't one yet), shown as the page's dial, the one to show off; whether View or Lab need splitting into panes is for then too.
 - **Specs across the page:** every spec side by side, and the page tree showing which elements use each; until then, looks are tuned in chat.
 - **This page as data:** the page's own description as a dataset shape, a snapshot in main with its own memory ([ui](design/ui.md#the-page)).
 - **Detail against expand-to-depth:** the interest volume beside the usual way of opening a tree level by level, on the same data.

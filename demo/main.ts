@@ -1,6 +1,6 @@
 // Bare demo for the view, built on the public API.
 import { Cladoscope, Memory, fromHierarchy, type CladoscopeOptions, type NodeKey, type Tree } from '../src/index.js';
-import { Page, Specs, bindOptions, bindSpec, dial as makeDial, floatingFrame, grip, navList, optionDefaults, optionEntries, optionLabel, optionsTree, panes, pruneSettings, readOptions, type Dial, type Frame, type OptionNode, type PageView } from '../src/ui/index.js';
+import { Page, Specs, bindOptions, bindSpec, floatingFrame, grip, navList, optionDefaults, optionEntries, optionLabel, optionsTree, panes, pruneSettings, readOptions, type Frame, type OptionNode, type PageView } from '../src/ui/index.js';
 import { DEFAULTS } from './defaults.js';
 import { SPECS } from './specs.js';
 import { generate, type GenNode, type Shape } from '../test/fixtures/generators.js';
@@ -42,7 +42,7 @@ const memory = () => {
 };
 
 // Every element's settings live in one memory, under its own prefix: the main view, the options
-// panel, the bend dial, the dataset's recipe, and the page's controls (its buttons, the title, the
+// panel, the bend dial (off the page for now), the dataset's recipe, and the page's controls (its buttons, the title, the
 // dataset's view, the context menu, the options editor's controls, and the View and Lab tools). Each look is a spec (see specs.ts) with the element's own changes over it,
 // and only those changes are saved; the recipe has the demo's defaults instead of a spec.
 const elements = ['main', 'panel', 'dial', 'dataset', 'buttons', 'title', 'datasetView', 'context', 'controls', 'viewTools', 'labTools'] as const;
@@ -213,16 +213,17 @@ const viewTree = fromHierarchy<OptionNode>({
 }, { key: (d) => d.key, length: (d) => d.length ?? 1 });
 
 // The Lab: what this viewer does that others don't, from main's settings in the same way: the
-// ghost, trace and the lens, with the bend's dial below.
+// ghost, trace, the lens and the bend.
 const labTree = fromHierarchy<OptionNode>({
   key: 'tools/lab', label: 'Lab', length: 0, children: [
     { ...mainNode('main/input/ghost'), label: 'Ghost' },
     { ...mainNode('main/navigation/trace'), label: 'Trace' },
     { ...mainNode('main/lens'), label: 'Lens' },
+    mainNode('main/layout/bend'),
   ],
 }, { key: (d) => d.key, length: (d) => d.length ?? 1 });
 
-let page!: Cladoscope<OptionNode>, opts!: Cladoscope<OptionNode>, dataset!: Cladoscope<OptionNode>, dial!: Dial;
+let page!: Cladoscope<OptionNode>, opts!: Cladoscope<OptionNode>, dataset!: Cladoscope<OptionNode>;
 let viewTools!: Cladoscope<OptionNode>, labTools!: Cladoscope<OptionNode>;
 const column = panes($('column'), {
   layout: 'column',
@@ -230,14 +231,6 @@ const column = panes($('column'), {
     { id: 'buttons', make: (host) => (page = new Cladoscope<OptionNode>(host, pageTree, { label: optionLabel, title: 'Page' })) },
     { id: 'viewTools', make: (host) => (viewTools = navList(host, viewTree, { memory: settings, title: 'View' })) },
     { id: 'labTools', make: (host) => (labTools = navList(host, labTree, { memory: settings, title: 'Lab' })) },
-    {
-      // Tools are short: the page tree's lengths set what folds first, how much shows, and title sizes.
-      layout: 'row',
-      length: 2 ** -1.5,
-      children: [
-        { id: 'dial', title: 'Bend', min: 62, make: (host) => (dial = makeDial(host, trees.main, { root: 'main/layout/bend', memory: settings, duration: 260, page: focus })).view },
-      ],
-    },
   ],
 }, { page: focus });
 
@@ -319,7 +312,8 @@ const contextMenu = floatingFrame(document.body, (body) => {
   page: focus, movable: false, resizable: false, height: 'auto', width: 200, dismiss: 'outside',
 });
 // What the menu is open for: an element with an options tree and a spec.
-type Target = Exclude<Element, 'dataset'>;
+// The dial isn't on the page for now; its look stays, as the Dial spec.
+type Target = Exclude<Element, 'dataset' | 'dial'>;
 let menuFor: Target = 'main';
 
 // The options editor, which Edit opens: a floating frame, movable and resizable, holding its target
@@ -393,7 +387,6 @@ bindOptions(page, trees.buttons, settings);
 bindOptions(dataset, trees.datasetView, settings);
 bindOptions(viewTools, trees.viewTools, settings);
 bindOptions(labTools, trees.labTools, settings);
-bindOptions(dial.view, trees.dial, settings);
 const panelBinding = bindOptions(opts, trees.panel, settings);
 for (const v of [showView, pinView]) bindOptions(v, trees.controls, settings);
 bindOptions(contextView, trees.context, settings);
@@ -433,7 +426,7 @@ dataset.on('activate', () => {
   reload();
 });
 // Handy from the console.
-Object.assign(window, { view, opts, page, settings, focus, dialView: dial.view, dataset, datasetMenu, viewTools, labTools, column, editor, editorPane, contextMenu, contextView });
+Object.assign(window, { view, opts, page, settings, focus, dataset, datasetMenu, viewTools, labTools, column, editor, editorPane, contextMenu, contextView });
 
 // F and 0 are the page's: they fit main wherever the keyboard focus is, ahead of the element there.
 window.addEventListener('keydown', (e) => {
@@ -464,7 +457,6 @@ const TARGETS: Record<Target, { label: string; el: () => HTMLElement; view: () =
   title: { label: 'Title', el: () => $('title'), view: () => title },
   buttons: { label: 'Page buttons', el: () => box('buttons'), view: () => page },
   datasetView: { label: 'Dataset', el: () => datasetMenu.box, view: () => dataset },
-  dial: { label: 'Bend dial', el: () => box('dial'), view: () => dial.view },
   viewTools: { label: 'View', el: () => box('viewTools'), view: () => viewTools },
   labTools: { label: 'Lab', el: () => box('labTools'), view: () => labTools },
   panel: { label: 'The options panel', el: () => editor.box, view: () => opts },
@@ -504,7 +496,7 @@ function edit(id: Target) {
 // The data view's menu is behind its grip, its right-click kept for the data; the controls' is a
 // right-click away, with no handle, for whoever looks for it.
 grip($('stage'), { open: (at) => openMenu('main', at), rightClick: false });
-for (const id of ['title', 'buttons', 'datasetView', 'viewTools', 'labTools', 'dial', 'context'] as const) grip(TARGETS[id].el(), { open: (at) => openMenu(id, at), handle: false });
+for (const id of ['title', 'buttons', 'datasetView', 'viewTools', 'labTools', 'context'] as const) grip(TARGETS[id].el(), { open: (at) => openMenu(id, at), handle: false });
 for (const id of ['show', 'pin']) grip(box(id), { open: (at) => openMenu('controls', at), handle: false });
 
 view.canvas.focus();
