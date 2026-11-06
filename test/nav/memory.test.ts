@@ -15,6 +15,10 @@ describe('Memory locks', () => {
     expect([m.get('a'), m.get('c')]).toEqual(['x', undefined]);
     expect(m.restore([['a', 'w']], owner)).toBe(true);
     expect(m.get('a')).toBe('w');
+    // Forced, a write passes every lock, refusing nothing.
+    const before = refused.length;
+    expect(m.restore([['a', 'v']], other, { force: true })).toBe(true);
+    expect([m.get('a'), refused.length]).toEqual(['v', before]);
   });
 
   it("replaces an owner's lock, leaves others' alone, and unlocks", () => {

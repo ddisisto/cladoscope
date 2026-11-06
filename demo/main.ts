@@ -87,7 +87,7 @@ const load = (entries: [NodeKey, NodeKey][], ids: readonly Element[] = elements)
   loading = true;
   for (const id of ids) specBindings[id].load(entries.filter(([k]) => String(k).startsWith(id + '/')));
   // The options editor's own settings (see editorTree).
-  settings.restore(entries.filter(([k]) => String(k).startsWith('editor/')));
+  settings.restore(entries.filter(([k]) => String(k).startsWith('editor/')), undefined, { force: true });
   loading = false;
   save();
 };
@@ -101,7 +101,8 @@ const save = () => {
 };
 load(saved);
 settings.on('change', save);
-// Other tabs of the demo share the settings, so one tab never saves over another's changes.
+// Other tabs of the demo share the settings, loading past this one's locks, so one tab never saves
+// over another's changes.
 window.addEventListener('storage', (e) => {
   if (e.key === STORE && e.newValue) load(read(e.newValue));
 });

@@ -54,7 +54,7 @@ memory.on('change', () => save(memory.snapshot())); // plain [key, end] pairs
 const panel = new Cladoscope(el, settingsTree, { memory });
 ```
 
-Views that share a memory follow each other's choices: when one view chooses inside another's focus, the other's spine moves there, and its focus stays put. A view can show one subtree with `root`; its focus stays inside, and its choices still reach every view above. Sharing a memory needs stable, unique keys (pass `key` to `fromHierarchy` or `fromRows`); the default keys are insertion indices. Keep one memory per tree and pass it with `setTree(tree, { memory })` to switch trees without losing choices. `memory.lock(keys, owner)` makes entries writable only by `owner` (writes naming it as their source), refusing everyone else's with a `refused` event: a read-only tree, or a view holding its path (see `idle`).
+Views that share a memory follow each other's choices: when one view chooses inside another's focus, the other's spine moves there, and its focus stays put. A view can show one subtree with `root`; its focus stays inside, and its choices still reach every view above. Sharing a memory needs stable, unique keys (pass `key` to `fromHierarchy` or `fromRows`); the default keys are insertion indices. Keep one memory per tree and pass it with `setTree(tree, { memory })` to switch trees without losing choices. `memory.lock(keys, owner)` makes entries writable only by `owner` (writes naming it as their source), refusing everyone else's with a `refused` event: a read-only tree, or a view holding its path (see `idle`); `restore(entries, source, { force: true })` passes every lock, as a load or a reset, and a locking view follows it.
 
 ## Options
 

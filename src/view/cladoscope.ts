@@ -415,16 +415,21 @@ export class Cladoscope<T = unknown> {
   // memory now leads from the root, and the focus to the same depth along it. Otherwise, as the
   // navigator follows one, inside the focus.
   private followMemory(keys: Set<NodeKey>): void {
-    const n = this.nav, s = this.simplified_, at = n.focusDistance;
-    if (!this.movedUnder(keys) || n.focus === s.root) {
+    const n = this.nav, at = n.focusDistance, top = this.movedFrom(keys);
+    if (top < 0 || n.focus === this.simplified_.root) {
       n.sync(keys);
       return;
     }
-    n.focusOn(s.root);
+    // From the highest node whose entry moved: the nodes above may be another tree's (a toolbox of
+    // main's settings), their entries never written.
+    n.focusOn(top);
     n.sync();
+    // Cut around the new spine first, so the focus can land on what the old cut hid.
+    this.recut();
+    const s = this.simplified_;
     let node = n.spine;
     while (node !== s.root && s.y[s.effParent[node]!]! >= at) node = s.effParent[node]!;
-    if (node !== s.root) n.focusOn(node, { at: Math.min(at, s.y[node]!) });
+    n.focusOn(node, node === s.root ? {} : { at: Math.min(at, s.y[node]!) });
   }
 
   /** Listen for an event. Returns a function that stops listening. */
@@ -1161,7 +1166,8 @@ export class Cladoscope<T = unknown> {
       // Active, it's the one choosing: it follows only choices inside its focus.
       const idle = this.opts.idle ?? 'follow';
       if (this.active_) this.nav.sync(keys);
-      else if (idle === 'follow') this.followMemory(keys);
+      // A write that passed its lock (a load, or a reset) is followed, the lock moving with it.
+      else if (idle === 'follow' || [...keys].some((k) => this.nav.memory.lockedBy(k) === this.nav)) this.followMemory(keys);
       else if (this.movedUnder(keys)) this.glowStart = performance.now();
       this.recut();
       // Remembered runs may have moved even where the spine has not.
@@ -1173,14 +1179,20 @@ export class Cladoscope<T = unknown> {
 
   // Whether a memory change leads somewhere other than the spine from a node on it, inside the view.
   private movedUnder(keys: Set<NodeKey>): boolean {
+    return this.movedFrom(keys) >= 0;
+  }
+
+  // The highest node on the spine whose entry a memory change moved off it, or -1.
+  private movedFrom(keys: Set<NodeKey>): number {
     const n = this.nav, s = this.simplified_, t = this.tree_, sp = n.spine;
-    if (sp < 0) return false;
+    if (sp < 0) return -1;
     const end = t.key(sp);
+    let top = -1;
     for (let a = s.effParent[sp]!; a >= 0; a = s.effParent[a]!) {
       const k = t.key(a);
-      if (keys.has(k) && n.memory.get(k) !== end) return true;
+      if (keys.has(k) && n.memory.get(k) !== end) top = a;
     }
-    return false;
+    return top;
   }
 
   private navigated(): void {

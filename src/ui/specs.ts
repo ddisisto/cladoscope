@@ -81,7 +81,7 @@ export interface SpecBinding {
   base(): Map<NodeKey, NodeKey>;
   /** The local changes: every setting that differs from `base()`, the spec choice among them. Save these. */
   changes(): [NodeKey, NodeKey][];
-  /** Replace the local changes, as with saved ones: the spec they choose (or the default) and their settings over it. With none, the element resets. */
+  /** Replace the local changes, as with saved ones: the spec they choose (or the default) and their settings over it. With none, the element resets. It passes locks (see `Memory.restore`). */
   load(changes: Iterable<readonly [NodeKey, NodeKey]>): void;
   stop(): void;
 }
@@ -127,7 +127,8 @@ export function bindSpec(tree: Tree<OptionNode>, memory: Memory, specs: Specs, o
     const m = new Map([...entries].filter(valid));
     spec = specOf(m.get(choiceKey) ?? defaults.get(choiceKey));
     base = baseFor(spec);
-    memory.restore([...base].map(([k, v]): [NodeKey, NodeKey] => [k, m.get(k) ?? v]), self);
+    // Past any locks: a load or a reset is the user's own, from wherever.
+    memory.restore([...base].map(([k, v]): [NodeKey, NodeKey] => [k, m.get(k) ?? v]), self, { force: true });
   };
   const rebase = () => load(changes());
 

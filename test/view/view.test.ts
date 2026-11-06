@@ -744,6 +744,34 @@ describe('one focus', () => {
     expect(memory.get('a')).toBe('b');
   });
 
+  it('follows onto a node its cut hid, its focus landing there', async () => {
+    const fan = fromHierarchy<N>({ name: 'f', children: Array.from({ length: 4 }, (_, i) => ({ name: 'g' + i, children: ['a', 'b', 'c'].map((x) => ({ name: `g${i}${x}` })) })) }, { key: (d) => d.name });
+    const memory = new Memory(), page = new Page();
+    const one = makeView(fan, { order: 'insertion', memory }), other = makeView(fan, { order: 'insertion', memory, interest: { volume: -3 } });
+    page.add(one.view);
+    page.add(other.view);
+    await settle();
+    other.canvas.dispatch('pointerenter');
+    other.view.focusOn(fan.indexOf('g0a'));
+    expect(other.view.simplified.navigable(fan.indexOf('g3b'))).toBe(false);
+    one.canvas.dispatch('pointerenter');
+    one.view.focusOn(fan.indexOf('g3b'));
+    await settle();
+    expect([fan.key(other.view.spine), fan.key(other.view.focus)]).toEqual(['g3b', 'g3b']);
+  });
+
+  it('follows a write that passes its lock, as a load does, and locks the new path', async () => {
+    const { one, other } = await two({ idle: 'lock' });
+    const memory = other.view.navigator.memory;
+    other.canvas.dispatch('pointerenter');
+    other.view.focusOn(ix('c'));
+    one.canvas.dispatch('pointerenter');
+    // Only the setting's own entry, as a load writes it: the root's still leads to c.
+    memory.restore([['a', 'b']], undefined, { force: true });
+    await settle();
+    expect([key(other.view.spine), key(other.view.focus), memory.lockedBy('a')]).toEqual(['b', 'b', other.view.navigator]);
+  });
+
   it('locks only while on screen: hidden, it lets go, and shown, takes the lock again', async () => {
     const { one, other } = await two({ idle: 'lock' });
     const memory = other.view.navigator.memory, box = other.view.container as unknown as FakeElement;

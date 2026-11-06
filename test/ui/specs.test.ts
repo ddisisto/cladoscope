@@ -68,6 +68,13 @@ describe('specs', () => {
     expect(readOptions(tree, memory)).toMatchObject({ draw: { weight: 2 }, lens: { depth: 1 } });
     expect(binding.changes()).toEqual([]);
   });
+
+  it('load past a view’s lock, as a reset or another tab’s save is the user’s own', () => {
+    const { tree, memory, binding } = setup();
+    memory.lock(['el/draw/weight'], {});
+    binding.load([['el/draw/weight', 'el/draw/weight/1']]);
+    expect(readOptions(tree, memory).draw?.weight).toBe(1);
+  });
 });
 
 describe('pane specs', () => {

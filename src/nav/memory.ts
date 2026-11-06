@@ -108,13 +108,14 @@ export class Memory {
 
   /**
    * Apply entries (a snapshot, or any list of pairs) over the memory, with
-   * one change event naming `source`. Returns whether anything changed.
+   * one change event naming `source`. Returns whether anything changed. With `force`, it passes
+   * every lock: a load or a reset, not a view's choice (a locking view follows it).
    */
-  restore(entries: Iterable<readonly [NodeKey, NodeKey]>, source?: unknown): boolean {
+  restore(entries: Iterable<readonly [NodeKey, NodeKey]>, source?: unknown, options: { force?: boolean } = {}): boolean {
     const keys: NodeKey[] = [], refused: NodeKey[] = [];
     for (const [k, v] of entries) {
       if (this.m.get(k) === v) continue;
-      if (this.lockedAgainst(k, source)) {
+      if (!options.force && this.lockedAgainst(k, source)) {
         refused.push(k);
         continue;
       }
