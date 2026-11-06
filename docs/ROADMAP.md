@@ -11,7 +11,7 @@ Small items, smallest first, before planning the next major piece (Labels, the l
 3. **Context menus off for controls:** a page option for a finished page, leaving a simple tool's controls plain; the data view's grip stays ([ui](design/ui.md#the-context-menu)).
 4. **Density:** pixels per slot as a setting, driving both the interest fit's room and a natural size's height, so fewer leaves get more room each; the first piece of Size constraints (Later). After Labels in spirit, but small enough to go first.
 5. **A spine drawn but not straightened:** an option for a still, crooked tree with the spine still in the spine colour; the ghost's own layout already draws one while it moves things.
-6. **Folded titles that don't settle:** a folded element sometimes doesn't come to rest with its spine under its camera, its title out of the folded row; most easily seen in a pop-out folded at the page's first layout in a short window (the dataset's label missing entirely) ([ui](design/ui.md#minimum-size-and-folding)).
+6. **Folded titles that don't settle:** a folded element sometimes doesn't come to rest with its spine under its camera, its title out of the folded row; seen in a pop-out folded at the page's first layout in a short window (the column's old dataset, its label missing entirely): to reproduce afresh, the sample page first ([ui](design/ui.md#minimum-size-and-folding)).
 
 ## Next
 
