@@ -429,6 +429,31 @@ describe('ghost', () => {
     expect(view.layout.spine).toBe(ix('r'));
   });
 
+  it('rings where a click would put the focus: partway up a branch along branches, else at the node', async () => {
+    const hoverAt = (v: object) => (v as { hoverAt: number }).hoverAt;
+    for (const midBranch of [true, false]) {
+      const { view, canvas } = makeView(tree, { order: 'insertion', midBranch });
+      await settle();
+      const at = onBranch(view, ix('d'));
+      pointer.move(canvas, at);
+      const ringed = hoverAt(view);
+      // d's branch runs from depth 0 to 3: halfway along it, or at its tip.
+      expect(ringed).toBeCloseTo(midBranch ? 1.5 : 3, 6);
+      pointer.click(canvas, at);
+      expect([key(view.focus), view.navigator.focusDistance]).toEqual(['d', ringed]);
+    }
+  });
+
+  it('keeps the live spine straight from where the two part, without trace too', async () => {
+    const { view, canvas } = makeView(tree, { order: 'insertion', ghost: true, trace: false });
+    view.focusOn(ix('b'));
+    await settle();
+    pointer.move(canvas, onBranch(view, ix('d')));
+    expect(view.layout.spine).toBe(ix('d'));
+    // a, below where they part at the root, sits over b rather than between b and c.
+    expect(view.layout.x[ix('a')]).toBe(view.layout.x[ix('b')]);
+  });
+
   it('becomes the spine on a click, keeping the layout it showed; only the camera follows', async () => {
     const { view, canvas } = makeView(tree, { order: 'insertion', ghost: true });
     await settle();

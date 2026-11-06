@@ -166,7 +166,9 @@ export class Cladoscope<T = unknown> {
   private lastSpine = -1;
   private lastProposal = -1;
   private readonly abort = new AbortController();
+  // The node under the pointer, and where on it a click would put the focus.
   private hover = -1;
+  private hoverAt = 0;
   // Nodes the pointer has passed, oldest first, and when it left each (-1 while it's still there).
   private trail: { node: number; left: number }[] = [];
   // The page's one focus: whether this is the active element, how present it's drawn (easing
@@ -812,7 +814,12 @@ export class Cladoscope<T = unknown> {
   }
 
   private setHover(node: number, at = 0): void {
-    if (node === this.hover) return;
+    const was = this.hoverAt;
+    this.hoverAt = node >= 0 ? this.landing(node, at) : 0;
+    if (node === this.hover) {
+      if (this.hoverAt !== was) this.kick();
+      return;
+    }
     if (this.opts.trails) {
       const now = performance.now(), was = this.trail.find((e) => e.node === this.hover);
       if (was) was.left = now;
@@ -825,6 +832,13 @@ export class Cladoscope<T = unknown> {
     this.canvas.style.cursor = node >= 0 ? 'pointer' : '';
     this.kick();
     this.emit('hover', { node, at });
+  }
+
+  // Where on a node a click at depth `at` puts the focus, as the navigator places it: partway up its
+  // branch with `midBranch`, else at the node.
+  private landing(node: number, at: number): number {
+    const s = this.simplified_, y = s.y[node]!, p = s.effParent[node]!;
+    return this.opts.midBranch && at > (p >= 0 ? s.y[p]! : -Infinity) && at <= y ? at : y;
   }
 
   // Run order, simplify and navigation, then lay out.
@@ -876,9 +890,13 @@ export class Cladoscope<T = unknown> {
     const s = this.simplified_, n = this.tree_.size, nav = this.nav;
     this.laidOut = s;
     if (this.ghostEnd >= 0 && !(this.ghostEnd < n && s.navigable(this.ghostEnd))) this.ghostEnd = -1;
+    // Under a ghost, the live spine holds its own thread straight from where the two part, so they
+    // fork in one place only, whatever the memory or `trace`.
+    const trace = this.opts.trace !== false, live = nav.spine, ord = this.ordering_;
+    const remembered = this.ghostEnd >= 0 && live >= 0 ? (i: number) => (ord.contains(i, live) ? live : trace ? nav.remembered(i) : -1) : trace ? (i: number) => nav.remembered(i) : null;
     this.layout_ = layoutSpine(s, {
       ...(this.ghostEnd >= 0 ? { spine: this.ghostEnd } : this.nav.spine >= 0 ? { spine: this.nav.spine, proposed: this.nav.proposal } : {}),
-      ...(this.opts.trace !== false ? { remembered: (i: number) => nav.remembered(i) } : {}),
+      ...(remembered ? { remembered } : {}),
       ...(this.opts.draw?.lines === 'gutter' ? { place: 'edge' as const } : {}),
     });
     const to: Scalars = {
@@ -1424,6 +1442,7 @@ export class Cladoscope<T = unknown> {
       draw: this.opts.draw ?? {},
       reach: this.reach(),
       hover: this.hover >= 0 && this.hover < tree.size && this.simplified_.navigable(this.hover) ? this.hover : -1,
+      hoverAt: this.hoverAt,
       ghost: this.ghostEnd,
       haze: this.cut.haze,
       ...(this.interested() ? { volume: this.cut.volume } : {}),

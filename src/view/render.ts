@@ -29,8 +29,10 @@ export interface Scene<T> {
   draw: DrawOptions;
   /** Depth tips' lanes run on to, or undefined for their own. */
   reach: number | undefined;
-  /** Node under the pointer, or -1. Its thread to the root is highlighted. */
+  /** Node under the pointer, or -1. Its thread to the root is highlighted, from where a click would put the focus, ringed. */
   hover: number;
+  /** Where on the hovered node a click would put the focus, as a depth. */
+  hoverAt?: number;
   /** The spine end the pointer proposes, or -1: drawn as a spine of its own, with the live spine dimmed. */
   ghost?: number;
   /** What each folded node hides, in dB (see `hiddenLevels`), and the cut's volume: drawn as a haze. */
@@ -506,9 +508,9 @@ function drawTree<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
   const f = nav.focus, fy = nav.focusDistance, ord = s.ordering, lanesMode = draw.lanes ?? 'none';
   const weight = draw.weight ?? 1;
   // What's in play from the focus stands out: what lies below it, or from a depth tip, its fork's
-  // branches that cross the focus's depth (where sideways steps go).
+  // branches that cross the focus's depth (where sideways steps go); and what lies below the pointer.
   const from = s.terminal[f] && s.effParent[f]! >= 0 ? s.effParent[f]! : f;
-  const inPlay = (i: number) => ord.contains(from, i) && s.y[i]! >= fy - 1e-12;
+  const inPlay = (i: number) => (ord.contains(from, i) && s.y[i]! >= fy - 1e-12) || (sc.hover >= 0 && ord.contains(sc.hover, i));
   if (lanesMode !== 'none') {
     const fills = new Map<string, Path2D>(), edges = new Path2D();
     let hovered: Path2D | null = null;
@@ -621,11 +623,12 @@ function drawTree<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
   }
   c.globalAlpha = 1;
 
-  // The hovered node's thread to the root.
+  // The hovered node's thread to the root, from where a click would put the focus.
+  const hoverAt = sc.hover >= 0 ? (sc.hoverAt ?? s.y[sc.hover]!) : 0;
   if (sc.hover >= 0 && lines) {
     const p = new Path2D();
     let a = sc.hover;
-    moveTo(p, x[a]!, s.y[a]!);
+    moveTo(p, x[a]!, hoverAt);
     for (let q = s.effParent[a]!; q >= 0; a = q, q = s.effParent[a]!) {
       lineTo(p, x[a]!, s.y[q]!);
       arcTo(p, s.y[q]!, x[a]!, x[q]!);
@@ -804,6 +807,25 @@ function drawTree<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
   c.restore();
 
   if (draw.tipLabels !== false) drawLabels(c, sc);
+  // Where a click would put the focus: its ring, in ink, which the click turns the spine's colour.
+  // A button runs instead, the focus staying at its fork.
+  if (!sc.folded && sc.hover >= 0 && !sc.button?.(sc.hover)) {
+    P.point(x[sc.hover]!, hoverAt, pt);
+    c.save();
+    c.globalAlpha = 0.7;
+    c.fillStyle = th.background;
+    c.strokeStyle = th.ink;
+    c.lineWidth = 2.5;
+    c.beginPath();
+    c.arc(pt[0], pt[1], 7, 0, Math.PI * 2);
+    c.fill();
+    c.stroke();
+    c.fillStyle = th.ink;
+    c.beginPath();
+    c.arc(pt[0], pt[1], 2.8, 0, Math.PI * 2);
+    c.fill();
+    c.restore();
+  }
   // Folded, the ring is at the title instead.
   if (!sc.folded) focusRing?.();
   if (sc.branchLabel) drawBranchLabels(c, sc, sc.branchLabel);

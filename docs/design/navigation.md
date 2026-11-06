@@ -56,6 +56,6 @@ All step-wise navigation is by hand, in cardinal directions; arrow keys follow t
 `ghost`: hovering lays the tree out for `Navigator.spineFor(node)`, the spine a click would make, read from memory without writing it.
 
 - The straight column and the lens stay where the live layout put them, even with the spine at the root, so slots and depths hold still and only forks slide within their spans: the hover can't chase itself.
-- The live spine keeps its run, dimmed, except where the ghost pulled it away; the ghost is drawn in ink. A click makes it real (colours change, then the camera follows); after any spine change the old spine fades.
+- The live spine keeps its run, dimmed, straight from where the two part down to its end (laid out as remembered, with `trace` or without), so they fork in one place only; the ghost is drawn in ink. A click makes it real (colours change, then the camera follows); after any spine change the old spine fades.
 - It vanishes as soon as the pointer leaves what it shows, and on any other change (options, camera, outside memory changes, a move). While a transition lands no ghost is drawn; once it lands, the pointer is looked under again.
 - The interest cut and the lens are not previewed. The ghost as a full diff is on the roadmap.
