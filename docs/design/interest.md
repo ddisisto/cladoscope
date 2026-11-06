@@ -18,7 +18,7 @@ The cut that folds away detail far from the focus, with one control: a volume in
 
 ## Fitting the volume
 
-`interest: { volume, fit: true }`: the volume is a floor, the most detail allowed, and the view raises it until the shown tree fits its box at the readable scale (20 px a slot, natural size's; see [geometry](geometry.md#camera)).
+`interest: { volume, fit: true }`: the volume is a floor, the most detail allowed, and the view raises it until the shown tree fits its box at the readable scale (20 px a slot, natural size's, or the view's `slot`, so a larger slot keeps fewer leaves, each with more room; see [geometry](geometry.md#camera)).
 
 - For each cut, the slots a volume would leave only grow as it falls, so a search over the distinct levels finds the lowest volume that fits: one sort per recut, O(N log N). Counted without the lens, which shares out the same room rather than adding to it.
 - The kept nodes always show; if they alone don't fit, the view fits its box as usual.

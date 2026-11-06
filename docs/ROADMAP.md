@@ -6,10 +6,9 @@ What's next, in order. One line per item, linking to the design docs for detail.
 
 Small items, smallest first, before planning the next major piece (Labels, the likely one):
 
-1. **Context menus off for controls:** a page option for a finished page, leaving a simple tool's controls plain; the data view's grip stays ([ui](design/ui.md#the-context-menu)).
-2. **Density:** pixels per slot as a setting, driving both the interest fit's room and a natural size's height, so fewer leaves get more room each; the first piece of Size constraints (Later). After Labels in spirit, but small enough to go first.
-3. **A spine drawn but not straightened:** an option for a still, crooked tree with the spine still in the spine colour; the ghost's own layout already draws one while it moves things.
-4. **Folded titles that don't settle:** a folded element sometimes doesn't come to rest with its spine under its camera, its title out of the folded row; seen in a pop-out folded at the page's first layout in a short window (the column's old dataset, its label missing entirely): to reproduce afresh, the sample page first ([ui](design/ui.md#minimum-size-and-folding)).
+1. **A natural height the page doesn't see:** panes lay out only as the page resizes, so a natural view that grows past its cap (a larger `slot`, a bigger dataset) stays capped until a reload or a resize; the view could say when its natural height changes (an event), and the page lay out again.
+2. **A spine drawn but not straightened:** an option for a still, crooked tree with the spine still in the spine colour; the ghost's own layout already draws one while it moves things.
+3. **Folded titles that don't settle:** a folded element sometimes doesn't come to rest with its spine under its camera, its title out of the folded row; seen in a pop-out folded at the page's first layout in a short window (the column's old dataset, its label missing entirely): to reproduce afresh, the sample page first ([ui](design/ui.md#minimum-size-and-folding)).
 
 ## Next
 
@@ -36,7 +35,7 @@ Small items, smallest first, before planning the next major piece (Labels, the l
 - **Use-case demos** in the [vision](vision.md)'s directions: low priority; each step widens what they can be.
 - **Echoes:** another view's spine on the same tree drawn in this one, as the past is (a locked main's spine in a minimap, or in a view of This page), read-only. Waits for a second view of one tree to want it.
 - **Ghost as a full diff:** preview everything a click would change except the camera, old positions in dim red, new in ink; gains substance with the lens and the interest cut ([navigation](design/navigation.md#ghost-spine)).
-- **Size constraints:** text size, pixels per slot and similar as options the layout and camera respect, rather than everything scaling to fit; zoom snapping to the natural scale; natural size for bent views, and under the lens, so the item pointed at is larger than those at the edge.
+- **Size constraints:** text size and similar as options the layout and camera respect (as `slot` is, for pixels per slot), rather than everything scaling to fit; zoom snapping to the natural scale; natural size for bent views, and under the lens, so the item pointed at is larger than those at the edge.
 - **A depth lens centred on the focus** lurches the picture when a click lands deep along a branch; the log axis sidesteps it for dials.
 - **Volume controls:** volume that rises slowly while an element is active and decays when idle; zoom as dials for text size, structural scale and volume, independent or linked. Simple to operate by default, and a mixer for whoever wants one.
 - **Construction lines in bent views:** the title's line on to the root where the view is bent, for completeness ([ui](design/ui.md#the-label-at-the-root)).
@@ -56,6 +55,7 @@ Small items, smallest first, before planning the next major piece (Labels, the l
 
 ## Before release
 
+- **Context menus off for controls:** a page option for a finished page, leaving a simple tool's controls plain, the data view's grip staying ([ui](design/ui.md#the-context-menu)); here unless something else wants the right-click first.
 - Decide the public API (internals such as `composeWarps` are exported today).
 - Versioning and a changelog.
 - Publish to npm; host the demo (`npm run build:demo` builds `dist-demo/`).

@@ -549,6 +549,21 @@ describe('interest cut', () => {
     expect(small.fittedVolume).toBeGreaterThanOrEqual(0);
   });
 
+  it('takes its slot from the option: a fit keeps fewer leaves at a larger one, a natural height grows with it', async () => {
+    const plot = (h: number) => h - 36 - 14, shown = (v: { simplified: { terminals: ArrayLike<number> } }) => v.simplified.terminals.length;
+    const fit = makeView(big, { orientation: 'right', duration: 0, interest: { volume: -Infinity, fit: true } }, { width: 400, height: 900 }).view;
+    await settle();
+    const at20 = shown(fit);
+    fit.setOptions({ slot: 40 });
+    await settle();
+    expect(shown(fit) * 40).toBeLessThanOrEqual(plot(900));
+    expect(shown(fit)).toBeLessThan(at20);
+    const row = fromHierarchy<N>({ name: 'p', children: ['a', 'b', 'c'].map((name) => ({ name })) }, { key: (n) => n.name });
+    const natural = makeView(row, { orientation: 'right', size: 'natural', duration: 0 }).view, h20 = natural.naturalHeight;
+    natural.setOptions({ slot: 40 });
+    expect(natural.naturalHeight - h20).toBe(3 * 20);
+  });
+
   it('with follow fit, fits the focus after every move, from a fitted whole tree too', async () => {
     // Both start fitted to the whole tree; the plain one fits by hand, as F would.
     const cam = (v: object) => (v as { camTo: unknown }).camTo;

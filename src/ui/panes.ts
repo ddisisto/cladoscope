@@ -27,7 +27,7 @@ export interface ViewElement extends Length {
   size?: SizeHint;
   /**
    * Its minimum height in a column, in CSS pixels: below it, it folds to its title. Defaults to its
-   * root's children and three more lanes, at 20 px each, and the title's row.
+   * root's children and three more lanes, at its `slot` (20 px) each, and the title's row.
    */
   min?: number;
   /** Build the view in `host`, the element's box. */
@@ -56,7 +56,7 @@ export type PaneNode = Pane | ViewElement | HtmlElement;
 
 /** What panes need of an element's view: a `Cladoscope` has it all. */
 export interface PaneView {
-  readonly options: { readonly title?: string; readonly size?: string };
+  readonly options: { readonly title?: string; readonly size?: string; readonly slot?: number };
   /** Its height at natural size with no cap (see `Cladoscope.naturalHeight`). */
   readonly naturalHeight?: number;
   /** Its canvas, which may sit offset in the element's box: `titleY` is measured from its top. */
@@ -324,7 +324,7 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
     if ('min' in n && n.min !== undefined) return n.min;
     if (!b.view) return b.box.scrollHeight;
     const v = b.view, s = v.simplified, title = v.options.title ? b.titlePx + 5.5 : 0;
-    return (v.tree.children(s.root).length + EXTRA_LANES) * LANE_PX + title + 16;
+    return (v.tree.children(s.root).length + EXTRA_LANES) * (v.options.slot ?? LANE_PX) + title + 16;
   }
   const folded = (b: Built) => FOLDED_PX + b.titlePx - TITLE_PX;
   // How far a folded view's content is lifted, so its title's line sits in the folded row where a

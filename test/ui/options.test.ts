@@ -44,7 +44,7 @@ describe('options tree', () => {
   it('reads the defaults back as the documented options', () => {
     const t = optionsTree(), m = new Memory(optionDefaults(t));
     expect(readOptions(t, m)).toEqual({
-      orientation: 'down', depthAxis: 'linear', size: 'container', bend: 0, spineWidth: 0, order: 'deepest-first',
+      orientation: 'down', depthAxis: 'linear', size: 'container', slot: 20, bend: 0, spineWidth: 0, order: 'deepest-first',
       anchor: 'spine', follow: true, pan: true, panAcross: false,
       midBranch: false, nearest: false, wrap: false, sideways: 'cut', trace: true, idle: 'follow', ghost: false, activate: false, wheel: 'scroll',
       lens: { depth: 1, leaf: 1, shape: 'clade', centre: 'focus' },

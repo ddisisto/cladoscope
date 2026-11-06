@@ -36,7 +36,7 @@ export type { ActivateEvent, ActiveChangeEvent, ChangeEvent, CladoscopeEvents, C
 
 type Listeners = { [K in keyof CladoscopeEvents]: Set<(e: CladoscopeEvents[K]) => void> };
 
-// The natural scale (see `size`): pixels a slot, and per longest branch.
+// The natural scale (see `size`): pixels a slot unless `slot` says otherwise, and per longest branch.
 const SLOT_PX = 20;
 /** How near the focus ring, in CSS pixels, a press starts dragging the focus. */
 const FOCUS_GRAB_PX = 14;
@@ -268,7 +268,7 @@ export class Cladoscope<T = unknown> {
   get naturalHeight(): number {
     const m = this.margins(), o = this.opts.orientation ?? 'down';
     let plot = this.naturalPlot();
-    if (this.opts.interest?.fit && (o === 'right' || o === 'left')) plot = Math.max(plot, this.cut.floorSlots * SLOT_PX + this.spineGap());
+    if (this.opts.interest?.fit && (o === 'right' || o === 'left')) plot = Math.max(plot, this.cut.floorSlots * this.slotPx + this.spineGap());
     return Math.ceil(plot + m.top + m.bottom);
   }
 
@@ -484,7 +484,9 @@ export class Cladoscope<T = unknown> {
       const now = this.focusScreen()!;
       this.animateCamera({ ...this.camTo, x: this.camTo.x + pinned[0] - now[0], y: this.camTo.y + pinned[1] - now[1] });
     }
-    if ('size' in next || 'label' in next || 'draw' in next || 'title' in next || 'titleSize' in next) this.sizeBox(true);
+    // A new slot is a new room for a fitted cut, and a new natural height.
+    if ('slot' in next && next.slot !== prev.slot && this.opts.interest?.fit) this.refit();
+    if ('size' in next || 'slot' in next || 'label' in next || 'draw' in next || 'title' in next || 'titleSize' in next) this.sizeBox(true);
     this.afterChange();
   }
 
@@ -690,7 +692,7 @@ export class Cladoscope<T = unknown> {
       picks: (x, y) => !!this.hitAt(x, y),
       slotPixels: () => {
         const P = projectionFor(this.shown(), this.currentShape(), this.anchor()), f = this.nav.focus;
-        return f < 0 ? SLOT_PX : P.slotPixelsWarped(P.warpV.map(this.nav.focusDistance)) * P.warpU.slope(this.x[f] ?? 0);
+        return f < 0 ? this.slotPx : P.slotPixelsWarped(P.warpV.map(this.nav.focusDistance)) * P.warpU.slope(this.x[f] ?? 0);
       },
       onFocus: (x, y) => this.onFocusRing(x, y),
       focusDrag: (x, y) => this.dragFocus(x, y),
@@ -1062,7 +1064,7 @@ export class Cladoscope<T = unknown> {
   // The plot's height at the natural scale: the slots stacked, or the depth, whichever runs down.
   private naturalPlot(): number {
     const o = this.opts.orientation ?? 'down';
-    if (o === 'right' || o === 'left') return this.scTo.width * SLOT_PX + this.spineGap();
+    if (o === 'right' || o === 'left') return this.scTo.width * this.slotPx + this.spineGap();
     // A tree of zero-length branches has no depth to give room to: a row of buttons is all labels.
     const s = this.simplified_;
     if (!s || !(s.visDeepest[s.root]! > 0)) return 0;
@@ -1336,13 +1338,17 @@ export class Cladoscope<T = unknown> {
     return Infinity;
   }
 
-  // The slots a fitted volume has room for: the view's extent along the leaf axis at 20 px a slot,
+  private get slotPx(): number {
+    return this.opts.slot ?? SLOT_PX;
+  }
+
+  // The slots a fitted volume has room for: the view's extent along the leaf axis at `slot` px,
   // a natural height's cap rather than its box.
   private fitRoom(): number {
     if (this.scTo.bend >= STRIP) return Infinity;
     const o = this.opts.orientation ?? 'down', m = this.margins();
     const px = o === 'right' || o === 'left' ? (this.natural() ? this.maxHeight : this.height) - m.top - m.bottom : this.width - m.left - m.right;
-    return Math.max(1, Math.floor((px - this.spineGap()) / SLOT_PX));
+    return Math.max(1, Math.floor((px - this.spineGap()) / this.slotPx));
   }
 
   // Cut again for the room there is now.

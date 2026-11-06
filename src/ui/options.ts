@@ -99,6 +99,7 @@ const TOP: { [K in keyof Top]-?: (Spec<Top>[K] & { group: Group }) | null } = {
   spineWidth: { group: 'layout', label: 'Spine width', control: 'slider', values: steps(0, 320, 10), tier: byStep(80, 40, 20), default: 0, format: (v) => (v ? `${v}px` : 'line') },
   depthAxis: { group: 'layout', ...radio('Depth axis', ['linear', 'log'], 'linear') },
   size: { group: 'layout', ...radio('Size', ['container', 'natural'], 'container') },
+  slot: { group: 'layout', label: 'Slot', control: 'slider', values: [12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64], tier: byList([20, 40], [16, 24, 32, 48, 64]), default: 20, format: (v) => `${v}px` },
   order: { group: 'layout', ...radio('Sibling order', ['deepest-first', 'deepest-last', 'largest-first', 'insertion'], 'deepest-first') },
   midBranch: { group: 'navigation', ...toggle('Along branches', false) },
   wrap: { group: 'navigation', ...toggle('Wrap round', false) },

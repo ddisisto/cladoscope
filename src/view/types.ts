@@ -26,7 +26,7 @@ export interface CladoscopeOptions<T> {
    * the focus and the end, and wherever the next sideways move would go
    * without the cut, always stay. A folded fork shows
    * what it hides as a haze, denser the more it hides. With `fit`, the
-   * volume is raised until the shown tree fits the view at 20 px a slot
+   * volume is raised until the shown tree fits the view at `slot` px a slot
    * (see `fittedVolume`). Off when left out, or at a volume of -Infinity
    * without `fit`.
    */
@@ -152,12 +152,18 @@ export interface CladoscopeOptions<T> {
   /**
    * `container` (the default): the view fills its container, whatever its
    * size. `natural`: the view sets its container's height to what the shown
-   * tree needs at a natural scale (20 px a slot along the leaf axis, 40 px
+   * tree needs at a natural scale (`slot` px a slot along the leaf axis, 40 px
    * per longest branch along depth), leaving the width to the page; a
    * `max-height` caps it. While the pointer is over the view it only grows.
    * Strips only: a bent view fills its container.
    */
   size?: 'container' | 'natural';
+  /**
+   * Pixels a slot along the leaf axis at the natural scale: a natural
+   * size's height, and the room an interest fit cuts to, so a larger slot
+   * keeps fewer leaves, each with more room. Defaults to 20.
+   */
+  slot?: number;
   /** Where the fixed spine sits, as a fraction of the plot along the leaf axis. Defaults to 0.5. */
   spineAt?: number;
   /**
