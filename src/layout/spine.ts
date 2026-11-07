@@ -4,10 +4,9 @@
  * Each terminal owns a slot, laid end to end in display order. The spine (the
  * path from the root to its end, a terminal or a fork) is pulled straight:
  * every node on it sits where its end does. Every other node sits where its
- * `remembered` node does, if it has one, else midway across its children. A
- * fork where the spine or a remembered run stops, with nothing chosen below
- * it, sits in the middle gap between its children instead, so no child lies
- * straight below it as if chosen. A node always lies within the span of its
+ * `remembered` node does, if it has one, else midway across its children,
+ * a fork the spine ends at too, so a ghost ending there leaves it where it
+ * was, under the pointer. A node always lies within the span of its
  * own children's positions, so within its own terminals, and sibling spans
  * are disjoint and ordered, so nothing crosses.
  *
@@ -85,16 +84,14 @@ export class Layout<T = unknown> {
     this.onSpine = new Uint8Array(n);
     for (let a = spine; a >= 0; a = tree.parent(a)) this.onSpine[a] = 1;
 
-    // Each fork's remembered node, and the forks where a run stops with nothing chosen below.
-    const rem = new Int32Array(n).fill(-1), stops = new Uint8Array(n);
-    if (spine >= 0 && !s.terminal[spine]) stops[spine] = 1;
+    // Each fork's remembered node.
+    const rem = new Int32Array(n).fill(-1);
     if (opts.remembered) {
       for (let i = 0; i < n; i++) {
         if (s.hidden[i] || s.terminal[i] || s.absorbed[i]) continue;
         const r = opts.remembered(i);
         if (r < 0 || r === i || !s.navigable(r) || !s.ordering.contains(i, r)) continue;
         rem[i] = r;
-        if (!s.terminal[r]) stops[r] = 1;
       }
     }
 
@@ -117,10 +114,7 @@ export class Layout<T = unknown> {
         const r = i === spine && this.proposed >= 0 ? this.proposed : rem[i]!;
         if (r >= 0) x[i] = Math.min(Math.max(x[r]!, lo), hi);
         else if (edge) x[i] = lo;
-        else if (stops[i] && ks.length > 1) {
-          const g = ks.length >> 1;
-          x[i] = (x[ks[g - 1]!]! + x[ks[g]!]!) / 2;
-        } else x[i] = (lo + hi) / 2;
+        else x[i] = (lo + hi) / 2;
       }
     }
     // Hidden detail folds into its nearest visible ancestor.

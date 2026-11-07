@@ -81,12 +81,10 @@ describe('layoutSpine on a small tree', () => {
     expect(xs(sp, ['r', 'c', 'c2', 'a'])).toEqual([4, 4, 4, 0]);
   });
 
-  it('ends the spine at a fork in the middle gap between its children', () => {
-    // c's children sit at 3.5, 4.5 and 5.5: c moves off c2 to between c1 and c2, and pulls r with it.
-    expect(xs(layoutSpine(sm, { spine: ix('c') }), ['r', 'c', 'c2'])).toEqual([4, 4, 4.5]);
-    // A fork a run stops at does the same; with two children the gap is the middle anyway.
-    const remembered = (i: number) => (i === ix('r') ? ix('c') : -1);
-    expect(xs(layoutSpine(sm, { remembered }), ['r', 'c'])).toEqual([4, 4]);
+  it('ends the spine at a fork where the fork sits anyway, midway across its children', () => {
+    // c's children sit at 3.5, 4.5 and 5.5: c stays over c2, where it sits with no spine, and pulls r there.
+    expect(xs(layoutSpine(sm, { spine: ix('c') }), ['r', 'c', 'c2'])).toEqual([4.5, 4.5, 4.5]);
+    expect(layoutSpine(sm).x[ix('c')]).toBe(4.5);
     expect(xs(layoutSpine(sm, { spine: ix('a') }), ['r', 'a'])).toEqual([1, 1]);
   });
 
