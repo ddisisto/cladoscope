@@ -6,7 +6,7 @@ What's next, in order. One line per item, linking to the design docs for detail.
 
 Small items, smallest first, before planning the next major piece (Labels, the likely one):
 
-1. **A natural height the page doesn't see:** panes lay out only as the page resizes, so a natural view that grows past its cap (a larger `slot`, a bigger dataset) stays capped until a reload or a resize; the view could say when its natural height changes (an event), and the page lay out again.
+1. **A natural height the page doesn't see:** panes lay out only as the page resizes, so a natural view that grows past its cap (a larger `slot`, a bigger dataset, Lab's groups opened) stays capped until a reload or a resize, its fitted cut hazing what doesn't fit; the view could say when its natural height changes (an event), and the page lay out again.
 2. **Folded titles that don't settle:** a folded element sometimes doesn't come to rest with its spine under its camera, its title out of the folded row; seen in a pop-out folded at the page's first layout in a short window (the column's old dataset, its label missing entirely): to reproduce afresh, the sample page first ([ui](design/ui.md#minimum-size-and-folding)).
 
 ## Next
@@ -22,6 +22,7 @@ Small items, smallest first, before planning the next major piece (Labels, the l
 - **Roots on one vertical:** the page gives each strip a root x, its camera fitting round it at its own scale, so forks line up across elements ([ui](design/ui.md#lengths-in-the-page-tree)).
 - **Growth past a pane:** the last step filling the pane; growth pushing up the stack, panes folding as elements do, to one element at full volume with the rest muted; main growing in place of the column's show-or-hide ([ui](design/ui.md#growth)).
 - **Library needs for controls:** labels on internal nodes and per-node label styling (a title-sized label first); an accessible DOM mirror (`role="tree"` or the control's role, `aria-activedescendant` following the focus; the role's standard keys win).
+- **Feature groups in the options tree:** if the Lab's trial sticks (on, holding a feature's settings, or off: [ui](design/ui.md#the-toolbox)), groups the options tree and `readOptions` know, for the editor too.
 - **Options tidy:** regroup as options grow (Navigation and Input split, [ui](design/ui.md#option-groups)); reach for each drawn thing, not only lanes (branches, the spine's line, lanes, labels), with labels their own thing: at the tip, or aligned at the full depth; store defaults; paste config (with `optionEntries`, from Now).
 
 ## Later

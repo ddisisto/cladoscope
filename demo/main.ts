@@ -81,20 +81,29 @@ const specBindings = Object.fromEntries(elements.map((id) => [
   id,
   bindSpec(trees[id], settings, specs, ELEMENT_DEFAULTS[id] ? { defaults: ELEMENT_DEFAULTS[id] } : {}),
 ])) as Record<Element, ReturnType<typeof bindSpec>>;
+// The Lab's feature groups (see labTree): each a fork of on, holding the feature's settings, and
+// off. Its choice is the demo's own, saved beside the elements' settings.
+const GROUPS = ['tools/lab/spine', 'tools/lab/lens'] as const;
+const own = (k: NodeKey) => String(k).startsWith('editor/') || (GROUPS as readonly NodeKey[]).includes(k);
 // Each element takes its own saved changes, without saving part way through.
 let loading = false;
 const load = (entries: [NodeKey, NodeKey][], ids: readonly Element[] = elements) => {
   loading = true;
   for (const id of ids) specBindings[id].load(entries.filter(([k]) => String(k).startsWith(id + '/')));
-  // The options editor's own settings (see editorTree).
-  settings.restore(entries.filter(([k]) => String(k).startsWith('editor/')), undefined, { force: true });
+  // The options editor's own settings (see editorTree), and on a whole load the groups: on unless
+  // saved off, the spine's as main's setting is.
+  const groups = ids === elements ? GROUPS.map((g): [NodeKey, NodeKey] => {
+    const off = g === 'tools/lab/spine' ? settings.get('main/layout/straight') === 'main/layout/straight/false' : false;
+    return [g, entries.find(([k]) => k === g)?.[1] ?? `${g}/${off ? 'off' : 'on'}`];
+  }) : [];
+  settings.restore([...entries.filter(([k]) => String(k).startsWith('editor/')), ...groups], undefined, { force: true });
   loading = false;
   save();
 };
 const save = () => {
   if (loading) return;
   try {
-    localStorage.setItem(STORE, JSON.stringify([...elements.flatMap((id) => specBindings[id].changes()), ...settings.snapshot().filter(([k]) => String(k).startsWith('editor/'))]));
+    localStorage.setItem(STORE, JSON.stringify([...elements.flatMap((id) => specBindings[id].changes()), ...settings.snapshot().filter(([k]) => own(k))]));
   } catch {
     // Settings just won't survive a reload.
   }
@@ -214,12 +223,20 @@ const viewTree = fromHierarchy<OptionNode>({
 }, { key: (d) => d.key, length: (d) => d.length ?? 1 });
 
 // The Lab: what this viewer does that others don't, from main's settings in the same way: the
-// ghost, trace, the lens and the bend.
+// straight spine and what goes with it, the lens and the bend. A feature is a group, on (holding
+// its settings) or off, so it can be turned off without setting each part off, and back on as it
+// was; the group's choice has a key of its own, kept in step with main's settings (see GROUPS).
+const group = (key: string, label: string, children: OptionNode[]): OptionNode => ({
+  key, label, children: [{ key: `${key}/on`, label: 'on', children }, { key: `${key}/off`, label: 'off' }],
+});
 const labTree = fromHierarchy<OptionNode>({
   key: 'tools/lab', label: 'Lab', length: 0, children: [
-    { ...mainNode('main/input/ghost'), label: 'Ghost' },
-    { ...mainNode('main/navigation/trace'), label: 'Trace' },
-    { ...mainNode('main/lens'), label: 'Lens' },
+    group('tools/lab/spine', 'Straight spine', [
+      { ...mainNode('main/input/ghost'), label: 'Ghost' },
+      { ...mainNode('main/navigation/trace'), label: 'Trace' },
+      mainNode('main/layout/spineWidth'),
+    ]),
+    group('tools/lab/lens', 'Lens', mainNode('main/lens').children!),
     mainNode('main/layout/bend'),
   ],
 }, { key: (d) => d.key, length: (d) => d.length ?? 1 });
@@ -388,6 +405,20 @@ bindOptions(page, trees.buttons, settings);
 bindOptions(dataset, trees.datasetView, settings);
 bindOptions(viewTools, trees.viewTools, settings);
 bindOptions(labTools, trees.labTools, settings);
+// The groups in step with main: the spine's is main's straight setting, both ways; the lens's,
+// off, holds main's lens off over whatever its settings say, which wait for it to come back on.
+const groupOn = (g: (typeof GROUPS)[number]) => settings.get(g) !== `${g}/off`;
+const syncGroups = (keys: readonly NodeKey[]) => {
+  const straight = settings.get('main/layout/straight') !== 'main/layout/straight/false';
+  if (keys.includes('tools/lab/spine') && groupOn('tools/lab/spine') !== straight) settings.set('main/layout/straight', `main/layout/straight/${groupOn('tools/lab/spine')}`);
+  else if (keys.includes('main/layout/straight') && groupOn('tools/lab/spine') !== straight) settings.set('tools/lab/spine', `tools/lab/spine/${straight ? 'on' : 'off'}`);
+  if (keys.includes('tools/lab/lens') || keys.some((k) => String(k).startsWith('main/lens/'))) {
+    const lens = readOptions(trees.main, settings).lens;
+    if (lens) view.setOptions({ lens: groupOn('tools/lab/lens') ? lens : { ...lens, depth: 1, leaf: 1 } });
+  }
+};
+settings.on('change', (e) => syncGroups(e.keys));
+syncGroups(['tools/lab/lens']);
 const panelBinding = bindOptions(opts, trees.panel, settings);
 for (const v of [showView, pinView]) bindOptions(v, trees.controls, settings);
 bindOptions(contextView, trees.context, settings);
