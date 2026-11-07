@@ -130,6 +130,9 @@ export class Cladoscope<T = unknown> {
   private pulse: { node: number; start: number } | null = null;
   // The spine end the pointer proposes, or -1 (see `ghost`), and when running transitions land, until which it waits.
   private ghostEnd = -1;
+  // The node pointed at, which the ghost's layout ends its spine at: below it, the remembered run
+  // to the ghost's end is straight only where trace lays it so, so nothing moves on hover.
+  private ghostAt = -1;
   // Where the focus was when a drag of it began, while it lasts.
   private dragFrom: { focus: number; at: number } | null = null;
   private busyUntil = 0;
@@ -753,7 +756,7 @@ export class Cladoscope<T = unknown> {
       return;
     }
     if (n.focus !== this.dragFrom.focus || n.focusDistance !== this.dragFrom.at) this.focusOn(this.dragFrom.focus, { at: this.dragFrom.at });
-    this.setGhost(n.spineFor(hit.node), true);
+    this.setGhost(hit.node, true);
   }
 
   // A release commits the drag as a click there; a cancel puts the focus back where it began.
@@ -780,7 +783,7 @@ export class Cladoscope<T = unknown> {
     const hit = this.hitAt(this.pointer[0], this.pointer[1]);
     this.setHover(hit?.node ?? -1, hit?.at ?? 0);
     // The ghost lasts only while the pointer is on what it shows, and waits for moves to land.
-    this.setGhost(hit && performance.now() >= this.busyUntil ? this.nav.spineFor(hit.node) : -1);
+    this.setGhost(hit && performance.now() >= this.busyUntil ? hit.node : -1);
   }
 
   // A transition other than the ghost's own is under way: no ghost until it lands.
@@ -788,15 +791,17 @@ export class Cladoscope<T = unknown> {
     if (span > 0) this.busyUntil = Math.max(this.busyUntil, performance.now() + span);
   }
 
-  // Lay out the tree for the spine the pointer proposes (-1 for none); the camera stays put.
+  // Lay out the tree for the spine a click on `node` would make (-1 for none); the camera stays put.
   // A drag of the focus shows the ghost whether or not `ghost` is on (`force`).
-  private setGhost(end: number, force = false): void {
-    if (end < 0 && this.ghostEnd < 0) return;
+  private setGhost(node: number, force = false): void {
+    if (node < 0 && this.ghostEnd < 0) return;
     if (!force && this.dragFrom) return;
+    let end = node >= 0 ? this.nav.spineFor(node) : -1;
     // Only the active element shows the future.
-    if ((!force && (this.opts.ghost !== true || !this.active_)) || end === this.nav.spine) end = -1;
-    if (end === this.ghostEnd) return;
+    if ((!force && (this.opts.ghost !== true || !this.active_)) || end === this.nav.spine) end = node = -1;
+    if (end === this.ghostEnd && node === this.ghostAt) return;
     this.ghostEnd = end;
+    this.ghostAt = node;
     this.relayout(true);
   }
 
@@ -900,7 +905,7 @@ export class Cladoscope<T = unknown> {
     this.layout_ = !straight
       ? layoutSpine(s, place)
       : layoutSpine(s, {
-          ...(this.ghostEnd >= 0 ? { spine: this.ghostEnd } : this.nav.spine >= 0 ? { spine: this.nav.spine, proposed: this.nav.proposal } : {}),
+          ...(this.ghostEnd >= 0 ? { spine: this.ghostAt >= 0 && s.navigable(this.ghostAt) ? this.ghostAt : this.ghostEnd } : this.nav.spine >= 0 ? { spine: this.nav.spine, proposed: this.nav.proposal } : {}),
           ...(remembered ? { remembered } : {}),
           ...place,
         });

@@ -472,6 +472,19 @@ describe('ghost', () => {
     expect(view.layout.x[ix('a')]).toBe(view.layout.x[ix('b')]);
   });
 
+  it('leaves the node pointed at where it rests without trace, whatever was visited below it', async () => {
+    const { view, canvas } = makeView(tree, { order: 'insertion', ghost: true, trace: false });
+    // a remembers b, from a visit; the focus moves on to d.
+    view.focusOn(ix('b'));
+    view.focusOn(ix('d'));
+    await settle();
+    const rest = view.layout.x[ix('a')];
+    pointer.move(canvas, onBranch(view, ix('a')));
+    // The ghost still runs on to b, where a click would take the spine, but a stays put.
+    expect((view as unknown as { ghostEnd: number }).ghostEnd).toBe(ix('b'));
+    expect(view.layout.x[ix('a')]).toBe(rest);
+  });
+
   it('becomes the spine on a click, keeping the layout it showed; only the camera follows', async () => {
     const { view, canvas } = makeView(tree, { order: 'insertion', ghost: true });
     await settle();
