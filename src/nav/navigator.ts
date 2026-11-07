@@ -597,8 +597,8 @@ export class Navigator<T = unknown> {
 
   // At a fork, the children either side of the proposal, or of the child on
   // the spine; with neither, either side of where proposals start (the middle
-  // gap the fork sits in, see `layoutSpine`, or the side it was entered
-  // from); past the ends, the next forks. At a terminal, its siblings, then
+  // gap between its children, or the side it was entered from); past the
+  // ends, the next forks. At a terminal, its siblings, then
   // the next forks; with `midBranch`, the neighbours of the level node on
   // the spine.
   private neighbours(): void {

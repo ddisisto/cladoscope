@@ -6,7 +6,7 @@ What the focus and spine are, how moves work, and how choices are remembered and
 
 - The **focus** is the root, a fork or a leaf; with `midBranch`, also a point partway up a branch (`focusDistance`).
 - The **spine** runs from the root to its end, which lies inside the focus: a leaf, or a fork not yet chosen past. Moving to a node chooses nothing below it unless the node remembers a deeper end. The view starts at the root with nothing chosen.
-- A fork where the spine or a remembered run stops sits in the gap between its middle children (between ⌊k/2⌋−1 and ⌊k/2⌋), so no child lies straight below it, and sideways moves from it go to the children either side.
+- A fork where the spine or a remembered run stops sits where any fork does, midway across its children (so a ghost ending there leaves the branch pointed at under the pointer); sideways moves from it start at its middle children, ⌊k/2⌋−1 and ⌊k/2⌋.
 
 ## Moves
 
