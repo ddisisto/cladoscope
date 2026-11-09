@@ -106,7 +106,6 @@ const TOP: { [K in keyof Top]-?: (Spec<Top>[K] & { group: Group }) | null } = {
   wrap: { group: 'navigation', ...toggle('Wrap round', false) },
   sideways: { group: 'navigation', ...radio('Sideways by', ['cut', 'depth'], 'cut') },
   trace: { group: 'navigation', ...toggle("Where you've been", true) },
-  idle: { group: 'navigation', ...radio('When idle', ['follow', 'stay', 'lock'], 'follow') },
   keyboard: { group: 'input', ...toggle('Keyboard', true) },
   keys: { group: 'input', ...radio('Keys', ['arrows', 'wasd'], 'arrows') },
   pointer: { group: 'input', ...toggle('Pointer', true) },

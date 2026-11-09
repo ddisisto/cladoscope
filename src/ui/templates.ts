@@ -184,7 +184,9 @@ export function popOut<T>(slot: HTMLElement, make: (host: HTMLElement) => Clados
     set(true);
     timer = setTimeout(() => over || (opens === 'use' && focused) || set(false), linger);
   };
-  const unspine = view.on('spinechange', changed), unpropose = view.on('proposalchange', (e) => e.proposal >= 0 && changed());
+  // A change of value: the run's end moving, whoever moved it.
+  let lastRun = view.run;
+  const unspine = view.on('change', ({ run }) => run !== lastRun && ((lastRun = run), changed())), unpropose = view.on('proposalchange', (e) => e.proposal >= 0 && changed());
 
   return {
     view,
@@ -237,9 +239,10 @@ export interface Dial {
  * when the value moves; its look is up to `options` (the demo's: a log
  * depth axis, a spine band showing the value, nearest-pick and midBranch).
  *
- * - **Follows** choices made elsewhere while idle (see `idle`: it follows
- *   unless told otherwise), its focus staying where along the value's branch
- *   it was left, so the wheel keeps the last click's granularity. The first
+ * - **Shows** choices made elsewhere: its focus stays where along the
+ *   value's branch it was left, so the wheel keeps the last click's
+ *   granularity, until another value is chosen, which takes the focus up to
+ *   the setting's fork with the new value proposed. The first
  *   time it's engaged, its focus goes just past the fork, where every value
  *   crosses, so nothing moves.
  * - **Opens out** to the whole dial when its value moves, and stays open
@@ -259,7 +262,7 @@ export function dial(frame: HTMLElement, tree: Tree<OptionNode>, options: DialOp
 
   // Engaged with nowhere to go back to, the focus goes just past the fork.
   const unactive = view.on('activechange', ({ active }) => {
-    const s = view.simplified, sp = view.spine;
+    const s = view.simplified, sp = view.run;
     if (!active || view.focus !== s.root || sp < 0) return;
     const lo = s.y[s.effParent[sp]!]!, hi = s.y[sp]!;
     view.focusOn(sp, { at: lo + (hi - lo) * 1e-6 });

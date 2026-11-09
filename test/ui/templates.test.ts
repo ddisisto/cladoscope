@@ -31,7 +31,6 @@ describe('dial', () => {
     midBranch: true,
     ghost: true,
     nearest: true,
-    trace: false,
     follow: false,
     lens: { leaf: 1.5, depth: 4, shape: 'smooth' as const },
     interest: { volume: -12 },
@@ -60,33 +59,33 @@ describe('dial', () => {
     const before = drawn();
     expect(before.filter(Boolean).length).toBeGreaterThan(3);
     canvas.dispatch('pointerenter');
-    expect(view.focus).toBe(view.spine);
+    expect(view.focus).toBe(view.run);
     await settle();
     expect(drawn()).toEqual(before);
     canvas.dispatch('pointerleave');
-    expect(view.focus).toBe(view.spine);
+    expect(view.focus).toBe(view.run);
   });
 
   it('engages again where along the branch it was left', async () => {
     const { d, canvas } = make(), view = d.view;
     canvas.dispatch('pointerenter');
-    const s = view.simplified, sp = view.spine, mid = (s.y[s.root]! + s.y[sp]!) / 2;
+    const s = view.simplified, sp = view.run, mid = (s.y[s.root]! + s.y[sp]!) / 2;
     view.focusOn(sp, { at: mid });
     canvas.dispatch('pointerleave');
     canvas.dispatch('pointerenter');
     expect(view.navigator.focusDistance).toBeCloseTo(mid, 9);
   });
 
-  it('follows a choice made elsewhere while idle, its focus on the value', async () => {
+  it('shows a choice made elsewhere, its focus going up to the setting with the new value proposed', async () => {
     const { d, settings, canvas } = make();
     settings.set('v/layout/bend', 'v/layout/bend/1');
     await settle();
-    expect(d.view.spine).toBe(ix('v/layout/bend/1'));
+    expect(d.view.run).toBe(ix('v/layout/bend/1'));
     canvas.dispatch('pointerenter');
     canvas.dispatch('pointerleave');
     settings.set('v/layout/bend', 'v/layout/bend/0.5');
     await settle();
-    expect([d.view.spine, d.view.focus]).toEqual([ix('v/layout/bend/0.5'), ix('v/layout/bend/0.5')]);
+    expect([d.view.run, d.view.focus]).toEqual([ix('v/layout/bend/0.5'), ix('v/layout/bend')]);
   });
 
   it('opens out when its value moves, and closes after a moment unless the pointer is on it', async () => {
@@ -112,12 +111,12 @@ describe('dial', () => {
     const view = d.view, canvas = view.canvas as unknown as FakeElement, root = view.simplified.root;
     expect([view.active, view.focus]).toEqual([false, root]);
     canvas.dispatch('pointerenter');
-    expect([view.active, view.focus]).toEqual([true, view.spine]);
+    expect([view.active, view.focus]).toEqual([true, view.run]);
     // Leaving isn't engaging anything else.
     canvas.dispatch('pointerleave');
-    expect(view.focus).toBe(view.spine);
+    expect(view.focus).toBe(view.run);
     (other.canvas as unknown as FakeElement).dispatch('pointerenter');
-    expect([view.active, view.focus]).toEqual([false, view.spine]);
+    expect([view.active, view.focus]).toEqual([false, view.run]);
   });
 
   it('leaves its window as it found it on destroy', () => {
@@ -192,7 +191,7 @@ describe('popOut', () => {
     canvas.dispatch('pointerup', { bubbles: true });
     canvas.dispatch('wheel', { bubbles: true });
     // Setting the depth along the spine moves nothing across.
-    v.focusOn(s.effParent[v.spine]!);
+    v.focusOn(s.effParent[v.run]!);
     expect(p.isOpen).toBe(false);
     v.move('next');
     expect(v.navigator.proposal).toBeGreaterThanOrEqual(0);

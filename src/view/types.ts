@@ -46,10 +46,12 @@ export interface CladoscopeOptions<T> {
   /** Snap forks to the depth grid (see `SimplifyOptions.snap`). Needs `grid`. */
   snap?: boolean;
   /**
-   * Leave a trace of where navigation has been: each node sits on the
-   * terminal the spine last passed through inside it, so every visited
-   * terminal keeps a straight run up to where a later visit takes over.
-   * Nodes the spine has not been inside sit midway. Defaults to true.
+   * Whether the view has memory (defaults to true): it remembers the last
+   * run's end inside each node (in `memory`, shared or its own), down
+   * follows it, and each node sits on the slot of its remembered end, so
+   * every visited end keeps a straight run up to where a later visit takes
+   * over. Off, it writes and reads none: the run below the focus is only the
+   * path it has just come up, until a sideways move replaces it.
    */
   trace?: boolean;
   /**
@@ -92,18 +94,6 @@ export interface CladoscopeOptions<T> {
   /** How sideways moves pick a level, with `midBranch`. */
   sideways?: SidewaysMode;
   /**
-   * What the view does with choices made elsewhere while it isn't the page's active element (see
-   * `active`); its focus stays where it was left either way. `follow` (the default): its spine
-   * follows them, and its focus moves to the same depth along the new spine, so a control shows a
-   * value set elsewhere; `stay` holds the spine where it is whatever the memory does, glowing round
-   * its edge when the memory changes under it; `lock` is `stay`, and also locks its spine's path in
-   * the memory (see `Memory.lock`) while it's on screen, so other views' choices there are refused
-   * (it glows when one is) until it's engaged again or hidden. Active, a view follows only choices
-   * made inside its focus: it's the one choosing. A view on its own is always active, so
-   * idleness only matters on a page.
-   */
-  idle?: 'follow' | 'stay' | 'lock';
-  /**
    * A title, drawn in the top-left corner: a target that engages the view without picking
    * anything in it. Left out, none.
    */
@@ -119,8 +109,9 @@ export interface CladoscopeOptions<T> {
    * Navigation memory to read and write (see `Memory`), kept across new
    * trees. Defaults to a private one, cleared with each new tree. Read only
    * when the view is made; `setTree` can swap it. Views sharing a memory
-   * follow each other's choices: the spine moves where the memory now leads
-   * inside the focus, and the focus stays.
+   * follow each other's choices: one that breaks the spine (an ancestor of
+   * the focus now leading outside it) moves the focus up above the break,
+   * and one below the focus moves the run. Unused without `trace`.
    */
   memory?: Memory;
   orientation?: Orientation;
@@ -273,18 +264,14 @@ export type Direction = 'parent' | 'child' | 'prev' | 'next' | 'root';
 
 export interface ChangeEvent {
   focus: number;
-  spine: number;
+  /** The run's end (see `Cladoscope.run`). */
+  run: number;
 }
 
 export interface FocusChangeEvent {
   focus: number;
   /** Depth of the focus point (see `Simplified.y`): above the node itself when partway up its branch. */
   at: number;
-  previous: number;
-}
-
-export interface SpineChangeEvent {
-  spine: number;
   previous: number;
 }
 
@@ -312,11 +299,10 @@ export interface ActiveChangeEvent {
 }
 
 export interface CladoscopeEvents {
-  /** The focus or the spine changed. */
+  /** The focus or the run's end changed. */
   change: ChangeEvent;
   /** The focus moved, including along its branch. */
   focuschange: FocusChangeEvent;
-  spinechange: SpineChangeEvent;
   /** A sideways move at a fork proposed a child, or the proposal was dropped: for previews before down accepts it. */
   proposalchange: ProposalChangeEvent;
   /** The node under the pointer changed. */

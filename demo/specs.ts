@@ -49,7 +49,7 @@ export const SPECS: Spec[] = [
     label: 'Button column',
     base: 'buttonRow',
     settings: [
-      ['layout/orientation', 'right'], ['navigation/midBranch', 'true'], ['navigation/idle', 'lock'], ['input/nearest', 'true'], ['input/ghost', 'true'],
+      ['layout/orientation', 'right'], ['navigation/midBranch', 'true'], ['input/nearest', 'true'], ['input/ghost', 'true'],
       ['draw/reach', 'tip'], ['draw/weight', '1'], ['appearance/colourClades', 'false'],
     ],
   },

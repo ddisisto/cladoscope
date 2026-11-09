@@ -18,7 +18,7 @@ const MENU: CladoscopeOptions<OptionNode> = {
 // The demo's dial look (its entries in defaults.ts).
 const DIAL = {
   orientation: 'right', bend: 0.25, depthAxis: 'log', order: 'insertion', follow: false, pan: false, panAcross: true,
-  midBranch: true, trace: false, wheel: 'navigate', nearest: true, lens: { depth: 1.25, leaf: 1.25, shape: 'smooth', centre: 'pointer' },
+  midBranch: true, wheel: 'navigate', nearest: true, lens: { depth: 1.25, leaf: 1.25, shape: 'smooth', centre: 'pointer' },
   interest: { volume: -21 }, draw: { reach: 'tip', axis: false, markers: false, weight: 2, margins: 'squash' }, trails: 125, duration: 260,
 } satisfies CladoscopeOptions<OptionNode>;
 // Data: a strip at its natural size, opening rightwards from a written stem.

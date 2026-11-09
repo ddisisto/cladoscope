@@ -34,7 +34,7 @@ function setup(opts: SimplifyOptions = {}, sideways: SidewaysMode = 'cut', midBr
   const nav = new Navigator(s, { sideways, midBranch });
   const ix = (k: string) => t.indexOf(k);
   const key = (i: number) => (i < 0 ? null : t.key(i));
-  const state = () => ({ focus: key(nav.focus), spine: key(nav.spine), prev: key(nav.prev), next: key(nav.next) });
+  const state = () => ({ focus: key(nav.focus), spine: key(nav.run), prev: key(nav.prev), next: key(nav.next) });
   return { t, s, nav, ix, key, state };
 }
 
@@ -58,28 +58,28 @@ describe('Navigator on a small tree', () => {
     expect(key(nav.remembered(ix('r')))).toBe('c');
     // A proposal left by going up is dropped, and was never remembered.
     nav.toNext();
-    expect(key(nav.spine)).toBe('c');
+    expect(key(nav.run)).toBe('c');
     nav.toParent();
     expect({ ...state(), proposal: key(nav.proposal) }).toEqual({ focus: 'r', spine: 'c', prev: 'b', next: null, proposal: null });
     expect(nav.remembered(ix('c'))).toBe(-1);
     // Back at a chosen fork, down follows the spine, and a new proposal moves the spine's end up to the focus.
     expect(key(nav.childTarget)).toBe('c');
     nav.toPrev();
-    expect(key(nav.spine)).toBe('r');
+    expect(key(nav.run)).toBe('r');
     expect(key(nav.childTarget)).toBe('b');
   });
 
   it('remembers the last spine inside each node, through simplification changes', () => {
     const { t, nav, ix, key } = setup();
     const mem = (...ks: string[]) => ks.map((k) => key(nav.remembered(ix(k))));
-    nav.setSpine(ix('c2x'));
+    nav.remember(ix('c2x'));
     expect(mem('r', 'c', 'c2', 'a')).toEqual(['c2x', 'c2x', 'c2x', null]);
-    nav.setSpine(ix('c3'));
-    nav.setSpine(ix('a1'));
+    nav.remember(ix('c3'));
+    nav.remember(ix('a1'));
     expect(mem('r', 'c', 'c2', 'a')).toEqual(['a1', 'c3', 'c2x', 'a1']);
     // Collapsing c2 makes it the terminal its memory leads to; a different tree forgets.
-    nav.setSpine(ix('c2y'));
-    nav.setSpine(ix('b'));
+    nav.remember(ix('c2y'));
+    nav.remember(ix('b'));
     nav.update(simplify(orderTree(t, 'insertion'), { collapsed: [ix('c2')] }));
     expect(mem('r', 'c', 'a')).toEqual(['b', 'c2', 'a1']);
     const other = fromHierarchy<N>(data, { key: (d) => d.k, length: (d) => d.len });
@@ -95,15 +95,15 @@ describe('Navigator on a small tree', () => {
     const t = build(), nav = new Navigator(simplify(orderTree(t, 'insertion')), { memory });
     expect(nav.memory).toBe(memory);
     // One spine change writes every ancestor, in one event.
-    nav.setSpine(t.indexOf('c2x'));
+    nav.remember(t.indexOf('c2x'));
     expect(events).toEqual([['c2', 'c', 'r']]);
     expect(memory.get('r')).toBe('c2x');
-    nav.setSpine(t.indexOf('c3'));
+    nav.remember(t.indexOf('c3'));
     expect(events[1]).toEqual(['c', 'r']);
     // A new tree object with the same keys starts at the root, with the spine where the memory leads.
     const other = build();
     nav.update(simplify(orderTree(other, 'insertion')));
-    expect([nav.focus, other.key(nav.spine), other.key(nav.remembered(other.indexOf('c2')))]).toEqual([other.root, 'c3', 'c2x']);
+    expect([nav.focus, other.key(nav.run), other.key(nav.remembered(other.indexOf('c2')))]).toEqual([other.root, 'c3', 'c2x']);
 
     // Defaults seed only what is unset; a snapshot applies over them. Unknown keys are ignored.
     const settings = new Memory();
@@ -116,10 +116,10 @@ describe('Navigator on a small tree', () => {
     // Swapping the memory in keeps the focus and leads the spine down from it.
     nav.focusOn(other.indexOf('a'));
     nav.update(nav.simplified, { memory: settings });
-    expect(other.key(nav.spine)).toBe('a2');
+    expect(other.key(nav.run)).toBe('a2');
     expect(other.key(nav.remembered(other.root))).toBe('a2');
     // The old memory is no longer written, and a given memory survives a new tree.
-    nav.setSpine(other.indexOf('a1'));
+    nav.remember(other.indexOf('a1'));
     expect(memory.get('a')).toBeUndefined();
     nav.update(simplify(orderTree(build(), 'insertion')));
     expect(settings.get('a')).toBe('a1');
@@ -127,52 +127,99 @@ describe('Navigator on a small tree', () => {
     expect(settings.size).toBe(0);
   });
 
-  it("follows choices made elsewhere in a shared memory, without moving the focus", () => {
+  it('follows choices made elsewhere in a shared memory: below the focus the run moves, above it the focus goes up past the break', () => {
     const memory = new Memory(), t = fromHierarchy<N>(data, { key: (d) => d.k, length: (d) => d.len });
     const s = simplify(orderTree(t, 'insertion')), a = new Navigator(s, { memory }), b = new Navigator(s, { memory });
     const ix = (k: string) => t.indexOf(k), key = (i: number) => (i < 0 ? null : t.key(i));
     const changes: { keys: NodeKey[]; source?: unknown }[] = [];
     memory.on('change', (e) => changes.push(e));
     // Each navigator names itself as the source of its writes.
-    a.setSpine(ix('c2x'));
+    a.remember(ix('c2x'));
     expect(changes[0]!.source).toBe(a);
-    // b sits at the root: the root's entry changed, so its spine follows, and the focus stays.
-    expect(b.sync(changes[0]!.keys)).toBe(true);
-    expect([key(b.focus), key(b.spine)]).toEqual(['r', 'c2x']);
+    // b sits at the root: the change is below its focus, so its run follows and the focus stays.
+    expect(b.sync()).toBe(true);
+    expect([key(b.focus), key(b.run)]).toEqual(['r', 'c2x']);
+    expect(b.sync()).toBe(false);
     // Writing the same ends again changes nothing, so a sync never echoes.
     expect(changes.length).toBe(1);
-    // A choice outside b's focus leaves its spine alone.
+    // A choice elsewhere that leaves b's spine whole leaves it be.
     b.focusOn(ix('c'));
-    a.setSpine(ix('a1'));
-    expect(b.sync(changes[changes.length - 1]!.keys)).toBe(false);
-    expect(key(b.spine)).toBe('c2x');
-    a.setSpine(ix('c3'));
-    expect(b.sync(changes[changes.length - 1]!.keys)).toBe(true);
-    expect([key(b.focus), key(b.spine), key(b.childTarget)]).toEqual(['c', 'c3', 'c3']);
-    // Without keys, sync just follows the memory; a restored snapshot is a change from no navigator.
-    memory.restore([['c', 'c1']]);
-    expect(changes[changes.length - 1]!.source).toBeUndefined();
+    b.toPrev();
+    expect(key(b.proposal)).toBe('c1');
+    a.remember(ix('c3'));
+    // Below the focus: the run follows, and the proposal goes.
     expect(b.sync()).toBe(true);
-    expect(key(b.spine)).toBe('c1');
-    expect(b.sync()).toBe(false);
-
-    // A view parked on a leaf keeps showing it after a choice elsewhere replaces it...
+    expect([key(b.focus), key(b.run), b.proposal, key(b.childTarget)]).toEqual(['c', 'c3', -1, 'c3']);
+    // A choice beside the focus breaks the spine: b goes up to where the paths part.
     b.focusOn(ix('c2x'));
     a.focusOn(ix('c2y'));
-    expect(b.sync(changes[changes.length - 1]!.keys)).toBe(false);
-    expect(key(b.spine)).toBe('c2x');
-    // ...but on its next move the memory wins, so going back down can't undo the other choice.
-    b.toParent();
-    expect([key(b.focus), key(b.spine), key(b.childTarget)]).toEqual(['c2', 'c2y', 'c2y']);
-    b.toChild();
-    expect([key(b.spine), memory.get('c2'), memory.get('r')]).toEqual(['c2y', 'c2y', 'c2y']);
+    expect(b.sync()).toBe(true);
+    expect([key(b.focus), key(b.run)]).toEqual(['c2', 'c2y']);
+    b.focusOn(ix('c2x'));
+    a.focusOn(ix('a1'));
+    expect(b.sync()).toBe(true);
+    expect([key(b.focus), key(b.run)]).toEqual(['r', 'a1']);
+    // A restored snapshot is a change from no navigator, followed the same way.
+    b.focusOn(ix('c2x'));
+    memory.restore([['c2', 'c2y']]);
+    expect(changes[changes.length - 1]!.source).toBeUndefined();
+    expect(b.sync()).toBe(true);
+    expect([key(b.focus), key(b.run)]).toEqual(['c2', 'c2y']);
+  });
+
+  it('writes the memory as the focus arrives past the run, and not going up or down along it', () => {
+    const memory = new Memory(), t = fromHierarchy<N>(data, { key: (d) => d.k, length: (d) => d.len });
+    const nav = new Navigator(simplify(orderTree(t, 'insertion')), { memory }), ix = (k: string) => t.indexOf(k);
+    let writes = 0;
+    memory.on('change', () => writes++);
+    nav.focusOn(ix('c2'));
+    expect([writes, memory.get('r'), memory.get('c')]).toEqual([1, 'c2', 'c2']);
+    nav.toParent();
+    nav.toParent();
+    expect(writes).toBe(1);
+    nav.toChild();
+    nav.toChild();
+    expect([writes, t.key(nav.focus)]).toEqual([1, 'c2']);
+    // Past the run's end: written at once.
+    nav.toNext();
+    nav.toChild();
+    expect([writes, memory.get('r'), memory.get('c2')]).toEqual([2, 'c2y', 'c2y']);
+  });
+
+  it('without a memory, keeps only the run it came up, until a sideways move replaces it', () => {
+    const t = fromHierarchy<N>(data, { key: (d) => d.k, length: (d) => d.len }), shared = new Memory([['r', 'a2'], ['a', 'a2']]);
+    const nav = new Navigator(simplify(orderTree(t, 'insertion')), { memory: false }), ix = (k: string) => t.indexOf(k), key = (i: number) => (i < 0 ? null : t.key(i));
+    expect([nav.remembers, key(nav.run)]).toEqual([false, 'r']);
+    nav.focusOn(ix('c2x'));
+    nav.toRoot();
+    // Up leaves the run come up below, and down follows it.
+    expect(key(nav.run)).toBe('c2x');
+    nav.toChild();
+    expect([key(nav.focus), key(nav.run)]).toEqual(['c', 'c2x']);
+    // Sideways replaces it, and a move elsewhere leaves nothing behind there.
+    nav.toNext();
+    expect([key(nav.proposal), key(nav.run)]).toEqual(['c3', 'c']);
+    nav.toPrev();
+    // Retracing restores the state exactly, the run included.
+    expect([nav.proposal, key(nav.run)]).toEqual([-1, 'c2x']);
+    // Up from the proposal, the run is only the path come up.
+    nav.toNext();
+    nav.toParent();
+    expect(key(nav.run)).toBe('c');
+    nav.focusOn(ix('a1'));
+    nav.focusOn(ix('c'));
+    expect(key(nav.run)).toBe('c');
+    // A memory given later is read from then on.
+    nav.update(nav.simplified, { memory: shared });
+    nav.toRoot();
+    expect([nav.remembers, key(nav.run)]).toEqual([true, 'a2']);
   });
 
   it('keeps the focus inside a subtree view, whose choices reach a view of the whole', () => {
     const memory = new Memory(), t = fromHierarchy<N>(data, { key: (d) => d.k, length: (d) => d.len });
     const ord = orderTree(t, 'insertion'), ix = (k: string) => t.indexOf(k), key = (i: number) => (i < 0 ? null : t.key(i));
     const whole = new Navigator(simplify(ord), { memory }), sub = new Navigator(simplify(ord, { root: ix('c') }), { memory, wrap: true });
-    expect([key(sub.focus), key(sub.spine), sub.parentTarget]).toEqual(['c', 'c', -1]);
+    expect([key(sub.focus), key(sub.run), sub.parentTarget]).toEqual(['c', 'c', -1]);
     // Nothing outside is reachable: up stops, a focus outside lands on the root, and wrap stays among its children.
     expect(sub.toParent()).toBe(false);
     sub.focusOn(ix('a1'));
@@ -183,8 +230,8 @@ describe('Navigator on a small tree', () => {
     expect(key(sub.focus)).toBe('c');
     // The choice was written above the subtree too, so the whole view at its root follows it.
     expect([memory.get('r'), memory.get('c')]).toEqual(['c3', 'c3']);
-    expect(whole.sync(['r'])).toBe(true);
-    expect([key(whole.focus), key(whole.spine)]).toEqual(['r', 'c3']);
+    expect(whole.sync()).toBe(true);
+    expect([key(whole.focus), key(whole.run)]).toEqual(['r', 'c3']);
   });
 
   it('walks sideways along the depth line from a terminal, through forks on it', () => {
@@ -240,9 +287,9 @@ describe('Navigator on a small tree', () => {
     nav.focusOn(ix('c2y'));
     nav.focusOn(ix('a2'));
     nav.toRoot();
-    expect(key(nav.spine)).toBe('a2');
+    expect(key(nav.run)).toBe('a2');
     nav.focusOn(ix('c'));
-    expect(key(nav.spine)).toBe('c2y');
+    expect(key(nav.run)).toBe('c2y');
   });
 
   it('lands only on nodes without midBranch, and steps between siblings at a terminal', () => {
@@ -351,13 +398,13 @@ describe('Navigator on a small tree', () => {
     // Pruned away, the spine ends at the nearest node left, choosing nothing below it.
     nav.update(simplify(orderTree(t, 'insertion'), { prune: (i) => i === ix('c2') }));
     expect(key(nav.focus)).toBe('c');
-    expect(key(nav.spine)).toBe('c');
+    expect(key(nav.run)).toBe('c');
     nav.update(simplify(orderTree(t, 'insertion'), { collapsed: [ix('c')] }));
     expect(key(nav.focus)).toBe('c');
-    expect(key(nav.spine)).toBe('c');
+    expect(key(nav.run)).toBe('c');
     // Expanded again, it follows the memory back down.
     nav.update(simplify(orderTree(t, 'insertion')));
-    expect(key(nav.spine)).toBe('c2x');
+    expect(key(nav.run)).toBe('c2x');
   });
 
   it('returns to the remembered path when pruning is undone', () => {
@@ -367,11 +414,11 @@ describe('Navigator on a small tree', () => {
     // prune c2's children: c2 becomes a terminal and the remembered spine through c is hidden
     nav.update(simplify(orderTree(t, 'insertion'), { prune: (i) => t.parent(i) === ix('c2') }));
     nav.focusOn(ix('c'));
-    expect(key(nav.spine)).toBe('c2');
+    expect(key(nav.run)).toBe('c2');
     nav.update(simplify(orderTree(t, 'insertion')));
     nav.toRoot();
     nav.focusOn(ix('c'));
-    expect(key(nav.spine)).toBe('c2y');
+    expect(key(nav.run)).toBe('c2y');
   });
 
   it('follows the spine down when the tree grows under it', () => {
@@ -381,21 +428,20 @@ describe('Navigator on a small tree', () => {
     t.add('b2', 'b', { length: 2 });
     nav.update(simplify(orderTree(t, 'insertion')));
     expect(key(nav.focus)).toBe('b');
-    expect(key(nav.spine)).toBe('b');
-    expect(nav.setSpine(t.indexOf('b2'))).toBe(true);
-    expect(key(nav.spine)).toBe('b2');
+    expect(key(nav.run)).toBe('b');
+    expect(nav.remember(t.indexOf('b2'))).toBe(true);
+    expect(key(nav.run)).toBe('b2');
     expect(key(nav.focus)).toBe('b');
   });
 
-  it('moves the focus up when the new spine lies outside it', () => {
+  it('moves the focus up when the run remembered lies outside it', () => {
     const { nav, ix, key } = setup();
     nav.focusOn(ix('c2'), { at: 1.5 });
-    nav.setSpine(ix('c3'));
+    nav.remember(ix('c3'));
     expect(key(nav.focus)).toBe('c');
-    expect(nav.setSpine(ix('c'))).toBe(true);
-    expect(key(nav.spine)).toBe('c');
-    expect(() => nav.setSpine(99)).toThrow(/navigable node/);
-    expect(() => nav.focusOn(ix('c'), { spine: ix('a1') })).toThrow(/not a navigable node inside/);
+    expect(nav.remember(ix('c'))).toBe(true);
+    expect(key(nav.run)).toBe('c');
+    expect(() => nav.remember(99)).toThrow(/navigable node/);
   });
 
   it('ignores a focus point outside the branch', () => {
@@ -410,13 +456,13 @@ describe('Navigator on a small tree', () => {
     const { nav } = setup();
     const other = new Tree<N>();
     nav.update(simplify(orderTree(other)));
-    expect([nav.focus, nav.spine, nav.prev, nav.next]).toEqual([-1, -1, -1, -1]);
+    expect([nav.focus, nav.run, nav.prev, nav.next]).toEqual([-1, -1, -1, -1]);
     expect(nav.toRoot()).toBe(false);
     other.add('x', null);
     other.add('y', 'x');
     nav.update(simplify(orderTree(other)));
     expect(nav.focus).toBe(0);
-    expect(nav.spine).toBe(0);
+    expect(nav.run).toBe(0);
   });
 
   it('proposes the children of a fork whose children are all zero-length', () => {
@@ -426,7 +472,7 @@ describe('Navigator on a small tree', () => {
     );
     const nav = new Navigator(simplify(orderTree(t, 'insertion')));
     nav.focusOn(t.indexOf('x'));
-    expect([nav.spine, nav.prev, nav.next]).toEqual(['x', 'x1', 'x2'].map((k) => t.indexOf(k)));
+    expect([nav.run, nav.prev, nav.next]).toEqual(['x', 'x1', 'x2'].map((k) => t.indexOf(k)));
     nav.toNext();
     nav.toChild();
     expect(nav.focus).toBe(t.indexOf('x2'));
@@ -454,7 +500,7 @@ describe('Navigator random walks on fixtures', () => {
       n === -1 || (!s.terminal[n] && (d < 0 ? ord.preEnd[n]! <= ord.prePos[f]! : ord.prePos[n]! >= ord.preEnd[f]!));
     // The run of sideways moves so far, by direction: the opposite way retraces it instead.
     let run: number[] = [];
-    const snap = () => [nav.focus, nav.focusDistance, nav.spine, nav.proposal, nav.prev, nav.next, nav.cutDistance].join();
+    const snap = () => [nav.focus, nav.focusDistance, nav.run, nav.proposal, nav.prev, nav.next, nav.cutDistance].join();
     const sideways = (d: number) => {
       const before = snap();
       if (!(d < 0 ? nav.toPrev() : nav.toNext())) return;
@@ -472,7 +518,7 @@ describe('Navigator random walks on fixtures', () => {
       }
     };
     const check = () => {
-      const f = nav.focus, sp = nav.spine, back = run[run.length - 1] ?? 0;
+      const f = nav.focus, sp = nav.run, back = run[run.length - 1] ?? 0;
       // Within a run, the way back is the last move's start, checked when retracing.
       const prevOk = (want: boolean) => back > 0 || expect(want).toBe(true);
       const prevIs = (n: number | undefined) => back > 0 || expect(nav.prev).toBe(n);
@@ -549,7 +595,7 @@ describe('Navigator random walks on fixtures', () => {
     // From a terminal, the walk crosses forks on its line too.
     nav.focusOn(s.terminals[Math.floor(r() * s.terminals.length)]!);
     if (!mid) return;
-    const list = nav.levelNodes(), start = list.findIndex((m) => ord.contains(m, nav.spine));
+    const list = nav.levelNodes(), start = list.findIndex((m) => ord.contains(m, nav.run));
     const seen = [list[start]];
     while (nav.toNext()) seen.push(nav.focus);
     expect(seen).toEqual(list.slice(start));
@@ -567,12 +613,12 @@ describe('spineFor', () => {
     for (let k = 0; k < 300; k++) {
       const n = Math.floor(r() * t.size);
       if (!s.navigable(n)) continue;
-      const before = nav.memory.snapshot(), predicted = nav.spineFor(n);
+      const before = nav.memory.snapshot(), predicted = nav.runFor(n);
       expect(nav.memory.snapshot()).toEqual(before);
       nav.focusOn(n);
-      expect(nav.spine).toBe(predicted);
+      expect(nav.run).toBe(predicted);
     }
-    expect(nav.spineFor(-1)).toBe(-1);
+    expect(nav.runFor(-1)).toBe(-1);
   });
 });
 
@@ -587,24 +633,9 @@ describe('update after a cut', () => {
     const cut = simplify(ord, { prune: (i) => t.parent(i) === top && ord.contains(i, deep) });
     expect(cut.terminal[top]).toBe(0);
     nav.update(cut);
-    expect(nav.spine).toBe(top);
+    expect(nav.run).toBe(top);
     nav.update(simplify(ord));
-    expect(nav.spine).toBe(deep);
-  });
-});
-
-describe('locked memory', () => {
-  it("navigates freely on another's locked path, its choices unremembered and its spine its own", () => {
-    const memory = new Memory(), t = fromHierarchy<N>(data, { key: (d) => d.k, length: (d) => d.len });
-    const s = simplify(orderTree(t, 'insertion')), a = new Navigator(s, { memory }), b = new Navigator(s, { memory });
-    const ix = (k: string) => t.indexOf(k), key = (i: number) => (i < 0 ? null : t.key(i));
-    a.setSpine(ix('c2x'));
-    memory.lock(['r', 'c', 'c2'], a);
-    b.focusOn(ix('c3'));
-    expect([memory.get('r'), memory.get('c')]).toEqual(['c2x', 'c2x']);
-    // Up to c, whose locked entry still leads to c2x: b's spine stays where b chose.
-    b.toParent();
-    expect([key(b.focus), key(b.spine)]).toEqual(['c', 'c3']);
+    expect(nav.run).toBe(deep);
   });
 });
 

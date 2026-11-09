@@ -34,9 +34,8 @@ const key = (i: number) => (i < 0 ? null : tree.key(i));
 function record(view: { on<K extends keyof CladoscopeEvents>(type: K, fn: (e: CladoscopeEvents[K]) => void): () => void }) {
   const log: string[] = [];
   view.on('focuschange', (e) => log.push(`focus ${key(e.focus)} from ${key(e.previous)}`));
-  view.on('spinechange', (e) => log.push(`spine ${key(e.spine)} from ${key(e.previous)}`));
   view.on('proposalchange', (e) => log.push(`proposal ${key(e.proposal)}`));
-  view.on('change', (e) => log.push(`change ${key(e.focus)} ${key(e.spine)}`));
+  view.on('change', (e) => log.push(`change ${key(e.focus)} ${key(e.run)}`));
   return log;
 }
 
@@ -48,10 +47,10 @@ describe('events', () => {
     expect(log).toEqual(['proposal d']);
     log.length = 0;
     view.move('child');
-    expect(log).toEqual(['focus d from r', 'spine d from r', 'proposal null', 'change d d']);
+    expect(log).toEqual(['focus d from r', 'proposal null', 'change d d']);
     log.length = 0;
     view.focusOn(ix('b'));
-    expect(log).toEqual(['focus b from d', 'spine b from d', 'change b b']);
+    expect(log).toEqual(['focus b from d', 'change b b']);
     log.length = 0;
     expect(view.move('child')).toBe(false);
     expect(view.focusOn(ix('b'))).toBe(false);
@@ -98,7 +97,7 @@ describe('pointer', () => {
     pointer.leave(canvas);
     expect(hovered).toEqual(['d', null]);
     pointer.click(canvas, onBranch(view, ix('b')));
-    expect([key(view.focus), key(view.spine)]).toEqual(['b', 'b']);
+    expect([key(view.focus), key(view.run)]).toEqual(['b', 'b']);
   });
 
   it('leaves a trail of labels where it passes, held while pointed at, then fading', async () => {
@@ -137,7 +136,7 @@ describe('pointer', () => {
       view.focusOn(ix('c'));
       await settle();
       const ghost = () => key((view as unknown as { ghostEnd: number }).ghostEnd);
-      const state = () => [key(view.focus), key(view.spine), ghost()];
+      const state = () => [key(view.focus), key(view.run), ghost()];
       // The focus ring is at c's own end.
       at(canvas, 'pointerdown', view.lane(ix('c'))!.end);
       return { view, canvas, state };
@@ -359,7 +358,7 @@ describe('activate', () => {
     view.focusOn(at('go'));
     view.move('next');
     expect(view.move('child')).toBe(true);
-    expect([name(view.focus), name(view.spine), ran]).toEqual(['go', 'y', ['y']]);
+    expect([name(view.focus), name(view.run), ran]).toEqual(['go', 'y', ['y']]);
     // Down again follows the spine to the same leaf, and runs it again.
     view.move('child');
     expect([name(view.focus), ran]).toEqual(['go', ['y', 'y']]);
@@ -378,7 +377,7 @@ describe('activate', () => {
     await settle();
     const l = view.lane(at('y'))!;
     pointer.click(canvas, [l.end[0], l.end[1]]);
-    expect([name(view.focus), name(view.spine), ran]).toEqual(['go', 'y', ['y']]);
+    expect([name(view.focus), name(view.run), ran]).toEqual(['go', 'y', ['y']]);
   });
 
   it('runs any leaf as the focus arrives on it, by down or a click, with arrive, and never sideways', async () => {
@@ -440,7 +439,7 @@ describe('ghost', () => {
     const log = record(view), before = memory.snapshot();
     pointer.move(canvas, onBranch(view, ix('d')));
     expect(view.layout.spine).toBe(ix('d'));
-    expect(view.spine).toBe(ix('r'));
+    expect(view.run).toBe(ix('r'));
     expect(memory.snapshot()).toEqual(before);
     expect(log).toEqual([]);
     pointer.leave(canvas);
@@ -472,16 +471,16 @@ describe('ghost', () => {
     expect(view.layout.x[ix('a')]).toBe(view.layout.x[ix('b')]);
   });
 
-  it('leaves the node pointed at where it rests without trace, whatever was visited below it', async () => {
+  it('without trace, ends the ghost at the node pointed at, which stays where it rests, whatever was visited below it', async () => {
     const { view, canvas } = makeView(tree, { order: 'insertion', ghost: true, trace: false });
-    // a remembers b, from a visit; the focus moves on to d.
+    // b was visited, and nothing remembers it once the focus moves on to d.
     view.focusOn(ix('b'));
     view.focusOn(ix('d'));
     await settle();
     const rest = view.layout.x[ix('a')];
     pointer.move(canvas, onBranch(view, ix('a')));
-    // The ghost still runs on to b, where a click would take the spine, but a stays put.
-    expect((view as unknown as { ghostEnd: number }).ghostEnd).toBe(ix('b'));
+    // Nothing below a to run on to: the ghost ends there, and a stays put.
+    expect((view as unknown as { ghostEnd: number }).ghostEnd).toBe(ix('a'));
     expect(view.layout.x[ix('a')]).toBe(rest);
   });
 
@@ -493,7 +492,7 @@ describe('ghost', () => {
     const ghosted = Array.from(view.layout.x);
     pointer.click(canvas, onBranch(view, ix('b')));
     await settle();
-    expect(view.spine).toBe(ix('b'));
+    expect(view.run).toBe(ix('b'));
     expect(Array.from(view.layout.x)).toEqual(ghosted);
   });
 
@@ -504,21 +503,21 @@ describe('ghost', () => {
     const at = onBranch(view, ix('d'));
     view.focusOn(ix('a'));
     pointer.move(canvas, at);
-    expect(view.layout.spine).toBe(view.spine);
+    expect(view.layout.spine).toBe(view.run);
     await settle();
     expect(view.layout.spine).toBe(ix('d'));
-    expect(view.spine).toBe(ix('a'));
+    expect(view.run).toBe(ix('a'));
   });
 });
 
 describe('interest cut', () => {
   const big = generate('bd', 300, 3);
 
-  // The cut keeps the path from the root through the focus to the spine's end, and the
-  // nearest siblings of the focus and the end.
-  function expectKept(view: { focus: number; spine: number; simplified: { hidden: ArrayLike<boolean | number>; effParent: ArrayLike<number> } }) {
+  // The cut keeps the path from the root through the focus to the run's end, and the
+  // nearest siblings of the focus and the end (the run's).
+  function expectKept(view: { focus: number; run: number; simplified: { hidden: ArrayLike<boolean | number>; effParent: ArrayLike<number> } }) {
     const s = view.simplified, shown = (i: number) => !s.hidden[i];
-    for (let i = view.spine; i >= 0; i = big.parent(i)) expect(shown(i)).toBe(true);
+    for (let i = view.run; i >= 0; i = big.parent(i)) expect(shown(i)).toBe(true);
     for (let i = view.focus; i >= 0; i = big.parent(i)) expect(shown(i)).toBe(true);
   }
 
@@ -556,17 +555,17 @@ describe('interest cut', () => {
       let differs = false;
       for (const d of presses(400, c + 1)) {
         expect([cut.move(d), d]).toEqual([plain.move(d), d]);
-        const at = (v: typeof plain) => [v.focus, v.spine, v.navigator.proposal, v.navigator.focusDistance, v.navigator.cutDistance];
+        const at = (v: typeof plain) => [v.focus, v.run, v.navigator.proposal, v.navigator.focusDistance, v.navigator.cutDistance];
         expect(at(cut)).toEqual(at(plain));
         differs ||= cut.simplified.hidden.some(Boolean);
       }
       // The cut was cutting all along.
       expect(differs).toBe(true);
       // And a run of sideways moves retraces exactly.
-      const start = [cut.focus, cut.spine, cut.navigator.proposal];
+      const start = [cut.focus, cut.run, cut.navigator.proposal];
       const moved = presses(12, c + 7).map(() => cut.move('next'));
       for (const m of moved.reverse()) if (m) cut.move('prev');
-      expect([cut.focus, cut.spine, cut.navigator.proposal]).toEqual(start);
+      expect([cut.focus, cut.run, cut.navigator.proposal]).toEqual(start);
     }
   });
 
@@ -575,9 +574,9 @@ describe('interest cut', () => {
     const { view } = makeView(options, { memory: settings, order: 'insertion', orientation: 'right', interest: { volume: -6 }, lens: { depth: 2.5, leaf: 1.25 }, duration: 0 });
     await settle();
     view.focusOn(options.indexOf('v/navigation/wrap'));
-    const at = () => [view.focus, view.spine, view.navigator.proposal];
+    const at = () => [view.focus, view.run, view.navigator.proposal];
     // Focusing a setting folded away leads the spine down to its value.
-    expect(view.spine).toBe(options.indexOf('v/navigation/wrap/false'));
+    expect(view.run).toBe(options.indexOf('v/navigation/wrap/false'));
     // From one group across the next ones, then back: each step back restores the state before the step out.
     view.focusOn(options.indexOf('v/camera'));
     const states = [at()];
@@ -694,7 +693,7 @@ describe('interest cut', () => {
     for (let i = folded, p = big.parent(i); p >= 0; i = p, p = big.parent(p)) keys.push([big.key(p), big.key(folded)] as const);
     memory.restore(keys);
     await settle();
-    expect(view.spine).toBe(folded);
+    expect(view.run).toBe(folded);
     expectKept(view);
   });
 });
@@ -707,10 +706,10 @@ describe('shared memory', () => {
     const log = record(two.view);
     one.view.focusOn(ix('c'));
     // Applied together after the change, not one entry at a time.
-    expect(two.view.spine).toBe(ix('r'));
+    expect(two.view.run).toBe(ix('r'));
     await settle();
-    expect([key(two.view.focus), key(two.view.spine)]).toEqual(['r', 'c']);
-    expect(log).toEqual(['spine c from r', 'change r c']);
+    expect([key(two.view.focus), key(two.view.run)]).toEqual(['r', 'c']);
+    expect(log).toEqual(['change r c']);
   });
 
   it('reaches a view of the whole from a subtree view', async () => {
@@ -722,7 +721,7 @@ describe('shared memory', () => {
     sub.view.move('root');
     expect(key(sub.view.focus)).toBe('a');
     await settle();
-    expect(key(whole.view.spine)).toBe('b');
+    expect(key(whole.view.run)).toBe('b');
   });
 });
 
@@ -788,55 +787,41 @@ describe('one focus', () => {
     expect(other.view.active).toBe(false);
   });
 
-  it('follows choices made elsewhere while idle, its focus at the depth it was left, staying when engaged', async () => {
+  it('keeps its focus when a choice elsewhere is below it, the run following', async () => {
+    const { one, other } = await two();
+    other.canvas.dispatch('pointerenter');
+    other.view.focusOn(ix('c'));
+    other.view.move('root');
+    expect([key(other.view.focus), key(other.view.run)]).toEqual(['r', 'c']);
+    one.canvas.dispatch('pointerenter');
+    one.view.focusOn(ix('b'));
+    await settle();
+    expect([key(other.view.focus), key(other.view.run)]).toEqual(['r', 'b']);
+  });
+
+  it('takes its focus up above the break when a choice elsewhere breaks its spine, idle or active', async () => {
     const { one, other } = await two();
     other.canvas.dispatch('pointerenter');
     other.view.focusOn(ix('c'), { at: 1.5 });
     one.canvas.dispatch('pointerenter');
-    expect(key(other.view.focus)).toBe('c');
+    // b is beside c under a: a's entry now leads outside c, so other goes up to a, the run on to b.
     one.view.focusOn(ix('b'));
     await settle();
-    expect([key(other.view.spine), key(other.view.focus), other.view.navigator.focusDistance]).toEqual(['b', 'b', 1.5]);
-    other.canvas.dispatch('pointerenter');
-    expect([key(other.view.focus), other.view.navigator.focusDistance]).toEqual(['b', 1.5]);
-  });
-
-  it('stays idle: holds its spine when the memory moves under it, glowing, and keeps it when engaged', async () => {
-    const { one, other } = await two({ idle: 'stay' });
-    other.canvas.dispatch('pointerenter');
+    expect([key(other.view.focus), key(other.view.run)]).toEqual(['a', 'b']);
+    // Where the paths part: d is beside a, so up to r.
     other.view.focusOn(ix('c'));
-    one.canvas.dispatch('pointerenter');
-    one.view.focusOn(ix('b'));
-    await Promise.resolve();
-    expect([key(other.view.focus), key(other.view.spine)]).toEqual(['c', 'c']);
-    expect((other.view as unknown as { glowStart: number }).glowStart).toBeGreaterThanOrEqual(0);
-    other.canvas.dispatch('pointerenter');
-    await settle();
-    expect([key(other.view.focus), key(other.view.spine)]).toEqual(['c', 'c']);
-  });
-
-  it('locks its path while idle: choices there are refused, it glows, and engaging releases it', async () => {
-    const { one, other } = await two({ idle: 'lock' });
-    const memory = other.view.navigator.memory, glow = () => (other.view as unknown as { glowStart: number }).glowStart;
-    other.canvas.dispatch('pointerenter');
-    other.view.focusOn(ix('c'));
-    one.canvas.dispatch('pointerenter');
-    one.view.focusOn(ix('b'));
-    expect(glow()).toBeGreaterThanOrEqual(0);
-    await settle();
-    // One goes where it chose; the memory and the locking view keep c.
-    expect([key(one.view.spine), memory.get('a'), memory.get('r'), key(other.view.spine)]).toEqual(['b', 'c', 'c', 'c']);
-    other.canvas.dispatch('pointerenter');
-    expect(memory.lockedBy('a')).toBeUndefined();
-    // Staying rather than locking, it leaves the other's choices alone.
-    other.view.setOptions({ idle: 'stay' });
-    one.canvas.dispatch('pointerenter');
     one.view.focusOn(ix('d'));
-    one.view.focusOn(ix('b'));
-    expect(memory.get('a')).toBe('b');
+    await settle();
+    expect([key(other.view.focus), key(other.view.run)]).toEqual(['r', 'd']);
+    // Active, the same: a load (a write from no view) breaks it as a choice does.
+    other.canvas.dispatch('pointerenter');
+    other.view.focusOn(ix('b'));
+    other.view.navigator.memory.restore([['a', 'c']]);
+    await settle();
+    expect([other.view.active, key(other.view.focus), key(other.view.run)]).toEqual([true, 'a', 'c']);
   });
 
-  it('follows onto a node its cut hid, its focus landing there', async () => {
+  it('cuts around a run a choice elsewhere led into what its cut hid', async () => {
     const fan = fromHierarchy<N>({ name: 'f', children: Array.from({ length: 4 }, (_, i) => ({ name: 'g' + i, children: ['a', 'b', 'c'].map((x) => ({ name: `g${i}${x}` })) })) }, { key: (d) => d.name });
     const memory = new Memory(), page = new Page();
     const one = makeView(fan, { order: 'insertion', memory }), other = makeView(fan, { order: 'insertion', memory, interest: { volume: -3 } });
@@ -849,35 +834,7 @@ describe('one focus', () => {
     one.canvas.dispatch('pointerenter');
     one.view.focusOn(fan.indexOf('g3b'));
     await settle();
-    expect([fan.key(other.view.spine), fan.key(other.view.focus)]).toEqual(['g3b', 'g3b']);
-  });
-
-  it('follows a write that passes its lock, as a load does, and locks the new path', async () => {
-    const { one, other } = await two({ idle: 'lock' });
-    const memory = other.view.navigator.memory;
-    other.canvas.dispatch('pointerenter');
-    other.view.focusOn(ix('c'));
-    one.canvas.dispatch('pointerenter');
-    // Only the setting's own entry, as a load writes it: the root's still leads to c.
-    memory.restore([['a', 'b']], undefined, { force: true });
-    await settle();
-    expect([key(other.view.spine), key(other.view.focus), memory.lockedBy('a')]).toEqual(['b', 'b', other.view.navigator]);
-  });
-
-  it('locks only while on screen: hidden, it lets go, and shown, takes the lock again', async () => {
-    const { one, other } = await two({ idle: 'lock' });
-    const memory = other.view.navigator.memory, box = other.view.container as unknown as FakeElement;
-    other.canvas.dispatch('pointerenter');
-    other.view.focusOn(ix('c'));
-    one.canvas.dispatch('pointerenter');
-    expect(memory.lockedBy('a')).toBe(other.view.navigator);
-    // As a closed frame's contents: the resize observer would call this.
-    Object.assign(box.style, { width: '0px', height: '0px' });
-    other.view.resize();
-    expect(memory.lockedBy('a')).toBeUndefined();
-    Object.assign(box.style, { width: '', height: '' });
-    other.view.resize();
-    expect(memory.lockedBy('a')).toBe(other.view.navigator);
+    expect([fan.key(other.view.run), fan.key(other.view.focus)]).toEqual(['g3b', 'f']);
   });
 
   it('shows the ghost only while active', async () => {

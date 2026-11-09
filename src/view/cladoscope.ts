@@ -15,7 +15,7 @@ import { orderTree, type Ordering } from '../model/order.js';
 import { simplify, type Simplified, type SimplifyOptions } from '../model/simplify.js';
 import type { Tree } from '../model/tree.js';
 import { Navigator, type FocusOptions } from '../nav/navigator.js';
-import type { Memory, MemoryChangeEvent } from '../nav/memory.js';
+import { Memory, type MemoryChangeEvent } from '../nav/memory.js';
 import type { NodeKey } from '../model/tree.js';
 import { fillSpine, fitAll, fitRegion, leafDirection, lerpCamera, projectionFor, spineAnchored, zoomAbout, zoomOutFor, type Anchor, type Camera, type FitOptions, type Frame, type Shape } from './camera.js';
 import { topClades } from './helpers.js';
@@ -29,9 +29,9 @@ import { TITLE_INSET, buttonSize, drawScene, rollUpParts, type Box, type ButtonB
 import { beforeFirstFork, labelLayout, onTitle, spinePath, stemLength, type LabelContext, type LabelLayout } from './label.js';
 import { Tween } from './tween.js';
 import { backdropColour, resolveTheme, type Theme } from './theme.js';
-import type { ActivateEvent, ActiveChangeEvent, ChangeEvent, CladoscopeEvents, CladoscopeOptions, Direction, DrawOptions, FocusChangeEvent, HoverEvent, ProposalChangeEvent, SpineChangeEvent, TitlePressEvent, TitleWheelEvent } from './types.js';
+import type { ActivateEvent, ActiveChangeEvent, ChangeEvent, CladoscopeEvents, CladoscopeOptions, Direction, DrawOptions, FocusChangeEvent, HoverEvent, ProposalChangeEvent, TitlePressEvent, TitleWheelEvent } from './types.js';
 
-export type { ActivateEvent, ActiveChangeEvent, ChangeEvent, CladoscopeEvents, CladoscopeOptions, Direction, DrawOptions, FocusChangeEvent, HoverEvent, ProposalChangeEvent, SpineChangeEvent, TitlePressEvent, TitleWheelEvent } from './types.js';
+export type { ActivateEvent, ActiveChangeEvent, ChangeEvent, CladoscopeEvents, CladoscopeOptions, Direction, DrawOptions, FocusChangeEvent, HoverEvent, ProposalChangeEvent, TitlePressEvent, TitleWheelEvent } from './types.js';
 
 
 type Listeners = { [K in keyof CladoscopeEvents]: Set<(e: CladoscopeEvents[K]) => void> };
@@ -41,8 +41,6 @@ const SLOT_PX = 20;
 /** How near the focus ring, in CSS pixels, a press starts dragging the focus. */
 const FOCUS_GRAB_PX = 14;
 const DEPTH_PX = 40;
-/** How long the edge glow takes to fade, in milliseconds. */
-const GLOW_MS = 900;
 /** Room a title takes above the plot, in CSS pixels. */
 const TITLE_ROOM = 16;
 /** The title's default size. */
@@ -84,7 +82,7 @@ export class Cladoscope<T = unknown> {
   readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
   private readonly resizeObserver: ResizeObserver;
-  private readonly listeners: Listeners = { change: new Set(), focuschange: new Set(), spinechange: new Set(), proposalchange: new Set(), hover: new Set(), activate: new Set(), engage: new Set(), activechange: new Set(), titlepress: new Set(), titlewheel: new Set() };
+  private readonly listeners: Listeners = { change: new Set(), focuschange: new Set(), proposalchange: new Set(), hover: new Set(), activate: new Set(), engage: new Set(), activechange: new Set(), titlepress: new Set(), titlewheel: new Set() };
   private opts: CladoscopeOptions<T>;
   private theme: Theme;
   // What labels are haloed with, found when first drawn after the theme is read.
@@ -96,6 +94,8 @@ export class Cladoscope<T = unknown> {
   private simplified_!: Simplified<T>;
   private nav!: Navigator<T>;
   private nextMemory: Memory | undefined;
+  // The memory the view would have with trace on: its own, or a private one made with it.
+  private sharedMemory: Memory | undefined;
   private watched: Memory | undefined;
   private unwatch = (): void => {};
   private pendingKeys: Set<NodeKey> | null = null;
@@ -124,7 +124,7 @@ export class Cladoscope<T = unknown> {
   private dipStart = -1;
   private dipSpan = 0;
   private span = 0;
-  // The last spine, fading after a change; and the last button run, pulsing.
+  // The last run, fading after a change; and the last button run, pulsing.
   private fadeSpine = -1;
   private fadeStart = -1;
   private pulse: { node: number; start: number } | null = null;
@@ -166,7 +166,7 @@ export class Cladoscope<T = unknown> {
   private raf = 0;
   private lastFocus = -1;
   private lastFocusAt = 0;
-  private lastSpine = -1;
+  private lastRun = -1;
   private lastProposal = -1;
   private readonly abort = new AbortController();
   // The node under the pointer, and where on it a click would put the focus.
@@ -175,14 +175,12 @@ export class Cladoscope<T = unknown> {
   // Nodes the pointer has passed, oldest first, and when it left each (-1 while it's still there).
   private trail: { node: number; left: number }[] = [];
   // The page's one focus: whether this is the active element, how present it's drawn (easing
-  // between 0 and 1), when the edge glow started, and whether the view is on screen (a lock holds only then).
+  // between 0 and 1).
   private active_ = true;
   private split_ = false;
   private readonly presence = new Tween<number>(1, (a, b, e) => a + (b - a) * e);
   // How far the title still has to slide between its folded and open places: 1 at the other, 0 landed.
   private readonly slide = new Tween<number>(0, (a, b, e) => a + (b - a) * e);
-  private glowStart = -1;
-  private onScreen = true;
   // The title's box as last drawn, for hit-testing.
   private titleBox: Box | null = null;
   private folded_: boolean | 'preview' = false;
@@ -215,7 +213,7 @@ export class Cladoscope<T = unknown> {
     // Where it starts isn't a change: events report moves from here.
     this.lastFocus = this.nav.focus;
     this.lastFocusAt = this.nav.focusDistance;
-    this.lastSpine = this.nav.spine;
+    this.lastRun = this.nav.run;
     this.lastProposal = this.nav.proposal;
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(container);
@@ -280,8 +278,13 @@ export class Cladoscope<T = unknown> {
   get focus(): number {
     return this.nav.focus;
   }
-  get spine(): number {
-    return this.nav.spine;
+  /** The run's end: where down leads from the focus (see `Navigator.run`). */
+  get run(): number {
+    return this.nav.run;
+  }
+  /** The child of the focus fork proposed, or -1 (see `Navigator.proposal`). */
+  get proposal(): number {
+    return this.nav.proposal;
   }
   get options(): Readonly<CladoscopeOptions<T>> {
     return this.opts;
@@ -296,15 +299,14 @@ export class Cladoscope<T = unknown> {
   }
 
   /**
-   * Make the view the page's active element, or not: idle, it follows, holds or locks its spine
-   * (see `idle`), its focus staying where it was left. Emits `activechange`.
+   * Make the view the page's active element, or not: idle, it draws as the past, and takes others'
+   * choices as the active one does. Emits `activechange`.
    */
   setActive(on: boolean): void {
     if (on === this.active_) return;
     this.active_ = on;
     this.presence.to(this.presenceTarget(), performance.now(), this.duration * 0.4);
     if (!on) this.setGhost(-1);
-    this.relock();
     this.kick();
     this.emit('activechange', { active: on });
   }
@@ -407,36 +409,6 @@ export class Cladoscope<T = unknown> {
     return labelLayout(this.labelContext(settled));
   }
 
-  // Hold the spine's path in the memory while idle with `lock` and on screen, and let it go otherwise.
-  private relock(): void {
-    const mem = this.nav.memory, t = this.tree_, sp = this.nav.spine;
-    if (this.active_ || this.opts.idle !== 'lock' || !this.onScreen || sp < 0) return mem.unlock(this.nav);
-    const keys: NodeKey[] = [];
-    for (let a = t.parent(sp); a >= 0; a = t.parent(a)) keys.push(t.key(a));
-    mem.lock(keys, this.nav);
-  }
-
-  // Follow a memory change that moves the spine away above the focus: the spine goes where the
-  // memory now leads from the root, and the focus to the same depth along it. Otherwise, as the
-  // navigator follows one, inside the focus.
-  private followMemory(keys: Set<NodeKey>): void {
-    const n = this.nav, at = n.focusDistance, top = this.movedFrom(keys);
-    if (top < 0 || n.focus === this.simplified_.root) {
-      n.sync(keys);
-      return;
-    }
-    // From the highest node whose entry moved: the nodes above may be another tree's (a toolbox of
-    // main's settings), their entries never written.
-    n.focusOn(top);
-    n.sync();
-    // Cut around the new spine first, so the focus can land on what the old cut hid.
-    this.recut();
-    const s = this.simplified_;
-    let node = n.spine;
-    while (node !== s.root && s.y[s.effParent[node]!]! >= at) node = s.effParent[node]!;
-    n.focusOn(node, node === s.root ? {} : { at: Math.min(at, s.y[node]!) });
-  }
-
   /** Listen for an event. Returns a function that stops listening. */
   on<K extends keyof CladoscopeEvents>(type: K, fn: (e: CladoscopeEvents[K]) => void): () => void {
     const set = this.listeners[type] as Set<typeof fn>;
@@ -469,8 +441,9 @@ export class Cladoscope<T = unknown> {
     if (next.duration !== undefined) this.duration = next.duration;
     if ('keyboard' in next) this.canvas.tabIndex = next.keyboard === false ? -1 : 0;
     if (next.sideways && next.sideways !== prev.sideways) this.nav.setSideways(next.sideways);
-    if ('idle' in next && !this.active_) this.relock();
     if ('midBranch' in next && !!next.midBranch !== !!prev.midBranch) this.nav.setMidBranch(!!next.midBranch);
+    // Trace is whether the view has memory: off, it keeps only the run it has come up.
+    if ('trace' in next && (next.trace !== false) !== (prev.trace !== false)) this.nav.update(this.simplified_, { memory: this.memoryFor() });
     if ('wrap' in next && !!next.wrap !== !!prev.wrap) this.nav.setWrap(!!next.wrap);
     // A new orientation turns the whole picture, and a new anchor changes what the camera means,
     // so start again from fitting everything.
@@ -504,6 +477,7 @@ export class Cladoscope<T = unknown> {
     this.tree_ = tree;
     this.opts = { ...this.opts, root: opts.root };
     this.nextMemory = opts.memory;
+    if (opts.memory) this.sharedMemory = opts.memory;
     this.atFit = true;
     this.layoutTween.value = { x: new Float64Array(0), sc: this.sc };
     this.rebuild(false);
@@ -541,11 +515,11 @@ export class Cladoscope<T = unknown> {
       n.focusOn(s.effParent[f]!);
     } else if (moved ? this.arrives(f) : f >= 0 && this.tree_.isLeaf(f) && n.focusDistance >= s.y[f]!) node = f;
     if (moved) this.navigated();
-    if (node >= 0) this.run(node);
+    if (node >= 0) this.runNode(node);
     return moved || node >= 0;
   }
 
-  private run(node: number): void {
+  private runNode(node: number): void {
     if (this.duration > 0) this.pulse = { node, start: performance.now() };
     this.kick();
     this.emit('activate', { node });
@@ -571,10 +545,28 @@ export class Cladoscope<T = unknown> {
     return changed;
   }
 
-  setSpine(terminal: number): boolean {
-    const changed = this.nav.setSpine(terminal);
+  /**
+   * Lead the run to node `node`, remembering it as a choice is (e.g. to follow a growing tree's
+   * newest leaf); the focus stays if it contains it, else moves up to the nearest node that does.
+   */
+  remember(node: number): boolean {
+    const changed = this.nav.remember(node);
     if (changed) this.navigated();
     return changed;
+  }
+
+  /** Propose a child of the focus fork, as a sideways move does; -1 drops the proposal. */
+  propose(child: number): boolean {
+    const changed = this.nav.propose(child);
+    if (changed) this.navigated();
+    return changed;
+  }
+
+  // The memory to give the navigator: none without trace, else the view's own.
+  private memoryFor(): Memory | false {
+    if (this.opts.trace === false) return false;
+    // Trace turned back on with no memory of its own: the private one the run is kept in becomes it.
+    return (this.sharedMemory ??= this.opts.memory ?? (this.nav?.remembers === false ? this.nav.memory : new Memory()));
   }
 
   /**
@@ -730,7 +722,7 @@ export class Cladoscope<T = unknown> {
     if (this.opts.activate && this.zeroLength(hit.node)) this.activated(this.nav.focusOn(hit.node) || this.nav.focus === hit.node);
     else {
       this.focusOn(hit.node, { at: hit.at });
-      if (this.nav.focus === hit.node && this.arrives(hit.node)) this.run(hit.node);
+      if (this.nav.focus === hit.node && this.arrives(hit.node)) this.runNode(hit.node);
     }
   }
 
@@ -750,7 +742,7 @@ export class Cladoscope<T = unknown> {
     const hit = this.hitAt(x, y);
     this.setHover(hit?.node ?? -1, hit?.at ?? 0);
     if (!hit) return this.setGhost(-1, true);
-    if (n.spine >= 0 && this.ordering_.contains(hit.node, n.spine)) {
+    if (n.run >= 0 && this.ordering_.contains(hit.node, n.run)) {
       this.setGhost(-1, true);
       this.focusOn(hit.node, { at: hit.at });
       return;
@@ -796,9 +788,9 @@ export class Cladoscope<T = unknown> {
   private setGhost(node: number, force = false): void {
     if (node < 0 && this.ghostEnd < 0) return;
     if (!force && this.dragFrom) return;
-    let end = node >= 0 ? this.nav.spineFor(node) : -1;
+    let end = node >= 0 ? this.nav.runFor(node) : -1;
     // Only the active element shows the future.
-    if ((!force && (this.opts.ghost !== true || !this.active_)) || end === this.nav.spine) end = node = -1;
+    if ((!force && (this.opts.ghost !== true || !this.active_)) || end === this.nav.run) end = node = -1;
     if (end === this.ghostEnd && node === this.ghostAt) return;
     this.ghostEnd = end;
     this.ghostAt = node;
@@ -852,18 +844,18 @@ export class Cladoscope<T = unknown> {
     this.ghostEnd = this.fadeSpine = -1;
     this.ordering_ = orderTree(tree, this.opts.order ?? 'deepest-first', this.ordering_?.tree === tree ? this.ordering_ : undefined);
     const same = this.nav && this.nav.simplified.tree === tree;
-    this.cut.aim(same ? this.nav.focus : -1, same ? this.memoryEnd(this.nav.spine) : -1, same ? this.focusDepth(this.nav.focus) : undefined);
+    this.cut.aim(same ? this.nav.focus : -1, same ? this.memoryEnd(this.nav.run) : -1, same ? this.focusDepth(this.nav.focus) : undefined);
     this.simplified_ = simplify(this.ordering_, this.simplifyOptions());
     this.uncut = this.interested() ? simplify(this.ordering_, this.simplifyOptions(false)) : null;
     this.clades = this.opts.colourClades === false ? new Int16Array(tree.size).fill(-1) : topClades(this.ordering_);
     if (!this.nav)
       this.nav = new Navigator(this.simplified_, {
         ...(this.opts.sideways ? { sideways: this.opts.sideways } : {}),
-        ...(this.opts.memory ? { memory: this.opts.memory } : {}),
+        memory: this.memoryFor(),
         midBranch: !!this.opts.midBranch,
         wrap: !!this.opts.wrap,
       });
-    else this.nav.update(this.simplified_, this.nextMemory ? { memory: this.nextMemory } : {});
+    else this.nav.update(this.simplified_, this.nextMemory ? { memory: this.memoryFor() } : {});
     this.nextMemory = undefined;
     // The first cut is made before there is a focus; make it again around the focus.
     if (this.interested()) this.recut();
@@ -875,18 +867,9 @@ export class Cladoscope<T = unknown> {
         this.memoryVersion++;
         this.memoryChanged(e);
       });
-      const offRefused = this.watched.on('refused', (e) => {
-        if (e.owner !== this.nav) return;
-        this.glowStart = performance.now();
-        this.kick();
-      });
       const mem = this.watched;
-      this.unwatch = () => {
-        offChange();
-        offRefused();
-        mem.unlock(this.nav);
-      };
-      this.relock();
+      this.unwatch = () => offChange();
+      void mem;
     }
     this.relayout(animate);
   }
@@ -897,7 +880,7 @@ export class Cladoscope<T = unknown> {
     if (this.ghostEnd >= 0 && !(this.ghostEnd < n && s.navigable(this.ghostEnd))) this.ghostEnd = -1;
     // Under a ghost, the live spine holds its own thread straight from where the two part, so they
     // fork in one place only, whatever the memory or `trace`.
-    const trace = this.opts.trace !== false, live = nav.spine, ord = this.ordering_, straight = this.opts.straight !== false;
+    const trace = this.opts.trace !== false, live = nav.run, ord = this.ordering_, straight = this.opts.straight !== false;
     const remembered = this.ghostEnd >= 0 && live >= 0 ? (i: number) => (ord.contains(i, live) ? live : trace ? nav.remembered(i) : -1) : trace ? (i: number) => nav.remembered(i) : null;
     const place = this.opts.draw?.lines === 'gutter' ? { place: 'edge' as const } : {};
     // Not straightened, the tree holds still in its plain layout whatever the spine, which is drawn
@@ -905,12 +888,12 @@ export class Cladoscope<T = unknown> {
     this.layout_ = !straight
       ? layoutSpine(s, place)
       : layoutSpine(s, {
-          ...(this.ghostEnd >= 0 ? { spine: this.ghostAt >= 0 && s.navigable(this.ghostAt) ? this.ghostAt : this.ghostEnd } : this.nav.spine >= 0 ? { spine: this.nav.spine, proposed: this.nav.proposal } : {}),
+          ...(this.ghostEnd >= 0 ? { spine: this.ghostAt >= 0 && s.navigable(this.ghostAt) ? this.ghostAt : this.ghostEnd } : this.nav.run >= 0 ? { spine: this.nav.run, proposed: this.nav.proposal } : {}),
           ...(remembered ? { remembered } : {}),
           ...place,
         });
     // What the camera lines up: the straight spine, or not straightened, the focus's own branch.
-    const lined = straight ? this.nav.spine : this.nav.focus;
+    const lined = straight ? this.nav.run : this.nav.focus;
     const to: Scalars = {
       // A ghost leaves the straight column where the live spine put it, so nothing under the pointer moves.
       centre: this.ghostEnd >= 0 ? this.scTo.centre : lined >= 0 && this.anchor() !== 'still' ? this.layout_.x[lined]! : this.layout_.width / 2,
@@ -1023,7 +1006,7 @@ export class Cladoscope<T = unknown> {
 
   // Cut again around the focus and the spine's remembered end (or `at`), keeping where the next
   // steps go, if any of them has moved since the last cut.
-  private recut(at = this.nav.focus, spine = this.memoryEnd(this.nav.spine >= 0 ? this.nav.spine : at)): void {
+  private recut(at = this.nav.focus, spine = this.memoryEnd(this.nav.run >= 0 ? this.nav.run : at)): void {
     const depth = this.focusDepth(at), steps = this.uncut && at === this.nav.focus ? this.nav.stepsIn(this.uncut) : [];
     if (!this.interested() || !this.cut.aim(at, spine, depth, steps)) return;
     this.simplified_ = simplify(this.ordering_, this.simplifyOptions());
@@ -1043,7 +1026,7 @@ export class Cladoscope<T = unknown> {
 
   // The band only opens along the spine: with a still picture the straight column isn't the spine.
   private spineGap(): number {
-    return this.anchor() === 'still' || this.nav?.spine < 0 ? 0 : Math.max(0, this.opts.spineWidth ?? 0);
+    return this.anchor() === 'still' || this.nav?.run < 0 ? 0 : Math.max(0, this.opts.spineWidth ?? 0);
   }
 
   // How the camera is anchored: `fill` is a spine anchor that moves (see `fillSpine`).
@@ -1205,37 +1188,14 @@ export class Cladoscope<T = unknown> {
       if (this.abort.signal.aborted) return;
       this.ghostEnd = -1;
       this.busy();
-      // Idle and holding its own spine, the view only glows if the memory moved away under it.
-      // Active, it's the one choosing: it follows only choices inside its focus.
-      const idle = this.opts.idle ?? 'follow';
-      if (this.active_) this.nav.sync(keys);
-      // A write that passed its lock (a load, or a reset) is followed, the lock moving with it.
-      else if (idle === 'follow' || [...keys].some((k) => this.nav.memory.lockedBy(k) === this.nav)) this.followMemory(keys);
-      else if (this.movedUnder(keys)) this.glowStart = performance.now();
+      // Active or idle, a change that breaks the spine moves the focus up above the break.
+      this.nav.sync();
       this.recut();
       // Remembered runs may have moved even where the spine has not.
       this.relayout(true);
       this.afterChange();
       this.kick();
     });
-  }
-
-  // Whether a memory change leads somewhere other than the spine from a node on it, inside the view.
-  private movedUnder(keys: Set<NodeKey>): boolean {
-    return this.movedFrom(keys) >= 0;
-  }
-
-  // The highest node on the spine whose entry a memory change moved off it, or -1.
-  private movedFrom(keys: Set<NodeKey>): number {
-    const n = this.nav, s = this.simplified_, t = this.tree_, sp = n.spine;
-    if (sp < 0) return -1;
-    const end = t.key(sp);
-    let top = -1;
-    for (let a = s.effParent[sp]!; a >= 0; a = s.effParent[a]!) {
-      const k = t.key(a);
-      if (keys.has(k) && n.memory.get(k) !== end) top = a;
-    }
-    return top;
   }
 
   private navigated(): void {
@@ -1245,7 +1205,7 @@ export class Cladoscope<T = unknown> {
     const ghosted = this.ghostEnd >= 0;
     this.ghostEnd = -1;
     this.recut();
-    if (this.laidOut !== this.simplified_ || ghosted || this.nav.spine !== this.layout_.spine || this.nav.proposal !== this.layout_.proposed || this.opts.straight === false) this.relayout(true);
+    if (this.laidOut !== this.simplified_ || ghosted || this.nav.run !== this.layout_.spine || this.nav.proposal !== this.layout_.proposed || this.opts.straight === false) this.relayout(true);
     else this.retargetLens(true);
     // The camera holds still under a dragged focus, so the pointer stays where it points.
     if ((!this.atFit || this.opts.follow === 'fit') && !this.dragFrom) this.follow();
@@ -1308,24 +1268,21 @@ export class Cladoscope<T = unknown> {
 
   private afterChange(): void {
     this.kick();
-    const { focus, spine, proposal, focusDistance: at } = this.nav;
-    const focused = focus !== this.lastFocus || at !== this.lastFocusAt, spined = spine !== this.lastSpine, proposed = proposal !== this.lastProposal;
-    if (!focused && !spined && !proposed) return;
-    const previousFocus = this.lastFocus, previousSpine = this.lastSpine, previousProposal = this.lastProposal;
+    const { focus, run, proposal, focusDistance: at } = this.nav;
+    const focused = focus !== this.lastFocus || at !== this.lastFocusAt, ran = run !== this.lastRun, proposed = proposal !== this.lastProposal;
+    if (!focused && !ran && !proposed) return;
+    const previousFocus = this.lastFocus, previousRun = this.lastRun, previousProposal = this.lastProposal;
     this.lastFocus = focus;
     this.lastFocusAt = at;
-    this.lastSpine = spine;
+    this.lastRun = run;
     this.lastProposal = proposal;
     if (focused) this.emit('focuschange', { focus, at, previous: previousFocus });
-    if (spined && previousSpine >= 0 && this.duration > 0) {
-      this.fadeSpine = previousSpine;
+    if (ran && previousRun >= 0 && this.duration > 0) {
+      this.fadeSpine = previousRun;
       this.fadeStart = performance.now();
     }
-    // An idle view's locked path follows its spine, if something moves it.
-    if (spined && !this.active_) this.relock();
-    if (spined) this.emit('spinechange', { spine, previous: previousSpine });
     if (proposed) this.emit('proposalchange', { proposal, previous: previousProposal });
-    if (focused || spined) this.emit('change', { focus, spine });
+    if (focused || ran) this.emit('change', { focus, run });
   }
 
   /**
@@ -1340,12 +1297,6 @@ export class Cladoscope<T = unknown> {
     this.maxHeight = this.heightCap();
     this.width = Math.max(1, r.width);
     this.height = Math.max(1, r.height);
-    // Hidden (a closed frame's contents), it lets go of a lock, and takes it again when shown.
-    const shown = r.width > 0 && r.height > 0;
-    if (shown !== this.onScreen) {
-      this.onScreen = shown;
-      this.relock();
-    }
     this.canvas.width = Math.round(this.width * this.dpr);
     this.canvas.height = Math.round(this.height * this.dpr);
     this.setGhost(-1);
@@ -1403,10 +1354,6 @@ export class Cladoscope<T = unknown> {
     if (this.heightTween.tick(now)) more = true;
     if (this.presence.tick(now)) more = true;
     if (this.slide.tick(now)) more = true;
-    if (this.glowStart >= 0) {
-      if (now - this.glowStart < GLOW_MS) more = true;
-      else this.glowStart = -1;
-    }
     this.applyHeight();
     if (this.dipStart >= 0) {
       if (now - this.dipStart < this.dipSpan) more = true;
@@ -1474,7 +1421,6 @@ export class Cladoscope<T = unknown> {
       backdrop: (this.backdrop ||= backdropColour(c, this.container, this.theme.background, resolveTheme(null, this.opts.scheme).background)),
       presence: this.presence.value,
       slide: this.slide.value,
-      glow: this.glowStart >= 0 ? 1 - Math.min(1, (performance.now() - this.glowStart) / GLOW_MS) : 0,
       title: this.opts.title || this.foldTitle || null,
       titleTop: !!this.opts.title || this.folded_ !== false,
       titleSize: this.opts.titleSize ?? TITLE_PX,
@@ -1482,8 +1428,8 @@ export class Cladoscope<T = unknown> {
       stemLength: placed.stemLength,
       underline: placed.underline,
       folded: this.folded_,
-      held: this.nav.spine >= 0 && this.nav.spine !== this.simplified_.root,
-      foldPath: this.folded_ === true ? spinePath(tree, this.simplified_.root, this.nav.spine).map((i) => (label ? label(i, tree) : String(tree.key(i)))) : [],
+      held: this.nav.run >= 0 && this.nav.run !== this.simplified_.root,
+      foldPath: this.folded_ === true ? spinePath(tree, this.simplified_.root, this.nav.run).map((i) => (label ? label(i, tree) : String(tree.key(i)))) : [],
     };
     this.titleBox = drawScene(c, scene);
   }

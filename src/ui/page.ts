@@ -1,6 +1,6 @@
 /**
  * The page's one focus: of the views on a page, the one last engaged by any input is active, and
- * only it draws its spine in the spine colour; the others go idle (see `CladoscopeOptions.idle`).
+ * only it draws its spine in the spine colour; the others go idle, drawn as the past.
  * A view can be held as if active while another is (a context menu's target, see `hold`). Where
  * the keyboard focus is in one view and the pointer has engaged another, both are split: drawn
  * between active and idle, until a click, the pointer going back, or a key settles it.

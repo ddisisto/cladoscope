@@ -96,7 +96,7 @@ const load = (entries: [NodeKey, NodeKey][], ids: readonly Element[] = elements)
     const off = g === 'tools/lab/spine' ? settings.get('main/layout/straight') === 'main/layout/straight/false' : false;
     return [g, entries.find(([k]) => k === g)?.[1] ?? `${g}/${off ? 'off' : 'on'}`];
   }) : [];
-  settings.restore([...entries.filter(([k]) => String(k).startsWith('editor/')), ...groups], undefined, { force: true });
+  settings.restore([...entries.filter(([k]) => String(k).startsWith('editor/')), ...groups]);
   loading = false;
   save();
 };
@@ -110,7 +110,7 @@ const save = () => {
 };
 load(saved);
 settings.on('change', save);
-// Other tabs of the demo share the settings, loading past this one's locks, so one tab never saves
+// Other tabs of the demo share the settings, loading each other's saves, so one tab never saves
 // over another's changes.
 window.addEventListener('storage', (e) => {
   if (e.key === STORE && e.newValue) load(read(e.newValue));
@@ -189,7 +189,7 @@ function readout() {
   const kind = s.terminal[f] ? (t.isLeaf(f) ? 'leaf' : `terminal · ${s.hiddenLeaves(f)} hidden`) : `fork · ${s.termCount(f)} tips`;
   $('r-kind').textContent = kind + (s.combAt(f) ? ' · snapped' : '') + (nav.midBranch ? ' · mid-branch' : '');
   $('r-d').textContent = nav.focusDistance.toFixed(3);
-  $('r-spine').textContent = 'n' + nav.spine;
+  $('r-spine').textContent = 'n' + nav.run;
   $('r-simp').textContent = s.combs.length ? `${s.combs.reduce((a, c) => a + c.absorbed.length, 0)} forks folded` : 'off';
 }
 view.on('change', readout);

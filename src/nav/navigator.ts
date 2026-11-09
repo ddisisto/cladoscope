@@ -1,19 +1,27 @@
 /**
- * Navigation: the focus, the spine through it, and moves between nodes.
+ * Navigation: the focus, the spine to it, the run below it, and moves between nodes.
  *
  * The focus is a navigable node, or with `midBranch`, a point partway up its
- * branch. The spine
- * runs from the root to its end, a node inside the focus: a terminal, or a
- * fork not yet chosen past. Moving the focus keeps the spine where it can,
- * else returns to the last spine end used inside that node, else ends at the
- * node itself, so moving through a fork never chooses anything below it.
- * With a shared memory, a spine that another navigator's choice has since
- * replaced gives way to the memory on the next move.
+ * branch. The spine is the path from the root to the focus. The run is the
+ * path below it that down follows, to its end: where the memory leads from
+ * the focus (the last run's end inside it), or at a fork, from the child
+ * proposed. Moving the focus keeps the run where it can, else follows the
+ * memory from the new focus, else the run ends at the node itself, so moving
+ * through a fork never chooses anything below it. A move writes the run's
+ * end to the memory as the focus arrives, in every ancestor not already
+ * leading there: up never writes, nor does down along the run.
+ *
+ * With a shared memory, a choice made elsewhere that breaks the spine (an
+ * ancestor of the focus now leading outside it) moves the focus up to the
+ * nearest such ancestor, where the paths part, on `sync`; one below the focus changes the run.
+ * Without a memory (`memory: false`), the navigator writes and reads none:
+ * the run is only the path it has just come up, until a sideways move
+ * replaces it.
  *
  * Every step is chosen by hand. At a fork, sideways moves propose one of its
- * children without moving: the spine lines up with it, but nothing is
- * chosen. Down accepts the proposal (or follows the spine, where it already
- * runs below), and is unavailable until there is one. Leaving the fork any
+ * children without moving: the run lines up with it, but nothing is
+ * chosen. Down follows the run, to the proposal, and is unavailable at a
+ * fork with no run below. Leaving the fork any
  * other way drops the proposal. A comb head is one multi-way fork whose
  * children are its teeth.
  *
@@ -57,16 +65,24 @@ export interface NavigatorOptions {
   wrap?: boolean;
   /**
    * Memory to read and write, kept when the tree is replaced. Defaults to a
-   * private one, cleared with each new tree.
+   * private one, cleared with each new tree. `false` for none: nothing is
+   * remembered but the run just come up, until a sideways move replaces it.
    */
-  memory?: Memory;
+  memory?: Memory | false;
 }
 
 export interface FocusOptions {
   /** Depth along the node's branch (see `Simplified.y`), with `midBranch`; must lie between its parent and the node. Defaults to the node itself. */
   at?: number;
-  /** Node inside the node to end the spine at. */
-  spine?: number;
+}
+
+// Internal: a node inside the focus to end the run at.
+interface GoOptions extends FocusOptions {
+  end?: number;
+  keep?: boolean;
+  // Following the memory, not choosing: nothing is written back.
+  quiet?: boolean;
+  entry?: number;
 }
 
 // The state a sideways move replaced, for retracing the run.
@@ -90,10 +106,12 @@ export class Navigator<T = unknown> {
   private wraps: boolean;
   /** Where proposals start at a fork arrived at sideways: before the first child (-1), after the last (1), or in the middle gap (0). */
   private entry = 0;
-  private run: Step[] = [];
-  /** For each node, the last spine end inside it. */
+  private steps: Step[] = [];
+  /** For each node, the last run's end inside it. */
   private mem: Memory;
   private ownMemory: boolean;
+  /** Without memory: the private one holds only the current run. */
+  private forgets: boolean;
   private f = -1;
   private fy = 0;
   private sp = -1;
@@ -111,7 +129,8 @@ export class Navigator<T = unknown> {
     this.mid = opts.midBranch ?? false;
     this.wraps = opts.wrap ?? false;
     this.ownMemory = !opts.memory;
-    this.mem = opts.memory ?? new Memory();
+    this.forgets = opts.memory === false;
+    this.mem = opts.memory || new Memory();
     if (simplified.tree.size) this.go(simplified.root, {});
   }
 
@@ -120,6 +139,10 @@ export class Navigator<T = unknown> {
   }
   get memory(): Memory {
     return this.mem;
+  }
+  /** Whether the navigator has a memory (`memory` wasn't `false`). */
+  get remembers(): boolean {
+    return !this.forgets;
   }
   /** The focused node, or -1 for an empty tree. */
   get focus(): number {
@@ -134,11 +157,11 @@ export class Navigator<T = unknown> {
     return this.f >= 0 && this.fy < this.s.y[this.f]!;
   }
   /**
-   * The spine's end: a terminal, or a fork not yet chosen past; -1 for an
-   * empty tree. While a proposal leads away from it, the spine ends at the
-   * focus.
+   * The run's end, inside the focus: a terminal, or a fork not yet chosen
+   * past, or the focus itself with nothing below; -1 for an empty tree. While
+   * a proposal leads away from the remembered run, the focus.
    */
-  get spine(): number {
+  get run(): number {
     return this.pr >= 0 && !this.s.ordering.contains(this.pr, this.sp) ? this.f : this.sp;
   }
   /** The child of the focus fork that sideways moves have proposed, or -1. */
@@ -161,8 +184,8 @@ export class Navigator<T = unknown> {
     return this.f >= 0 ? this.s.effParent[this.f]! : -1;
   }
   /**
-   * The last spine end inside node `n` (`n` itself for a terminal),
-   * following the memory down to where it stops, or -1 if the spine has not
+   * The last run's end inside node `n` (`n` itself for a terminal),
+   * following the memory down to where it stops, or -1 if no run has
    * ended inside it. Entries for keys not in the tree, or not below the
    * node, are ignored.
    */
@@ -172,7 +195,7 @@ export class Navigator<T = unknown> {
       if (s.terminal[m]) return m;
       const k = this.mem.get(t.key(m));
       let next = k === undefined ? -1 : t.indexOf(k);
-      // A remembered spine that is now hidden leads to its nearest navigable node.
+      // A remembered end that is now hidden leads to its nearest navigable node.
       if (next >= 0 && !s.navigable(next)) next = s.navNode(next);
       // Followed entries always point strictly down the tree, so this ends.
       if (next < 0 || next === m || !ord.contains(m, next)) return m === n ? -1 : m;
@@ -182,8 +205,8 @@ export class Navigator<T = unknown> {
 
   /**
    * The path below node `n` in the whole tree, hidden nodes included, down
-   * to the last spine end inside it, following the memory to where it stops:
-   * the nodes after `n`, ending at that end. Empty if the spine has not ended
+   * to the last run's end inside it, following the memory to where it stops:
+   * the nodes after `n`, ending at that end. Empty if no run has ended
    * inside it. A folded fork's label runs on along this path.
    */
   memoryPath(n: number): number[] {
@@ -202,11 +225,11 @@ export class Navigator<T = unknown> {
   }
 
   /**
-   * The spine's end if the focus moved to `node`, without moving or
-   * remembering anything: the current spine if it passes through the node,
+   * The run's end if the focus moved to `node`, without moving or
+   * remembering anything: the current run's if it passes through the node,
    * else the node's remembered end, else the node itself. -1 for no node.
    */
-  spineFor(node: number): number {
+  runFor(node: number): number {
     const s = this.s;
     if (!(node >= 0 && node < s.tree.size)) return -1;
     const n = s.navNode(node);
@@ -217,7 +240,7 @@ export class Navigator<T = unknown> {
   /**
    * Where `toChild` goes: the focus itself when partway up its branch or
    * reached on a sideways walk, else the proposal, or the child on the
-   * spine; -1 at a terminal, or at a fork with neither.
+   * run; -1 at a terminal, or at a fork with neither.
    */
   get childTarget(): number {
     if (this.f < 0) return -1;
@@ -281,7 +304,7 @@ export class Navigator<T = unknown> {
    */
   cancelRun(): boolean {
     return this.changes(() => {
-      this.run = [];
+      this.steps = [];
       if (this.f >= 0) this.refresh();
     });
   }
@@ -318,13 +341,13 @@ export class Navigator<T = unknown> {
 
   /**
    * Show the same tree cut differently, keeping the run of sideways moves
-   * and the level, when the focus, spine and proposal are all still shown;
+   * and the level, when the focus, the run's end and the proposal are all still shown;
    * else as `update`. Returns whether anything changed.
    */
   recut(simplified: Simplified<T>): boolean {
     const shown = (i: number) => i < 0 || simplified.navigable(i);
     if (simplified.tree !== this.s.tree || this.f < 0 || !shown(this.f) || !shown(this.sp) || !shown(this.pr) || simplified.y[this.f] !== this.s.y[this.f]) return this.update(simplified);
-    // Memory below the spine's end that was cut away (or the end was a folded fork), and now leads
+    // Memory below the run's end that was cut away (or the end was a folded fork), and now leads
     // on down: follow it, as `update` does, keeping the run.
     const s = this.s, wasCut = this.remembered(this.sp) < 0 || (this.sp >= 0 && s.terminal[this.sp] === 1);
     this.s = simplified;
@@ -332,7 +355,7 @@ export class Navigator<T = unknown> {
     this.s = s;
     return this.changes(() => {
       this.s = simplified;
-      if (wasCut && this.pr < 0 && r >= 0 && r !== this.sp) this.setSpineEnd(r);
+      if (wasCut && this.pr < 0 && r >= 0 && r !== this.sp) this.setEnd(r);
       this.neighbours();
     });
   }
@@ -355,35 +378,59 @@ export class Navigator<T = unknown> {
   }
 
   /**
-   * End the spine at navigable node t, normally a terminal. The focus stays
-   * if it contains t, else moves up to the nearest node that does.
+   * Lead the run to navigable node t, normally a terminal, remembering it as
+   * a choice is (e.g. to follow a growing tree's newest leaf). The focus
+   * stays if it contains t, else moves up to the nearest node that does.
    */
-  setSpine(t: number): boolean {
+  remember(t: number): boolean {
     const s = this.s;
-    if (!(t >= 0 && t < s.tree.size && s.navigable(t))) throw new Error(`Spine must end at a navigable node, got node ${t}`);
+    if (!(t >= 0 && t < s.tree.size && s.navigable(t))) throw new Error(`The run must end at a navigable node, got node ${t}`);
     let a = this.f;
     while (!s.ordering.contains(a, t)) a = s.effParent[a]!;
-    return this.changes(() => this.go(a, a === this.f ? { spine: t, at: this.fy } : { spine: t }));
+    return this.changes(() => this.go(a, a === this.f ? { end: t, at: this.fy } : { end: t }));
+  }
+
+  /**
+   * Propose a child of the focus fork, as a sideways move does, without
+   * moving or remembering anything; -1 drops the proposal. Returns whether
+   * anything changed.
+   */
+  propose(child: number): boolean {
+    if (child >= 0 && !(this.atFork() && this.s.navigable(child) && this.s.effParent[child] === this.f)) throw new Error(`Node ${child} is not a child of the focus fork`);
+    return this.changes(() => {
+      this.steps = [];
+      this.pr = child;
+      if (child >= 0 && this.forgets) this.setEnd(this.f);
+      this.neighbours();
+    });
   }
 
   /**
    * Follow a memory change made elsewhere (another navigator sharing the
-   * memory, or a restored snapshot): the spine's end moves to where the
-   * memory now leads inside the focus, which stays put. With `keys`, the
-   * keys that changed, nothing moves unless the focus is among them. Ends
-   * any sideways run, since retracing it would undo the change.
+   * memory, or a restored snapshot). If it breaks the spine (an ancestor of
+   * the focus now leads outside it), the focus moves up to the nearest such
+   * ancestor, where the paths part, the run going on from there as the
+   * memory leads. Otherwise, if
+   * the memory leads somewhere new from the focus, the run follows it, and a
+   * proposal is dropped. Ends any sideways run, since retracing it would
+   * undo the change. Returns whether anything changed.
    */
-  sync(keys?: Iterable<NodeKey>): boolean {
-    if (this.f < 0) return false;
-    if (keys) {
-      const k = this.s.tree.key(this.f);
-      let hit = false;
-      for (const c of keys) if (c === k) hit = true;
-      if (!hit) return false;
+  sync(): boolean {
+    if (this.f < 0 || this.forgets) return false;
+    const s = this.s, t = s.tree, ord = s.ordering;
+    // Where the new path parts from the spine: every ancestor above it leads the same way.
+    let top = -1;
+    for (let a = s.effParent[this.f]!; a >= 0 && top < 0; a = s.effParent[a]!) {
+      const k = this.mem.get(t.key(a)), e = k === undefined ? -1 : t.indexOf(k);
+      if (e >= 0 && !ord.contains(this.f, s.navNode(e))) top = a;
     }
+    if (top >= 0) return this.changes(() => this.go(top, { quiet: true }));
+    const end = this.recall(this.f);
+    if (end === this.sp) return false;
     return this.changes(() => {
-      this.run = [];
-      this.setSpineEnd(this.recall(this.f));
+      this.steps = [];
+      this.pr = -1;
+      this.setEnd(end, false);
       this.neighbours();
     });
   }
@@ -392,7 +439,7 @@ export class Navigator<T = unknown> {
   setMidBranch(on: boolean): boolean {
     return this.changes(() => {
       this.mid = on;
-      this.run = [];
+      this.steps = [];
       if (this.f < 0) return;
       this.fy = this.s.y[this.f]!;
       this.walk = false;
@@ -404,7 +451,7 @@ export class Navigator<T = unknown> {
   setWrap(on: boolean): boolean {
     return this.changes(() => {
       this.wraps = on;
-      this.run = [];
+      this.steps = [];
       if (this.f >= 0) this.neighbours();
     });
   }
@@ -412,7 +459,7 @@ export class Navigator<T = unknown> {
   setSideways(mode: SidewaysMode): boolean {
     return this.changes(() => {
       this.mode = mode;
-      this.run = [];
+      this.steps = [];
       if (this.f >= 0) this.refresh();
     });
   }
@@ -420,20 +467,26 @@ export class Navigator<T = unknown> {
   /**
    * Move to a new simplification of the same tree (after the tree grows, or
    * prune, collapse, combs or sibling order change), keeping the focus and
-   * spine on things that still exist. A different tree starts over at the
-   * root, with the spine where the memory leads; `memory` replaces the
-   * memory, else a private one is cleared and a given one kept.
+   * the run on things that still exist. A different tree starts over at the
+   * root, with the run where the memory leads; `memory` replaces the
+   * memory (`false` for none, keeping only the run), else a private one is
+   * cleared and a given one kept.
    */
-  update(simplified: Simplified<T>, opts: { memory?: Memory } = {}): boolean {
+  update(simplified: Simplified<T>, opts: { memory?: Memory | false } = {}): boolean {
     return this.changes(() => {
-      this.run = [];
-      const swapped = !!opts.memory && opts.memory !== this.mem;
-      if (opts.memory) {
+      this.steps = [];
+      const swapped = opts.memory !== undefined && opts.memory !== this.mem && !(opts.memory === false && this.forgets);
+      if (opts.memory === false && !this.forgets) {
+        // Forgetting: a private memory holding only the run as it is.
+        this.mem = new Memory();
+        this.ownMemory = this.forgets = true;
+        if (this.sp >= 0) this.write(this.sp);
+      } else if (opts.memory) {
         this.mem = opts.memory;
-        this.ownMemory = false;
+        this.ownMemory = this.forgets = false;
       }
       const sameTree = simplified.tree === this.s.tree, wasTerminal = this.sp >= 0 && this.s.terminal[this.sp] === 1;
-      // Whether the memory below the spine's end led only into hidden nodes.
+      // Whether the memory below the run's end led only into hidden nodes.
       const wasCut = sameTree && this.sp >= 0 && this.remembered(this.sp) < 0;
       this.s = simplified;
       const s = simplified, t = s.tree;
@@ -454,13 +507,13 @@ export class Navigator<T = unknown> {
       if (!this.mid || (p >= 0 && this.fy <= this.s.y[p]!)) this.fy = this.s.y[f]!;
       if (this.pr >= 0 && !(s.navigable(this.pr) && s.effParent[this.pr] === f)) this.pr = -1;
       this.walk = false;
-      // A spine end that is hidden moves up to its nearest navigable node; one that was collapsed, or
+      // A run's end that is hidden moves up to its nearest navigable node; one that was collapsed, or
       // whose remembered path was hidden, follows its memory back down.
       let sp = s.navNode(this.sp);
       if (sp !== this.sp || (wasTerminal && !s.terminal[sp]) || wasCut) sp = this.recall(sp);
-      // A new memory leads the spine down from the focus.
-      if (swapped || !s.ordering.contains(f, sp)) sp = this.recall(f);
-      this.setSpineEnd(sp);
+      // A new memory leads the run down from the focus.
+      if ((swapped && !this.forgets) || !s.ordering.contains(f, sp)) sp = this.recall(f);
+      this.setEnd(sp);
       this.refresh();
     });
   }
@@ -473,52 +526,59 @@ export class Navigator<T = unknown> {
     return before !== state();
   }
 
-  private go(node: number, o: FocusOptions & { keep?: boolean; entry?: number }): void {
+  private go(node: number, o: GoOptions): void {
     const s = this.s, t = s.tree, n = s.navNode(node);
     const y = this.s.y[n]!, p = s.effParent[n]!, py = p >= 0 ? this.s.y[p]! : -Infinity;
     let fy = !this.mid ? y : o.keep ? (this.mode === 'cut' ? Math.min(this.cut, y) : y) : (o.at ?? y);
     if (!(fy > py && fy <= y)) fy = y;
 
     let sp: number;
-    if (o.spine !== undefined) {
-      if (!s.navigable(o.spine) || !s.ordering.contains(n, o.spine)) throw new Error(`Spine ${o.spine} is not a navigable node inside node ${n}`);
-      sp = o.spine;
-    } else sp = this.spineFor(n);
+    if (o.end !== undefined) {
+      if (!s.navigable(o.end) || !s.ordering.contains(n, o.end)) throw new Error(`Node ${o.end} is not a navigable node inside node ${n}`);
+      sp = o.end;
+    } else sp = this.runFor(n);
     this.f = n;
     this.fy = fy;
     this.pr = -1;
     this.walk = !!o.keep;
     this.entry = o.entry ?? 0;
-    this.run = [];
-    this.setSpineEnd(sp);
+    this.steps = [];
+    this.setEnd(sp, !o.quiet);
     if (o.keep) this.neighbours();
     else this.refresh();
   }
 
-  // Record the spine's end in its ancestors' memory, but not its own: a
+  // Record the run's end in its ancestors' memory, but not its own: a
   // collapsed node that is the end keeps the memory of the path below it, so
   // expanding it again returns to that path.
-  private setSpineEnd(sp: number): void {
+  // Following the memory (`write` false), nothing is written back: a partial load (one setting's
+  // entry) must not be overwritten by the older path above it.
+  private setEnd(sp: number, write = true): void {
     if (sp === this.sp) return;
     this.sp = sp;
+    if (write) this.write(sp);
+  }
+
+  private write(sp: number): void {
     const t = this.s.tree, k = t.key(sp), w: [NodeKey, NodeKey][] = [];
     for (let a = t.parent(sp); a >= 0; a = t.parent(a)) w.push([t.key(a), k]);
+    // Without a memory, only the run is kept.
+    if (this.forgets) this.mem.clear(this);
     this.mem.restore(w, this);
   }
 
-  // Whether the memory at node n still leads to the spine's end, or says
+  // Whether the memory at node n still leads to the run's end, or says
   // nothing. Only a shared memory disagrees: a choice made elsewhere wins over
-  // a spine left from before it. An entry someone else has locked isn't a new
-  // choice, and this navigator's own choices there were refused, so its spine stands.
+  // a run left from before it.
   private agrees(n: number): boolean {
     if (n === this.sp) return true;
-    const t = this.s.tree, key = t.key(n), k = this.mem.get(key), by = this.mem.lockedBy(key);
-    if (k === undefined || (by !== undefined && by !== this)) return true;
+    const t = this.s.tree, k = this.mem.get(t.key(n));
+    if (k === undefined) return true;
     const e = t.indexOf(k);
     return e < 0 || this.s.navNode(e) === this.sp;
   }
 
-  // The remembered spine end inside navigable node n, else n itself.
+  // The remembered run's end inside navigable node n, else n itself.
   private recall(n: number): number {
     const r = this.remembered(n);
     return r >= 0 ? r : n;
@@ -534,24 +594,27 @@ export class Navigator<T = unknown> {
   // move to a sibling or on to the next fork, or with midBranch from a
   // terminal or partway up a branch, a step along the level.
   private sideways_(d: number): boolean {
-    const back = this.run[this.run.length - 1];
+    const back = this.steps[this.steps.length - 1];
     if (back && back.d === -d) {
       return this.changes(() => {
-        this.run.pop();
+        this.steps.pop();
         ({ f: this.f, fy: this.fy, pr: this.pr, walk: this.walk, entry: this.entry, cut: this.cut, below: this.below, lvl: this.lvl } = back);
-        this.setSpineEnd(back.sp);
+        this.setEnd(back.sp);
         this.neighbours();
       });
     }
     const n = d < 0 ? this.pv : this.nx;
     if (n < 0) return false;
-    const run = [...this.run, { d, f: this.f, fy: this.fy, sp: this.sp, pr: this.pr, walk: this.walk, entry: this.entry, cut: this.cut, below: this.below, lvl: this.lvl }];
+    const steps = [...this.steps, { d, f: this.f, fy: this.fy, sp: this.sp, pr: this.pr, walk: this.walk, entry: this.entry, cut: this.cut, below: this.below, lvl: this.lvl }];
     return this.changes(() => {
       const fork = this.atFork();
-      if (fork && this.s.effParent[n] === this.f) this.pr = n;
-      else if (fork || !this.mid) this.go(n, { entry: -d });
+      if (fork && this.s.effParent[n] === this.f) {
+        this.pr = n;
+        // Without a memory, a proposal replaces the run come up.
+        if (this.forgets) this.setEnd(this.f);
+      } else if (fork || !this.mid) this.go(n, { entry: -d });
       else this.go(n, { keep: true });
-      this.run = run;
+      this.steps = steps;
       this.neighbours();
     });
   }
@@ -596,15 +659,15 @@ export class Navigator<T = unknown> {
   }
 
   // At a fork, the children either side of the proposal, or of the child on
-  // the spine; with neither, either side of where proposals start (the middle
+  // the run; with neither, either side of where proposals start (the middle
   // gap between its children, or the side it was entered from); past the
   // ends, the next forks. At a terminal, its siblings, then
   // the next forks; with `midBranch`, the neighbours of the level node on
-  // the spine.
+  // the run.
   private neighbours(): void {
     this.targets();
     // Retracing the run goes back to where the last move came from: that focus, or its proposal.
-    const back = this.run[this.run.length - 1];
+    const back = this.steps[this.steps.length - 1];
     if (!back) return;
     const to = back.f !== this.f ? back.f : back.pr >= 0 ? back.pr : this.f;
     if (back.d > 0) this.pv = to;

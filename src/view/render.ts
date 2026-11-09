@@ -45,8 +45,6 @@ export interface Scene<T> {
    * spine colour; 0 for the past, drawn like the ghost but dimmer. Defaults to 1.
    */
   presence?: number;
-  /** The edge glow's strength, 0 to 1: the memory changed under a view holding its own spine. */
-  glow?: number;
   /** What text is haloed with, never see-through (see `backdropColour`). Defaults to the background. */
   backdrop?: string;
   /** The view's title, drawn in the top-left corner, or null for none. */
@@ -146,7 +144,6 @@ export function drawScene<T>(c: CanvasRenderingContext2D, scene: Scene<T>): Box 
       if (scene.underline != null && sc.titleBox) drawUnderline(c, sc, sc.titleBox, scene.underline, true);
     }
   }
-  if (scene.glow) drawGlow(c, scene, scene.glow);
   return sc.titleBox ?? null;
 }
 
@@ -408,18 +405,6 @@ function drawSkewered<T>(c: CanvasRenderingContext2D, sc: Scene<T>, s: NonNullab
   if (sc.titleBox !== undefined && pick.prefix) sc.titleBox = { x0: xTitle - 4, y0: y - px - 4, x1: (pick.split === undefined ? right : xTitle + wp) + 4, y1: y + 4 };
 }
 
-function drawGlow<T>(c: CanvasRenderingContext2D, sc: Scene<T>, glow: number): void {
-  const W = sc.canvasWidth, H = sc.canvasHeight;
-  c.save();
-  c.strokeStyle = sc.theme.spine;
-  for (const [width, alpha] of [[8, 0.18], [2, 0.7]] as const) {
-    c.globalAlpha = alpha * glow;
-    c.lineWidth = width;
-    c.strokeRect(width / 2, width / 2, W - width, H - width);
-  }
-  c.restore();
-}
-
 function drawTree<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
   const { simplified: s, nav, x, projection: P, theme: th } = sc;
   const t = s.tree, strip = P.bend < STRIP;
@@ -465,9 +450,9 @@ function drawTree<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
     const c = P.centreWarped, e = 1e-9 * (1 + Math.abs(c)), w = P.warpV.map(v);
     return [P.pointWarped(c - e, w), P.pointWarped(c + e, w)];
   };
-  const band = P.spineGap > 0 && nav.spine >= 0, ghost = sc.ghost ?? -1;
+  const band = P.spineGap > 0 && nav.run >= 0, ghost = sc.ghost ?? -1;
   // Inside the band: the live spine's nodes, less those the pointer's spine has pulled away.
-  const inBand = (i: number) => band && s.ordering.contains(i, nav.spine) && !(ghost >= 0 && s.ordering.contains(i, ghost));
+  const inBand = (i: number) => band && s.ordering.contains(i, nav.run) && !(ghost >= 0 && s.ordering.contains(i, ghost));
   const draw = sc.draw;
   const isoLine = (p: Path2D, v: number) => {
     const gap = strip ? 0 : 0.5;
@@ -549,7 +534,7 @@ function drawTree<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
         boxInto(edges, u0, u1, v0, v1);
         continue;
       }
-      const spineward = nav.spine >= 0 && ord.contains(i, nav.spine), below = inPlay(i);
+      const spineward = nav.run >= 0 && ord.contains(i, nav.run), below = inPlay(i);
       const colour = spineward ? th.spine : sc.clades[i]! >= 0 ? th.clades[sc.clades[i]! % th.clades.length]! : th.edge;
       const key = `${colour}|${i === f ? 0.42 : spineward ? 0.16 : below ? 0.3 : 0.14}`;
       let p = fills.get(key);
@@ -715,7 +700,7 @@ function drawTree<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
     c.stroke(p);
     c.globalAlpha = 1;
   };
-  const sp = nav.spine, held = ghost >= 0 && ghost !== sp;
+  const sp = nav.run, held = ghost >= 0 && ghost !== sp;
   const fade = sc.fading;
   if (fade && fade.spine !== sp && fade.spine !== ghost && fade.spine < t.size && s.navigable(fade.spine)) strokeSpine(spinePath(fade.spine).p, th.spine, 0.45 * fade.alpha, false);
   if (sp >= 0) {
@@ -874,7 +859,7 @@ function drawBranchLabels<T>(c: CanvasRenderingContext2D, sc: Scene<T>, text: (i
 function placeBranchLabel<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, str: string, trail: boolean): boolean {
   const { simplified: s, x, projection: P, theme: th, nav } = sc;
   const ord = s.ordering;
-  const W = sc.canvasWidth, H = sc.canvasHeight, band = P.spineGap, spine = nav.spine, ghost = sc.ghost ?? -1;
+  const W = sc.canvasWidth, H = sc.canvasHeight, band = P.spineGap, spine = nav.run, ghost = sc.ghost ?? -1;
   const lane = laneOf(s, x, sc.slotStart, sc.width, P, i, sc.reach);
   if (!lane) return false;
   const inBand = band > 0 && spine >= 0 && ord.contains(i, spine) && !(ghost >= 0 && ord.contains(i, ghost));
@@ -1052,7 +1037,7 @@ const CLEAR_SLOTS = 32;
 function labelShown<T>(sc: Scene<T>, i: number, room = labelRoomAt(sc)): boolean {
   const s = sc.simplified;
   if (sc.draw.tipLabels === false || !s.terminal[i]) return false;
-  if (i === sc.nav.spine) return true;
+  if (i === sc.nav.run) return true;
   const px = room * sc.projection.warpU.slope(sc.x[i]!);
   if (px >= LABEL_MIN_PX) return true;
   const need = Math.ceil(LABEL_MIN_PX / px);
@@ -1221,13 +1206,13 @@ function drawLabels<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
   if (room * P.warpU.maxSlope * CLEAR_SLOTS >= LABEL_MIN_PX) {
     c.font = `10.5px ${th.monoFont}`;
     c.fillStyle = th.muted;
-    for (const i of s.terminals) if (i !== nav.spine && labelShown(sc, i, room)) placeLabel(c, sc, i, s.y[i]!);
+    for (const i of s.terminals) if (i !== nav.run && labelShown(sc, i, room)) placeLabel(c, sc, i, s.y[i]!);
   }
   // A skewered title carries the spine's value in its own label.
-  if (nav.spine >= 0 && s.terminal[nav.spine] && !(sc.stem?.skewer && sc.title)) {
+  if (nav.run >= 0 && s.terminal[nav.run] && !(sc.stem?.skewer && sc.title)) {
     c.font = `600 11px ${th.monoFont}`;
     c.fillStyle = th.spine;
-    placeLabel(c, sc, nav.spine, s.y[nav.spine]!);
+    placeLabel(c, sc, nav.run, s.y[nav.run]!);
   }
   c.restore();
 }
@@ -1243,12 +1228,12 @@ function drawTrail<T>(c: CanvasRenderingContext2D, sc: Scene<T>, trail: readonly
     // The root's label is the title, where it is: never run out to the spine's end.
     if (!(i >= 0 && i < t.size) || i === s.root || !s.navigable(i) || sc.button?.(i)) continue;
     // A value rolled into a skewered title is already in its label.
-    if (i === nav.spine && sc.stem?.skewer && sc.title) continue;
+    if (i === nav.run && sc.stem?.skewer && sc.title) continue;
     c.globalAlpha = alpha;
     const ep = s.effParent[i]!;
     if (s.terminal[i] || ep < 0) {
       // The spine's own label keeps its look, brought to the front.
-      const spine = i === nav.spine;
+      const spine = i === nav.run;
       c.font = spine ? `600 11px ${th.monoFont}` : `10.5px ${th.monoFont}`;
       c.fillStyle = spine ? th.spine : th.ink;
       placeLabel(c, sc, i, s.y[i]!, 0, true);
@@ -1295,7 +1280,7 @@ function drawButton<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, tex
   const box = new Path2D();
   box.roundRect(cx - w / 2, cy - h / 2, w, h, r);
   sc.buttonBoxes?.push({ node: i, x0: cx - w / 2, y0: cy - h / 2, x1: cx + w / 2, y1: cy + h / 2 });
-  const ink = c.fillStyle, spine = i === sc.nav.spine;
+  const ink = c.fillStyle, spine = i === sc.nav.run;
   c.save();
   c.lineJoin = 'round';
   if (i === sc.hover) {
@@ -1349,7 +1334,7 @@ function drawAxis<T>(c: CanvasRenderingContext2D, sc: Scene<T>, isoLine: (p: Pat
     c.fillStyle = th.grid;
     // Grid lines stop at an open spine band; [b0, b1] is the band across the leaf axis, or empty.
     let b0 = Infinity, b1 = -Infinity;
-    if (P.spineGap && sc.nav.spine >= 0) {
+    if (P.spineGap && sc.nav.run >= 0) {
       const cw = P.centreWarped, e = 1e-9 * (1 + Math.abs(cw)), p0 = P.pointWarped(cw - e, 0), p1 = P.pointWarped(cw + e, 0);
       [b0, b1] = vertical ? [Math.min(p0[0], p1[0]), Math.max(p0[0], p1[0])] : [Math.min(p0[1], p1[1]), Math.max(p0[1], p1[1])];
     }
@@ -1379,12 +1364,12 @@ function drawAxis<T>(c: CanvasRenderingContext2D, sc: Scene<T>, isoLine: (p: Pat
   c.stroke(rings);
   c.textBaseline = 'middle';
   c.textAlign = 'center';
-  const centre = sc.nav.spine >= 0 ? sc.x[sc.nav.spine]! : 0;
+  const centre = sc.nav.run >= 0 ? sc.x[sc.nav.run]! : 0;
   for (const v of labels) {
     if (v <= 0) continue;
     const [px, py] = P.point(centre, v), text = format(v), w = c.measureText(text).width;
     // Offset across the spine so the label doesn't sit on the spine itself, or inside an open band.
-    const off = sc.nav.spine >= 0 ? P.spineGap / 2 : 0;
+    const off = sc.nav.run >= 0 ? P.spineGap / 2 : 0;
     const side = P.orientation === 'down' || P.orientation === 'up' ? [-(w / 2 + 10 + off), 0] : [0, -10 - off];
     c.fillStyle = th.background;
     c.globalAlpha = 0.85;

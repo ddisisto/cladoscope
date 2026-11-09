@@ -19,17 +19,17 @@ const tree = fromHierarchy(
 );
 
 const view = new Cladoscope(document.getElementById('stage')!, tree, { orientation: 'down' });
-view.on('change', ({ focus, spine }) => console.log(tree.key(focus), tree.key(spine)));
+view.on('change', ({ focus, run }) => console.log(tree.key(focus), tree.key(run)));
 ```
 
 The view fills its container with a canvas and tracks its size. Trees can also come from flat rows (`fromRows`, with parent keys), from Newick text (`fromNewick`), or be grown node by node (`tree.add`, then `view.refresh()` to show the new nodes growing out of their parents). Nodes are addressed by a dense index; `tree.key(i)` and `tree.indexOf(key)` convert. Branch lengths default to 1; the root's is its stem, drawn before it as the line its title sits on (0 for none; Newick's root has one only where written).
 
 ## Navigating
 
-The **focus** is always a node: the root, a fork, or a leaf. The spine runs from the root down to its end, which is inside the focus: a leaf, or a fork not yet chosen past. Every step is chosen by hand, and nothing below a fork is decided until you go there.
+The **focus** is always a node: the root, a fork, or a leaf. The spine is the path from the root to the focus. Below it runs the **run**, where down goes: where you were last inside the focus, or at a fork, the child proposed. Every step is chosen by hand, and nothing below a fork is decided until you go there.
 
-- **Up and down** change depth by one level. Up goes to the parent; down accepts the proposal at a fork, or follows the spine where it already runs below.
-- **Sideways at a fork** proposes one of its children without moving: the spine lines up with it, but nothing is chosen. Down needs a proposal first. Proposing past the last child moves on to the next fork that way.
+- **Up and down** change depth by one level. Up goes to the parent, leaving the run below as it was; down follows the run, to the proposal at a fork.
+- **Sideways at a fork** proposes one of its children without moving: the run lines up with it, but nothing is chosen. Down needs a run first. Proposing past the last child moves on to the next fork that way.
 - **Sideways at a leaf** goes to its siblings, then on to the next fork.
 - **The opposite direction retraces** a run of sideways moves exactly.
 - **Clicks** land on the node at or below the click.
@@ -37,11 +37,11 @@ The **focus** is always a node: the root, a fork, or a leaf. The spine runs from
 
 Keyboard: arrow keys (following the orientation; with `keys: 'wasd'`, W, A, S and D too), Enter or Space for down, Home for the root, F to fit the focus, 0 to fit everything. The wheel scrolls, with `wheel: 'navigate'` steps through the tree, or with `wheel: 'zoom'` zooms; a touch swipe does what the wheel does, a step per slot of travel. Drag pans, Ctrl+wheel and pinch zoom.
 
-From code: `view.move('parent' | 'child' | 'prev' | 'next' | 'root')`, `view.focusOn(node)`, `view.setSpine(node)`. Options `wrap` (sideways round the edge of the tree) and `midBranch` (the focus can sit partway up a branch, and sideways walks along a depth line) change the moves.
+From code: `view.move('parent' | 'child' | 'prev' | 'next' | 'root')`, `view.focusOn(node)`, `view.propose(child)`, `view.remember(node)` (lead the run there, remembered as a choice is: a growing tree's newest leaf); `view.run` is the run's end and `view.proposal` the child proposed. Options `wrap` (sideways round the edge of the tree) and `midBranch` (the focus can sit partway up a branch, and sideways walks along a depth line) change the moves.
 
 ## Memory, settings and shared views
 
-Each node remembers the last spine end inside it, so going back down returns to where you were, and with `trace` (on by default) each node is drawn over the leaf it last led to. That memory is a `Memory` object, stored by node key:
+With `trace` (on by default) each node remembers the last run's end inside it, so going back down returns to where you were, and each node is drawn over the leaf it last led to; without it, a view has no memory, only the run it has just come up. That memory is a `Memory` object, stored by node key:
 
 ```ts
 import { Memory } from 'cladoscope';
@@ -54,7 +54,7 @@ memory.on('change', () => save(memory.snapshot())); // plain [key, end] pairs
 const panel = new Cladoscope(el, settingsTree, { memory });
 ```
 
-Views that share a memory follow each other's choices: when one view chooses inside another's focus, the other's spine moves there, and its focus stays put. A view can show one subtree with `root`; its focus stays inside, and its choices still reach every view above. Sharing a memory needs stable, unique keys (pass `key` to `fromHierarchy` or `fromRows`); the default keys are insertion indices. Keep one memory per tree and pass it with `setTree(tree, { memory })` to switch trees without losing choices. `memory.lock(keys, owner)` makes entries writable only by `owner` (writes naming it as their source), refusing everyone else's with a `refused` event: a read-only tree, or a view holding its path (see `idle`); `restore(entries, source, { force: true })` passes every lock, as a load or a reset, and a locking view follows it.
+Views that share a memory follow each other's choices: a choice below another view's focus moves its run, its focus staying put; one that breaks its spine (beside the focus, or above it) moves its focus up to where the two paths part, so a control always shows its value. A view can show one subtree with `root`; its focus stays inside, and its choices still reach every view above. Sharing a memory needs stable, unique keys (pass `key` to `fromHierarchy` or `fromRows`); the default keys are insertion indices. Keep one memory per tree and pass it with `setTree(tree, { memory })` to switch trees without losing choices.
 
 ## Options
 
@@ -74,19 +74,19 @@ All can be changed later with `view.setOptions({...})`. From `cladoscope/ui`, `o
 | `simplify`, `grid`, `snap` | Pruning, collapsing and combs (see `SimplifyOptions`); the depth grid, and snapping forks to it. |
 | `root` | Show one subtree, by key (options name nodes by key, calls by index). |
 | `lens` | Magnify around the focus: `{ depth, leaf }`. |
-| `trace`, `wrap`, `midBranch`, `sideways` | Navigation behaviour, as above. |
-| `idle` | On a page (`Page` from `cladoscope/ui`, which makes the view last engaged active and draws the others' spines dimmed, as the past), what an idle view does with choices made elsewhere, its focus staying where it was left: `follow` (the default) moves its spine to them, the focus at the same depth; `stay` holds its spine, glowing round its edge when the memory changes under it; `lock` also locks its spine's path in the memory (`Memory.lock`) while on screen, refusing other views' choices there until it's engaged again or hidden. |
+| `trace` | Whether the view has memory (on by default): see above. |
+| `wrap`, `midBranch`, `sideways` | Navigation behaviour, as above. |
 | `title`, `titleSize`, `stemScale` | A title: at the root's stem's start, over a line of its length (where the spine doesn't run across, the stem turned to lie under it at the top-left, a dashed construction line on to the root); with its focus at the root and its spine straight from the root to a value, skewered and rolled up into the value's label (`Bend · circle`): it opens centred on the line; with no stem, in the top-left corner in a row of its own. A press on it, or anywhere on the stem, engages the view without picking anything, and clicks before the first fork land on the root. Its size in pixels (10.5 by default), and how much of the stem shows, as a multiple of its length (1 by default): panes set both by an element's length. A title wider than its stem takes the top-left corner. |
 | `interest` | `{ volume }` in dB: fold away detail far from the focus. Each node's level is 6 dB down per halving of its branch length from the longest, 6 dB more per fork from the path, and up or down by the room the lens gives it (`lensGain`, in 6 dB steps). Below the volume it is cut, again as the focus moves. The path through the focus to the spine's end (the current choice) the nearest siblings of the focus and the end, and wherever the next sideways move would go without the cut always stay; folded forks show what they hide as a haze. With `fit: true` the volume is a floor, raised until the shown tree fits the view at 20 px a slot (`slot`); with `leaves: n`, until at most about n tips show (the kept nodes can pass it), wherever the camera or pointer is. Off by default. |
 | `ghost` | While hovering, show the spine a click would make: the layout follows the pointer, the live spine dims, and the camera stays put until a click. Off by default. |
 | `trails` | Pointer trails: every node the pointer passes shows its label, room or not, held while pointed at and fading over this many milliseconds after, newest on top. 0 (off) by default. |
 | `nearest` | Hover and clicks pick the nearest branch crossing the pointer's depth, wherever the pointer is; with `midBranch`, a click near a branch also sets the depth sideways moves step at. Off by default. |
-| `activate` | A move down that can't go deeper runs the node, emitting `activate`: a leaf, or a zero-length leaf (the convention for actions in controls), which becomes the spine's end while the focus stays at its fork. `arrive`: any leaf also runs as a click or a move down brings the focus onto it, the focus staying there (a menu's items). Off by default. |
+| `activate` | A move down that can't go deeper runs the node, emitting `activate`: a leaf, or a zero-length leaf (the convention for actions in controls), which becomes the fork's remembered child, so its run, while the focus stays at the fork. `arrive`: any leaf also runs as a click or a move down brings the focus onto it, the focus staying there (a menu's items). Off by default. |
 | `label`, `branchLabel`, `draw` | Tip and branch labels; what to draw (lines, lanes, axis, markers, margins: on, off, or off with tip labels squashed back over their branches to fit) and how heavily (`weight`). `draw.rollUp` (on by default) runs a folded fork's tip label on down the path to its remembered end, `Camera ∘ anchor • still`: a ring before a fork, a dot before a leaf. |
 | `scheme`, `theme`, `colourClades` | Light, dark or system colours, overrides (also CSS custom properties `--cladoscope-*`; a `transparent` background shows the page), clade colouring. |
 | `keyboard`, `keys`, `pointer`, `wheel`, `duration` | Input and animation. |
 
-Events (`view.on(type, fn)`, returning an unsubscribe function): `change` (focus or spine), `focuschange`, `spinechange`, `proposalchange`, `hover`, `activate`, `engage` (input reached the view), `activechange`, `titlepress` (with `view.setFolded`, what panes fold by), `titlewheel` (with a listener, the wheel over the title is the page's: panes grow by it). `view.naturalHeight` is the height a strip would take uncapped; `view.titleY` where its title's line runs (a folded element shows that row), `view.titleBounds` the title's box as last drawn, and `view.transitionTime` how long its transitions take.
+Events (`view.on(type, fn)`, returning an unsubscribe function): `change` (focus or the run's end), `focuschange`, `proposalchange`, `hover`, `activate`, `engage` (input reached the view), `activechange`, `titlepress` (with `view.setFolded`, what panes fold by), `titlewheel` (with a listener, the wheel over the title is the page's: panes grow by it). `view.naturalHeight` is the height a strip would take uncapped; `view.titleY` where its title's line runs (a folded element shows that row), `view.titleBounds` the title's box as last drawn, and `view.transitionTime` how long its transitions take.
 
 ## Lower layers
 
