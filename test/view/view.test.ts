@@ -40,11 +40,12 @@ function record(view: { on<K extends keyof CladoscopeEvents>(type: K, fn: (e: Cl
 }
 
 describe('events', () => {
-  it('reports each move once, focus and spine before change, and nothing for a move that goes nowhere', async () => {
+  it('reports each move once, focus and proposal before change, and nothing for a move that goes nowhere', async () => {
     const { view } = makeView(tree, { order: 'insertion' });
     const log = record(view);
     expect(view.move('next')).toBe(true);
-    expect(log).toEqual(['proposal d']);
+    // A proposal moves the run too.
+    expect(log).toEqual(['proposal d', 'change r d']);
     log.length = 0;
     view.move('child');
     expect(log).toEqual(['focus d from r', 'proposal null', 'change d d']);

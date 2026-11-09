@@ -46,9 +46,9 @@ describe('Navigator on a small tree', () => {
     // Down needs a proposal first.
     expect(nav.childTarget).toBe(-1);
     expect(nav.toChild()).toBe(false);
-    // Sideways proposes without moving; the spine stops at the focus. Back the other way is the fork, unproposed.
+    // Sideways proposes without moving; the run lines up with it. Back the other way is the fork, unproposed.
     expect(nav.toNext()).toBe(true);
-    expect({ ...state(), proposal: key(nav.proposal) }).toEqual({ focus: 'r', spine: 'r', prev: 'r', next: 'c', proposal: 'b' });
+    expect({ ...state(), proposal: key(nav.proposal) }).toEqual({ focus: 'r', spine: 'b', prev: 'r', next: 'c', proposal: 'b' });
     nav.toNext();
     expect(nav.toNext()).toBe(false);
     expect(key(nav.childTarget)).toBe('c');
@@ -58,7 +58,7 @@ describe('Navigator on a small tree', () => {
     expect(key(nav.remembered(ix('r')))).toBe('c');
     // A proposal left by going up is dropped, and was never remembered.
     nav.toNext();
-    expect(key(nav.run)).toBe('c');
+    expect(key(nav.run)).toBe('c2');
     nav.toParent();
     expect({ ...state(), proposal: key(nav.proposal) }).toEqual({ focus: 'r', spine: 'c', prev: 'b', next: null, proposal: null });
     expect(nav.remembered(ix('c'))).toBe(-1);
@@ -198,7 +198,7 @@ describe('Navigator on a small tree', () => {
     expect([key(nav.focus), key(nav.run)]).toEqual(['c', 'c2x']);
     // Sideways replaces it, and a move elsewhere leaves nothing behind there.
     nav.toNext();
-    expect([key(nav.proposal), key(nav.run)]).toEqual(['c3', 'c']);
+    expect([key(nav.proposal), key(nav.run)]).toEqual(['c3', 'c3']);
     nav.toPrev();
     // Retracing restores the state exactly, the run included.
     expect([nav.proposal, key(nav.run)]).toEqual([-1, 'c2x']);
@@ -318,7 +318,7 @@ describe('Navigator on a small tree', () => {
     const { nav, state, key, ix } = setup({}, 'cut', false);
     nav.focusOn(ix('a'));
     nav.toNext();
-    expect({ ...state(), proposal: key(nav.proposal) }).toEqual({ focus: 'a', spine: 'a', prev: 'a', next: 'c', proposal: 'a2' });
+    expect({ ...state(), proposal: key(nav.proposal) }).toEqual({ focus: 'a', spine: 'a2', prev: 'a', next: 'c', proposal: 'a2' });
     // b is a leaf, so the move skips it, and c's proposals start from its first child.
     nav.toNext();
     expect({ ...state(), proposal: key(nav.proposal) }).toEqual({ focus: 'c', spine: 'c', prev: 'a', next: 'c1', proposal: null });

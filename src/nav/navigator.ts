@@ -159,10 +159,11 @@ export class Navigator<T = unknown> {
   /**
    * The run's end, inside the focus: a terminal, or a fork not yet chosen
    * past, or the focus itself with nothing below; -1 for an empty tree. While
-   * a proposal leads away from the remembered run, the focus.
+   * a proposal leads away from the remembered run, where the proposal's own
+   * memory leads (unremembered until down accepts it).
    */
   get run(): number {
-    return this.pr >= 0 && !this.s.ordering.contains(this.pr, this.sp) ? this.f : this.sp;
+    return this.pr >= 0 && !this.s.ordering.contains(this.pr, this.sp) ? this.recall(this.pr) : this.sp;
   }
   /** The child of the focus fork that sideways moves have proposed, or -1. */
   get proposal(): number {
