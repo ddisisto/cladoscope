@@ -62,10 +62,10 @@ describe('Navigator on a small tree', () => {
     nav.toParent();
     expect({ ...state(), proposal: key(nav.proposal) }).toEqual({ focus: 'r', spine: 'c', prev: 'b', next: null, proposal: null });
     expect(nav.remembered(ix('c'))).toBe(-1);
-    // Back at a chosen fork, down follows the spine, and a new proposal moves the spine's end up to the focus.
+    // Back at a chosen fork, down follows the run, and a new proposal lines the run up with it.
     expect(key(nav.childTarget)).toBe('c');
     nav.toPrev();
-    expect(key(nav.run)).toBe('r');
+    expect(key(nav.run)).toBe('b');
     expect(key(nav.childTarget)).toBe('b');
   });
 
