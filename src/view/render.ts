@@ -534,7 +534,8 @@ function drawTree<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
         boxInto(edges, u0, u1, v0, v1);
         continue;
       }
-      const spineward = nav.run >= 0 && ord.contains(i, nav.run), below = inPlay(i);
+      // The spine's lanes in its colour; the run's below in their own, as in play.
+      const spineward = f >= 0 && ord.contains(i, f), below = inPlay(i) || (nav.run >= 0 && ord.contains(i, nav.run));
       const colour = spineward ? th.spine : sc.clades[i]! >= 0 ? th.clades[sc.clades[i]! % th.clades.length]! : th.edge;
       const key = `${colour}|${i === f ? 0.42 : spineward ? 0.16 : below ? 0.3 : 0.14}`;
       let p = fills.get(key);
@@ -667,11 +668,12 @@ function drawTree<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
     c.globalAlpha = 1;
   }
 
-  // A spine: from its end up through the effective parents, with a stub above the root.
-  const spinePath = (end: number) => {
+  // A spine: from its end (at depth `v`, partway up its branch) up through the effective parents,
+  // with a stub above the root.
+  const spinePath = (end: number, v = s.y[end]!) => {
     const p = new Path2D();
     let a = end;
-    moveTo(p, x[a]!, s.y[a]!);
+    moveTo(p, x[a]!, v);
     for (let q = s.effParent[a]!; q >= 0; a = q, q = s.effParent[a]!) {
       lineTo(p, x[a]!, s.y[q]!);
       arcTo(p, s.y[q]!, x[a]!, x[q]!);
@@ -700,11 +702,40 @@ function drawTree<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
     c.stroke(p);
     c.globalAlpha = 1;
   };
+  // A run: from its end up to node `top` at depth `v` (partway up its branch), each branch in its
+  // own colour, heavier and glowing as the spine is.
+  const colourOf = (i: number) => (sc.clades[i]! >= 0 ? th.clades[sc.clades[i]! % th.clades.length]! : th.edge);
+  const strokeRun = (end: number, top: number, v: number, alpha: number) => {
+    const byColour = new Map<string, Path2D>(), part = (i: number) => {
+      const k = colourOf(i);
+      let p = byColour.get(k);
+      if (!p) byColour.set(k, (p = new Path2D()));
+      return p;
+    };
+    for (let a = end; a !== top && a >= 0; ) {
+      const q = s.effParent[a]!;
+      if (q < 0) break;
+      const p = part(a);
+      moveTo(p, x[a]!, s.y[a]!);
+      lineTo(p, x[a]!, s.y[q]!);
+      arcTo(p, s.y[q]!, x[a]!, x[q]!);
+      a = q;
+    }
+    if (top >= 0 && v < s.y[top]!) {
+      const p = part(top);
+      moveTo(p, x[top]!, s.y[top]!);
+      lineTo(p, x[top]!, v);
+    }
+    for (const [colour, p] of byColour) strokeSpine(p, colour, alpha, true);
+  };
   const sp = nav.run, held = ghost >= 0 && ghost !== sp;
   const fade = sc.fading;
-  if (fade && fade.spine !== sp && fade.spine !== ghost && fade.spine < t.size && s.navigable(fade.spine)) strokeSpine(spinePath(fade.spine).p, th.spine, 0.45 * fade.alpha, false);
+  if (fade && fade.spine !== sp && fade.spine !== ghost && fade.spine < t.size && s.navigable(fade.spine)) strokeSpine(spinePath(fade.spine).p, th.ink, 0.3 * fade.alpha, false);
+  // The run below the focus, under the spine; dimmed under a ghost, as the spine is.
+  if (sp >= 0 && f >= 0 && sp !== f && !P.spineGap) strokeRun(sp, f, fy, held ? 0.45 : 1);
   if (sp >= 0) {
-    const { p, o } = spinePath(sp);
+    // The spine is the path from the root to the focus; an open band still spans the straight column.
+    const { p, o } = spinePath(f >= 0 ? f : sp, f >= 0 ? fy : undefined);
     if (P.spineGap) {
       // An open band: a rectangle from the stub above the root to the tip, edged in the spine colour.
       // Ending at a depth tip, it runs on to the full depth, so a short branch's band stays a target.
@@ -739,8 +770,13 @@ function drawTree<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
       strokeSpine(stem, th.spine, 1, false);
     }
   }
-  // The pointer's spine, held over the live one wherever they differ.
-  if (held) strokeSpine(spinePath(ghost).p, th.ink, 0.85, true);
+  // The pointer's spine, held over the live one wherever they differ: to the node pointed at, in
+  // ink, and the run on below it as a run.
+  if (held) {
+    const at = sc.hover >= 0 && ord.contains(sc.hover, ghost) ? sc.hover : ghost, v = at === sc.hover ? (sc.hoverAt ?? s.y[at]!) : s.y[at]!;
+    if (at !== ghost) strokeRun(ghost, at, v, 0.6);
+    strokeSpine(spinePath(at, v).p, th.ink, 0.85, true);
+  }
 
   // Neighbour markers on both axes, then the focus, which is drawn last, over the labels.
   // Sideways neighbours sit on the level line; the parent and child sit on the spine.
@@ -1208,10 +1244,11 @@ function drawLabels<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
     c.fillStyle = th.muted;
     for (const i of s.terminals) if (i !== nav.run && labelShown(sc, i, room)) placeLabel(c, sc, i, s.y[i]!);
   }
-  // A skewered title carries the spine's value in its own label.
+  // A skewered title carries the run's value in its own label. On the spine (the focus there), in
+  // its colour; below it, in ink.
   if (nav.run >= 0 && s.terminal[nav.run] && !(sc.stem?.skewer && sc.title)) {
     c.font = `600 11px ${th.monoFont}`;
-    c.fillStyle = th.spine;
+    c.fillStyle = nav.run === nav.focus ? th.spine : th.ink;
     placeLabel(c, sc, nav.run, s.y[nav.run]!);
   }
   c.restore();
@@ -1235,7 +1272,7 @@ function drawTrail<T>(c: CanvasRenderingContext2D, sc: Scene<T>, trail: readonly
       // The spine's own label keeps its look, brought to the front.
       const spine = i === nav.run;
       c.font = spine ? `600 11px ${th.monoFont}` : `10.5px ${th.monoFont}`;
-      c.fillStyle = spine ? th.spine : th.ink;
+      c.fillStyle = spine && i === nav.focus ? th.spine : th.ink;
       placeLabel(c, sc, i, s.y[i]!, 0, true);
       continue;
     }
@@ -1280,7 +1317,9 @@ function drawButton<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, tex
   const box = new Path2D();
   box.roundRect(cx - w / 2, cy - h / 2, w, h, r);
   sc.buttonBoxes?.push({ node: i, x0: cx - w / 2, y0: cy - h / 2, x1: cx + w / 2, y1: cy + h / 2 });
-  const ink = c.fillStyle, spine = i === sc.nav.run;
+  // The run's end (the last action run, its fork's remembered child) edged heavier: in the spine's
+  // colour where the focus is on it, else in ink.
+  const ink = c.fillStyle, run = i === sc.nav.run, spine = run && i === sc.nav.focus;
   c.save();
   c.lineJoin = 'round';
   if (i === sc.hover) {
@@ -1297,8 +1336,8 @@ function drawButton<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, tex
     c.stroke(box);
   }
   c.globalAlpha = 1;
-  c.strokeStyle = spine ? th.spine : th.edge;
-  c.lineWidth = spine ? 1.4 : 1;
+  c.strokeStyle = spine ? th.spine : run ? th.ink : th.edge;
+  c.lineWidth = run ? 1.4 : 1;
   c.stroke(box);
   c.fillStyle = ink;
   c.textAlign = 'center';
