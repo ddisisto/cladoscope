@@ -169,6 +169,32 @@ describe('panes', () => {
     expect(reports).toBe(0);
   });
 
+  it('grow a held view over its neighbours, and lay out once the pointer has left the column', async () => {
+    const container = new FakeElement({ width: 300, height: 2000 });
+    let x!: Cladoscope<Node>;
+    panes(container as unknown as HTMLElement, { layout: 'column', children: [
+      { id: 'x', length: 1, min: 40, make: (host) => (x = sizedView(host, 'x')) },
+      { id: 'y', length: 1, min: 40, make: (host) => sizedView(host, 'y', 10) },
+    ] });
+    await settle();
+    const col = container.children[0] as FakeElement, bx = col.children[0] as FakeElement, by = col.children[1] as FakeElement;
+    const cap = (i: number) => hostOf(container, i).style.maxHeight, rest = [cap(0), cap(1)];
+    bx.dispatch('pointerenter');
+    x.setOptions({ slot: 40 });
+    await settle();
+    // Held: over the page, down to the viewport's edge (800 in the fake), and nothing else moves.
+    expect([bx.hasAttribute('data-lifted'), cap(0), cap(1)]).toEqual([true, '792px', rest[1]]);
+    // Let go onto its neighbour: it drops back into its place, and the layout waits.
+    bx.dispatch('pointerleave');
+    by.dispatch('pointerenter');
+    await settle();
+    expect([bx.hasAttribute('data-lifted'), cap(0), cap(1)]).toEqual([false, rest[0], rest[1]]);
+    // Off the column: the page lays out from the new natural height.
+    by.dispatch('pointerleave');
+    await settle();
+    expect(cap(0)).toBe(`${x.naturalHeight}px`);
+  });
+
   it('show a folded view’s title where it lies on its stem, and unfold it from there', async () => {
     const container = new FakeElement({ width: 300, height: 400 });
     let view!: Cladoscope<Node>;

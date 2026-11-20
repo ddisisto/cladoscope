@@ -22,7 +22,7 @@
       [data-layout="row"] { gap: 16px; }
       [data-layout="column"] { gap: 10px; }
       [data-title] { font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); padding: 6px 0 6px 8px; cursor: pointer; }
-      [data-state="peek"] > [data-host] { --cladoscope-background: var(--panel); background: var(--panel); border-radius: 6px; box-shadow: 0 0 0 1px var(--rule), 0 8px 24px rgb(0 0 0 / .18); }
+      [data-state="peek"] > [data-host], [data-lifted] > [data-host] { --cladoscope-background: var(--panel); background: var(--panel); border-radius: 6px; box-shadow: 0 0 0 1px var(--rule), 0 8px 24px rgb(0 0 0 / .18); }
       /* A dial's window, as the demo's: the page gives it its size. */
       [data-element^="dial"] > [data-host] { height: 60px; overflow: visible; }
       [data-layout="row"] > [data-element^="dial"] > [data-host] { width: 150px; }

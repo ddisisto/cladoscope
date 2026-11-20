@@ -80,6 +80,18 @@ export interface PaneView {
 
 const isPane = (n: PaneNode): n is Pane => 'children' in n;
 
+/**
+ * The room below an element's top, down to the viewport's bottom edge or a scrolling ancestor's,
+ * which would clip anything reaching past it, less a small margin: how far it can open over the page.
+ */
+export function roomBelow(el: HTMLElement): number {
+  let bottom = window.innerHeight;
+  for (let a = el.parentElement; a; a = a.parentElement) {
+    if (getComputedStyle(a).getPropertyValue('overflow-y') !== 'visible') bottom = Math.min(bottom, a.getBoundingClientRect().bottom);
+  }
+  return bottom - el.getBoundingClientRect().top - 8;
+}
+
 // The page tree: elements by id, panes by their path of child indices.
 function pageTree(root: Pane): Tree<PaneNode> {
   const keys = new Map<PaneNode, string>();
@@ -215,6 +227,12 @@ interface Built {
   /** A flex view's height held while open: it gives it back only when others need the room. */
   held: number;
   over: boolean;
+  /** Held and grown past its share: over its neighbours, its box keeping its place (see `overlay`). */
+  lifted: boolean;
+  /** Its cap from the last layout, while lifted. */
+  restCap: string;
+  /** Its natural height changed while held: it lays out again when let go. */
+  stale?: boolean;
   dwell?: ReturnType<typeof setTimeout>;
   /** What was last reported of it, as `state growth`. */
   reported: string;
@@ -275,7 +293,7 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
       host.style.position = 'relative';
       el.appendChild(box);
       const length = path.reduce((l, q) => l * (q.length ?? 1), c.length ?? 1), volume = path.reduce((v, q) => v + (q.volume ?? 0), 0);
-      const b: Built = { node: c, index: tree.indexOf(c.id), path, box, host, state: 'open', frozen: false, frozenPx: '', held: 0, over: false, reported: 'open 0', length, volume, growth: 0, wheel: { travel: 0, time: 0 }, titlePx: titleSize(length) };
+      const b: Built = { node: c, index: tree.indexOf(c.id), path, box, host, state: 'open', frozen: false, frozenPx: '', held: 0, over: false, lifted: false, restCap: '', reported: 'open 0', length, volume, growth: 0, wheel: { travel: 0, time: 0 }, titlePx: titleSize(length) };
       if ('html' in c) {
         if (c.title) {
           const t = document.createElement('div');
@@ -300,7 +318,7 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
         if (b.titlePx !== TITLE_PX || length !== 1) b.view.setOptions({ titleSize: b.titlePx, stemScale: length });
         offs.push(b.view.on('titlepress', (e) => toggle(b, e.atRoot)));
         offs.push(b.view.on('titlewheel', (e) => wheeled(b, e.delta, performance.now())));
-        offs.push(b.view.on('naturalheight', relayout));
+        offs.push(b.view.on('naturalheight', () => grew(b)));
       }
       box.addEventListener('pointerenter', () => {
         b.over = true;
@@ -309,10 +327,12 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
       box.addEventListener('pointerleave', () => {
         b.over = false;
         clearTimeout(b.dwell);
-        if (b.state === 'peek' && !box.contains(document.activeElement)) set(b, 'folded');
+        if (!box.contains(document.activeElement)) relax(b);
+        // A layout waiting for the pointer to leave the column looks again once it's settled where it went.
+        if (waiting) relayout();
       }, { signal });
       box.addEventListener('focusout', (e) => {
-        if (b.state === 'peek' && !b.over && !box.contains(e.relatedTarget as Node | null)) set(b, 'folded');
+        if (!b.over && !box.contains(e.relatedTarget as Node | null)) relax(b);
       }, { signal });
       all.push(b);
       byId.set(c.id, b);
@@ -548,18 +568,73 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
       }
     };
     fit(root, rootEl);
+    // A lifted element keeps the room it has over the page; the layout's cap is where it rests.
+    for (const b of all) if (b.lifted) {
+      b.restCap = b.host.style.maxHeight;
+      b.host.style.maxHeight = caps.get(b)!;
+    }
     // A view reads its cap only when it measures itself, and a new cap alone doesn't resize it.
     for (const b of all) if (b.state === 'open' && b.host.style.maxHeight !== caps.get(b)) b.view?.resize?.();
     for (const b of all) report(b);
   }
 
-  // A view's natural height changed in use (a group opened, a bigger dataset): lay out again on the
-  // next frame, once for any number of changes, and never inside a layout (which resizes views).
-  let pending = 0;
+  // Held: the pointer is on it, or the keyboard focus is in it.
+  const held = (b: Built) => b.over || b.box.contains(document.activeElement);
+  const inColumn = (b: Built) => b.path[b.path.length - 1]?.layout === 'column';
+
+  // A view's natural height changed in use (a group opened, a bigger dataset). Held, it grows over
+  // its neighbours and nothing else moves; otherwise the page lays out again.
+  function grew(b: Built) {
+    if (b.state !== 'open' || !sized(b) || !held(b)) return relayout();
+    b.stale = true;
+    if (b.lifted || b.view!.naturalHeight! > b.host.getBoundingClientRect().height + 0.5) overlay(b);
+  }
+
+  // Over its neighbours: the box keeps its height in the flow, and the host, out of it, is capped
+  // only by the room below, down to the viewport's edge or a scrolling ancestor's.
+  function overlay(b: Built) {
+    const { box, host } = b;
+    if (!b.lifted) {
+      b.restCap = host.style.maxHeight;
+      box.style.height = `${box.offsetHeight}px`;
+      box.style.flex = '0 0 auto';
+      box.setAttribute('data-lifted', '');
+      Object.assign(host.style, { position: 'absolute', top: '0', left: '0', right: '0', zIndex: '10' });
+      b.lifted = true;
+    }
+    host.style.maxHeight = `${Math.max(parseFloat(b.restCap) || 0, roomBelow(box))}px`;
+    b.view?.resize?.();
+  }
+
+  // Neither the pointer nor the keyboard holds it: a popped-up fold folds back; a lifted element
+  // drops back into its place, and the page lays out from its natural height, once the pointer has
+  // left the column.
+  function relax(b: Built) {
+    if (b.state === 'peek') set(b, 'folded');
+    if (b.lifted) {
+      const { box, host } = b;
+      b.lifted = false;
+      box.removeAttribute('data-lifted');
+      box.style.height = '';
+      box.style.flex = flex(b.node.size, true);
+      Object.assign(host.style, { position: 'relative', top: '', left: '', right: '', zIndex: '', maxHeight: b.restCap });
+      b.view?.resize?.();
+    }
+    if (b.stale) {
+      b.stale = false;
+      relayout();
+    }
+  }
+
+  // Lay out again on the next frame, once for any number of changes, and never inside a layout
+  // (which resizes views); while the pointer is on an element in a column, wait until it isn't,
+  // so nothing moves under it.
+  let pending = 0, waiting = false;
   function relayout() {
     if (!pending) pending = requestAnimationFrame(() => {
       pending = 0;
-      layout();
+      waiting = all.some((x) => x.over && inColumn(x));
+      if (!waiting) layout();
     });
   }
 

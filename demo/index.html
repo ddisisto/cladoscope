@@ -30,7 +30,7 @@
       [data-layout="row"] { gap: 10px; align-items: flex-start; }
       [data-title] { font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); padding: 6px 0 6px 8px; cursor: pointer; }
       /* Popped up while folded: boxed over its neighbours. */
-      [data-state="peek"] > [data-host] { --cladoscope-background: var(--panel); background: var(--panel); border-radius: 6px; box-shadow: 0 0 0 1px var(--rule), 0 8px 24px rgb(0 0 0 / .18); }
+      [data-state="peek"] > [data-host], [data-lifted] > [data-host] { --cladoscope-background: var(--panel); background: var(--panel); border-radius: 6px; box-shadow: 0 0 0 1px var(--rule), 0 8px 24px rgb(0 0 0 / .18); }
       select, button { font: inherit; font-size: 13px; color: var(--ink); background: var(--panel); border: 1px solid var(--rule); border-radius: 5px; padding: 5px 9px; }
       button { cursor: pointer; }
       /* The views read --cladoscope-* properties from their containers. */

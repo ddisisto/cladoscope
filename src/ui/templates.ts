@@ -7,6 +7,7 @@ import type { Tree, NodeKey } from '../model/tree.js';
 import { Cladoscope, type CladoscopeOptions } from '../view/cladoscope.js';
 import type { OptionNode } from './options.js';
 import type { Page } from './page.js';
+import { roomBelow } from './panes.js';
 
 /** A node's label in an options tree. */
 export const optionLabel = (i: number, tree: Tree<OptionNode>): string => tree.datum(i)?.label ?? '';
@@ -94,11 +95,7 @@ export function popOut<T>(slot: HTMLElement, make: (host: HTMLElement) => Clados
   // Down to the viewport's bottom edge, or a scrolling ancestor's, which would clip it.
   const openCap = () => {
     if (options.cap !== undefined) return options.cap;
-    let bottom = window.innerHeight;
-    for (let el = slot.parentElement; el; el = el.parentElement) {
-      if (getComputedStyle(el).getPropertyValue('overflow-y') !== 'visible') bottom = Math.min(bottom, el.getBoundingClientRect().bottom);
-    }
-    return Math.max(rest(), Math.min(rest() * growth, bottom - slot.getBoundingClientRect().top - 8));
+    return Math.max(rest(), Math.min(rest() * growth, roomBelow(slot)));
   };
   const capPx = (v: number) => (Number.isFinite(v) ? `${v}px` : '');
   // At rest, the cap follows the slot's max-height, which the page may change (panes do).
