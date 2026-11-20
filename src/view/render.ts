@@ -23,6 +23,11 @@ export interface Scene<T> {
   depth: number;
   theme: Theme;
   clades: Int16Array;
+  /**
+   * Whether clades colour the branches (`colourClades`): then the hue carries the data, and the
+   * spine and the ghost are marked by weight and halo in their branches' own colours, not the accent.
+   */
+  hued?: boolean;
   /** Grid spacing for the depth lines and labels; 0 for automatic round-number ticks. */
   grid: number;
   /** What to draw. */
@@ -534,9 +539,9 @@ function drawTree<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
         boxInto(edges, u0, u1, v0, v1);
         continue;
       }
-      // The spine's lanes in its colour; the run's below in their own, as in play.
+      // The spine's lanes in its colour (their own where clades are coloured); the run's below in their own, as in play.
       const spineward = f >= 0 && ord.contains(i, f), below = inPlay(i) || (nav.run >= 0 && ord.contains(i, nav.run));
-      const colour = spineward ? th.spine : sc.clades[i]! >= 0 ? th.clades[sc.clades[i]! % th.clades.length]! : th.edge;
+      const colour = spineward && !sc.hued ? th.spine : sc.clades[i]! >= 0 ? th.clades[sc.clades[i]! % th.clades.length]! : th.edge;
       const key = `${colour}|${i === f ? 0.42 : spineward ? 0.16 : below ? 0.3 : 0.14}`;
       let p = fills.get(key);
       if (!p) fills.set(key, (p = new Path2D()));
@@ -728,6 +733,30 @@ function drawTree<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
     }
     for (const [colour, p] of byColour) strokeSpine(p, colour, alpha, true);
   };
+  // A spine where clades are coloured: the path of spinePath, each branch in its own colour.
+  const strokeHued = (end: number, v: number, alpha: number, halo: boolean) => {
+    const byColour = new Map<string, Path2D>(), part = (i: number) => {
+      const k = colourOf(i);
+      let p = byColour.get(k);
+      if (!p) byColour.set(k, (p = new Path2D()));
+      return p;
+    };
+    let a = end, from = v;
+    for (let q = s.effParent[a]!; q >= 0; a = q, q = s.effParent[a]!) {
+      const p = part(a);
+      moveTo(p, x[a]!, from);
+      lineTo(p, x[a]!, s.y[q]!);
+      arcTo(p, s.y[q]!, x[a]!, x[q]!);
+      from = s.y[q]!;
+    }
+    if (!sc.stemLength && sc.underline == null) {
+      const o = P.outward(x[a]!), p = part(a);
+      P.point(x[a]!, 0, pt);
+      p.moveTo(pt[0], pt[1]);
+      p.lineTo(pt[0] - o[0] * 18, pt[1] - o[1] * 18);
+    }
+    for (const [colour, p] of byColour) strokeSpine(p, colour, alpha, halo);
+  };
   const sp = nav.run, held = ghost >= 0 && ghost !== sp;
   const fade = sc.fading;
   if (fade && fade.spine !== sp && fade.spine !== ghost && fade.spine < t.size && s.navigable(fade.spine)) strokeSpine(spinePath(fade.spine).p, th.ink, 0.3 * fade.alpha, false);
@@ -761,7 +790,8 @@ function drawTree<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
       c.strokeStyle = th.spine;
       c.lineWidth = 1.4 * weight;
       c.stroke(edges);
-    } else strokeSpine(p, th.spine, held ? 0.45 : 1, !held);
+    } else if (sc.hued) strokeHued(f >= 0 ? f : sp, f >= 0 ? fy : s.y[sp]!, held ? 0.45 : 1, !held);
+    else strokeSpine(p, th.spine, held ? 0.45 : 1, !held);
     // The root's stem: the line the title sits on, plain, with no glow.
     if (sc.stemLength) {
       const stem = new Path2D(), r = s.root;
@@ -770,12 +800,13 @@ function drawTree<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
       strokeSpine(stem, th.spine, 1, false);
     }
   }
-  // The pointer's spine, held over the live one wherever they differ: to the node pointed at, in
-  // ink, and the run on below it as a run.
+  // The pointer's spine, held over the live one wherever they differ: to the node pointed at, drawn
+  // as the spine is (the live one dims under it), and the run on below it as a run.
   if (held) {
     const at = sc.hover >= 0 && ord.contains(sc.hover, ghost) ? sc.hover : ghost, v = at === sc.hover ? (sc.hoverAt ?? s.y[at]!) : s.y[at]!;
     if (at !== ghost) strokeRun(ghost, at, v, 0.6);
-    strokeSpine(spinePath(at, v).p, th.ink, 0.85, true);
+    if (sc.hued) strokeHued(at, v, 0.85, true);
+    else strokeSpine(spinePath(at, v).p, th.spine, 0.85, true);
   }
 
   // Neighbour markers on both axes, then the focus, which is drawn last, over the labels.

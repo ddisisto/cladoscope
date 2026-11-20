@@ -432,6 +432,19 @@ describe('straight', () => {
   });
 });
 
+describe('colour clades', () => {
+  it('set at runtime, colours the clades or clears them at once', async () => {
+    const { view } = makeView(tree);
+    const clades = () => Array.from((view as unknown as { clades: Int16Array }).clades);
+    await settle();
+    expect(clades().some((k) => k >= 0)).toBe(true);
+    view.setOptions({ colourClades: false });
+    expect(clades().every((k) => k === -1)).toBe(true);
+    view.setOptions({ colourClades: true });
+    expect(clades().some((k) => k >= 0)).toBe(true);
+  });
+});
+
 describe('ghost', () => {
   it('lays out the spine a click would make, without choosing it, and drops it when the pointer leaves', async () => {
     const memory = new Memory();

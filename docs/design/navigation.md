@@ -60,6 +60,6 @@ All step-wise navigation is by hand, in cardinal directions; arrow keys follow t
 `ghost`: hovering shows the spine a click would make, the path from the root to the node pointed at, read from the memory without writing it; with `trace`, the node's remembered run goes on below it, drawn as a run; without, nothing below it. The tree is laid out for that spine and run, so it stays where it rests.
 
 - The straight column and the lens stay where the live layout put them, even with the spine at the root, so slots and depths hold still and only forks slide within their spans: the hover can't chase itself.
-- The live spine and its run stay, dimmed, straight from where they part from the ghost, so the two fork in one place only; the ghost is drawn in ink. A click makes it real (colours change, then the camera follows); after any spine change the old spine fades.
+- The live spine and its run stay, dimmed, straight from where they part from the ghost, so the two fork in one place only; the ghost is drawn as the spine is (see [geometry](geometry.md)). A click makes it real (colours change, then the camera follows); after any spine change the old spine fades.
 - It vanishes as soon as the pointer leaves what it shows, and on any other change (options, camera, outside memory changes, a move). While a transition lands no ghost is drawn; once it lands, the pointer is looked under again.
 - The interest cut and the lens are not previewed. The ghost as a full diff is on the roadmap.

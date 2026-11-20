@@ -458,6 +458,11 @@ export class Cladoscope<T = unknown> {
     if ('order' in next || 'simplify' in next || recut || ('root' in next && next.root !== prev.root) || resnap) this.rebuild(true);
     else if (next.bend !== undefined || refit || ('trace' in next && next.trace !== prev.trace) || ('spineWidth' in next && next.spineWidth !== prev.spineWidth) || ('draw' in next && (next.draw?.lines === 'gutter') !== (prev.draw?.lines === 'gutter'))) this.relayout(true);
     else if ('lens' in next || 'midBranch' in next) this.retargetLens(true);
+    // Clade colours change nothing but the colours (a rebuild finds them anyway).
+    if ('colourClades' in next && (next.colourClades !== false) !== (prev.colourClades !== false)) {
+      this.clades = this.cladesFor();
+      this.kick();
+    }
     // Labels set the margin they reach into.
     if (('label' in next || 'activate' in next || ('title' in next && !!next.title !== !!prev.title)) && this.atFit) this.animateCamera(this.fitAllCamera());
     if (!this.atFit && pinned && next.bend !== undefined && next.bend !== prev.bend) {
@@ -849,7 +854,7 @@ export class Cladoscope<T = unknown> {
     this.cut.aim(same ? this.nav.focus : -1, same ? this.memoryEnd(this.nav.run) : -1, same ? this.focusDepth(this.nav.focus) : undefined);
     this.simplified_ = simplify(this.ordering_, this.simplifyOptions());
     this.uncut = this.interested() ? simplify(this.ordering_, this.simplifyOptions(false)) : null;
-    this.clades = this.opts.colourClades === false ? new Int16Array(tree.size).fill(-1) : topClades(this.ordering_);
+    this.clades = this.cladesFor();
     if (!this.nav)
       this.nav = new Navigator(this.simplified_, {
         ...(this.opts.sideways ? { sideways: this.opts.sideways } : {}),
@@ -1070,6 +1075,11 @@ export class Cladoscope<T = unknown> {
       if (this.stemLength() > 0) m[o === 'right' ? 'left' : 'right'] = TITLE_INSET;
     }
     return m;
+  }
+
+  // Each node's clade for colouring, or -1 throughout with `colourClades` off.
+  private cladesFor(): Int16Array {
+    return this.opts.colourClades === false ? new Int16Array(this.tree_.size).fill(-1) : topClades(this.ordering_);
   }
 
   private natural(bend = this.scTo.bend): boolean {
@@ -1410,6 +1420,7 @@ export class Cladoscope<T = unknown> {
       depth: this.sc.depth,
       theme: this.theme,
       clades: this.clades,
+      hued: this.opts.colourClades !== false,
       grid: this.opts.grid ?? 0,
       draw: this.opts.draw ?? {},
       reach: this.reach(),

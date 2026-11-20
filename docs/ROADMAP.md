@@ -4,9 +4,7 @@ What's next, in order. One line per item, linking to the design docs for detail.
 
 ## Now
 
-Small items, smallest first, before planning the next major piece (Labels, the likely one):
-
-1. **The spine's colour gives way to the data's:** the spine colour is the interface's accent, not a rule over the data, so it and clade colouring are exclusive, by rule, with no option of its own: where `colourClades` colours the branches (the hue carries the data), the spine and the ghost are marked by weight and halo in their branches' own colours, as the run already is; where it doesn't, both are the accent. The ghost may look just like the spine: the pointer that made it is in plain sight, and the live spine dims while it shows. The past (idle views) keeps working either way. An option for the accent over clade colours (Appearance, *Spine: accent / own colours*) only if one is asked for.
+Small items, smallest first, before planning the next major piece (Labels, the likely one, with Buttons dissolve before it). None left: next is choosing and planning that piece.
 
 ## Next
 
