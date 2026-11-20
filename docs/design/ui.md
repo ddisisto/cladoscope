@@ -183,6 +183,64 @@ Agreed 2026-11-02. The page description is a tree, so its branches have lengths:
 - **The options panel takes the room it's left** (length 0, flex), in the options editor now: its natural size by its volume, capped by what the editor leaves it, so a bigger editor shows more by volume alone.
 - **Leaving changes nothing,** except what's already transitory: a dial or a pop-out closing after its linger.
 
+### The sizing map
+
+Every input to an element's size and to how much of its tree shows, who owns it, and the order they resolve in. Two questions are answered at two levels: **how big** (pixels) and **how much shows** (which nodes), by the view for its own tree and by the page for the page tree. Both use the same dB scale and the same sign: a lower volume shows more.
+
+**The view's inputs** (its options, and its container):
+
+| Input | Owner | Decides |
+|---|---|---|
+| `size` | view option | `container`: the box sets the height, and the view fits into it. `natural`: the view sets its own box's height (`sizeBox`), easing to it. |
+| `slot` | view option | Pixels per slot at the natural scale (20). Used three times, consistently: the natural height along the leaf axis, the room a fitted cut counts in slots, and a pane's minimum. |
+| depth scale | constant | 40 px per longest branch, the natural height along depth (`DEPTH_PX`). Not an option. |
+| `interest.volume` | view option | The floor: nodes below it are cut. |
+| `interest.fit` | view option | Raises the volume until the shown tree fits the room: the leaf axis's extent at `slot` px, measured from the cap for a natural view, else from the box (`fitRoom`). |
+| `interest.leaves` | view option | Raises the volume until about n tips show, whatever the room. |
+| `lens` | view option | Moves levels by the room it gives (`lensGain`), so it changes what shows; it doesn't count in the natural height. |
+| margins | view, measured | The title's row (16 px), how far tip labels reach (the widest shown, capped at half the view), `spineWidth` along the leaf axis. |
+| `max-height` | the container's CSS (set by panes or a pop-out) | The cap on a natural view. Read only when the view measures itself (`heightCap`, on `resize()`). |
+| pointer over | input | While the pointer is on a natural view, its box only grows (`sizeBox`): nothing shrinks under the hand. |
+| camera | view | Fits the frame it's given (`atFit`, F, 0): scale only, never size. |
+
+**The page's inputs** (the page description, and use):
+
+| Input | Owner | Decides |
+|---|---|---|
+| `length` | page description, per element and pane | Linear: a sized view's share is its natural height times its length (its own times its panes'). Also its fold level (6 dB per halving) and title size. 0 is flex. |
+| pane `volume` | page description | Logarithmic, summed down the panes: 6 dB lower doubles each element's share. |
+| growth | use (the wheel over a title, `grow`) | 6 dB steps on one element, as volume is. Esc steps back. |
+| `min` | page description, else computed | Below it the element folds. Computed: (root's children + 3) lanes at `slot` px, plus its title and 16 px. It counts the tree's root children, not what the cut shows. |
+| `size` hint | page description | `natural` (sized by the page from its natural height), `fill`, or pixels. |
+| folding | panes | The interest cut on the page tree: lowest level first, the active and held elements never, a pinned one as pinned. Folded elements pop up at their minimum while pointed at. |
+| pop-out caps | the template (`popOut`, `dial`) | At rest, the slot's `max-height`; open, down to the viewport's or a scrolling ancestor's edge (`grow`), or `extent` times the slot (`reveal`), over the neighbours. |
+| window size | browser | The room each column has. |
+
+**The order, as built:**
+
+1. **The view's tree and its cut.** Order, simplify, then the interest cut: the volume floor, raised by `fit` to the room (from the cap, or the box) or by `leaves`.
+2. **Its natural height:** the shown tree at the natural scale plus margins; with `fit`, at least the tree at its volume floor (`floorSlots`), so the page sees what the view would show given room, not what the current cap allowed.
+3. **The page's layout** (`layout()` in panes), on a page resize, a fold or unfold, or a growth step: each sized view's share is its natural height times its length and 2^((growth − volume)/6), kept between its minimum and its natural height; the lowest levels fold until the column fits; what's left goes to the grown first, then the highest level, then the nearest the active element, flex elements sharing the rest. Each share becomes the element's `max-height`.
+4. **The view measures again** (panes call `resize()` where a cap changed): the new cap; a fitted cut cuts again if its room changed; the box eases to its natural height, under the cap.
+5. **The camera** fits what it's framing.
+
+**What overlaps, and where it loops:**
+
+- **The cap and the fit are a loop,** cap → room → cut → natural height → share → cap, broken in step 2: the natural height a fitted view reports is at its floor, independent of the cap. It holds as long as nothing else feeds the cap back into the natural height.
+- **The loop has no way in from the view's side:** the page lays out only on its own triggers (step 3). A natural height that changes in use (a choice opening a group, a bigger dataset, a new `slot`) isn't seen until the next resize (Now: a natural height the page doesn't see).
+- **Three ways show less, at two levels:** the view's volume (and `fit`, `leaves`), which nodes; the pane's volume and growth, how big; folding, which elements. They compose cleanly as long as the page decides size and the view decides content within it. `fit` is the hinge: it's the view deciding content from the size the page gave.
+- **`leaves` ignores the room,** and the computed `min` ignores the cut: both can disagree with what the page gives (a short pane, a view showing more than fits; a folded tree whose minimum still counts every root child).
+- **Two rules guard the pointer,** each in its own place: the view only grows while pointed at (`sizeBox`), and the page never folds the active element. Nothing yet stops the page's layout moving a neighbour under the pointer.
+- **`max-height` is read, not watched:** whoever sets it must call `resize()` (panes and pop-outs do).
+
+**Open: how an element that changes size in use gets its room.** The choices:
+
+- **Reserved:** the page sizes it for its open state from the start. Nothing moves; the room is wasted while it's closed, and "open" has to be known in advance, which for a tree with groups it isn't.
+- **Over its neighbours while in use,** as a pop-out and a peeking fold already do: it grows over the page while engaged, and gives the room back when let go. Nothing under the pointer moves; the neighbours are covered for a while.
+- **The page reflows:** the view reports its natural height changing (an event), and the page lays out again at once. The resting layout is always honest; the neighbours, and sometimes the element itself, move while it's being used.
+
+The likely answer combines the last two along the line the pointer rules already draw: while engaged, an element grows over its neighbours (and never shrinks under the hand); when it's let go, it reports its natural height and the page reflows, so the resting layout is honest and nothing moves while in use. That needs the event either way (Now), and a pop-out's open state for any natural view, which panes' peek already is for a folded one.
+
 ## Growth
 
 Agreed 2026-11-01; steps settled 2026-11-02, with size from length and volume.
