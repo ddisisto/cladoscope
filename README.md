@@ -86,7 +86,7 @@ All can be changed later with `view.setOptions({...})`. From `cladoscope/ui`, `o
 | `scheme`, `theme`, `colourClades` | Light, dark or system colours, overrides (also CSS custom properties `--cladoscope-*`; a `transparent` background shows the page), clade colouring. |
 | `keyboard`, `keys`, `pointer`, `wheel`, `duration` | Input and animation. |
 
-Events (`view.on(type, fn)`, returning an unsubscribe function): `change` (focus or the run's end), `focuschange`, `proposalchange`, `hover`, `activate`, `engage` (input reached the view), `activechange`, `titlepress` (with `view.setFolded`, what panes fold by), `titlewheel` (with a listener, the wheel over the title is the page's: panes grow by it). `view.naturalHeight` is the height a strip would take uncapped; `view.titleY` where its title's line runs (a folded element shows that row), `view.titleBounds` the title's box as last drawn, and `view.transitionTime` how long its transitions take.
+Events (`view.on(type, fn)`, returning an unsubscribe function): `change` (focus or the run's end), `focuschange`, `proposalchange`, `hover`, `activate`, `engage` (input reached the view), `activechange`, `titlepress` (with `view.setFolded`, what panes fold by), `titlewheel` (with a listener, the wheel over the title is the page's: panes grow by it), `naturalheight` (with `size: 'natural'`, its natural height changed: panes lay out again). `view.naturalHeight` is the height a strip would take uncapped; `view.titleY` where its title's line runs (a folded element shows that row), `view.titleBounds` the title's box as last drawn, and `view.transitionTime` how long its transitions take.
 
 ## Lower layers
 

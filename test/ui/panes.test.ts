@@ -150,6 +150,25 @@ describe('panes', () => {
     expect(cap()).toBe('320px');
   });
 
+  it('lay out again when a view’s natural height changes in use, and settle there', async () => {
+    const container = new FakeElement({ width: 300, height: 2000 });
+    let view!: Cladoscope<Node>;
+    panes(container as unknown as HTMLElement, { layout: 'column', children: [{ id: 'x', length: 1, min: 40, make: (host) => (view = sizedView(host, 'x')) }] });
+    await settle();
+    const cap = () => hostOf(container, 0).style.maxHeight, before = view.naturalHeight;
+    expect(cap()).toBe(`${before}px`);
+    // A larger slot: a taller natural height, which the page sees without a resize.
+    view.setOptions({ slot: 40 });
+    await settle();
+    expect(view.naturalHeight).toBeGreaterThan(before * 1.5);
+    expect(cap()).toBe(`${view.naturalHeight}px`);
+    // The layout that followed resized the view, and that doesn't report again.
+    let reports = 0;
+    view.on('naturalheight', () => reports++);
+    await settle();
+    expect(reports).toBe(0);
+  });
+
   it('show a folded view’s title where it lies on its stem, and unfold it from there', async () => {
     const container = new FakeElement({ width: 300, height: 400 });
     let view!: Cladoscope<Node>;

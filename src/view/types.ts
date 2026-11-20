@@ -317,11 +317,18 @@ export interface CladoscopeEvents {
   titlepress: TitlePressEvent;
   /** The wheel over the title: with a listener, it no longer steps or scrolls there (panes grow and shrink the view). */
   titlewheel: TitleWheelEvent;
+  /** Its natural height changed (see `naturalHeight`): a page sizing it lays out again (see `panes`). Only with `size: 'natural'`. */
+  naturalheight: NaturalHeightEvent;
 }
 
 export interface TitlePressEvent {
   /** Whether the focus was at the root, the title, already, or the view is folded (see `setFolded`). */
   atRoot: boolean;
+}
+
+export interface NaturalHeightEvent {
+  /** The new natural height in CSS pixels: what the view would take uncapped, not the height it's easing through. */
+  height: number;
 }
 
 export interface TitleWheelEvent {

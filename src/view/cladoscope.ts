@@ -29,9 +29,9 @@ import { TITLE_INSET, buttonSize, drawScene, rollUpParts, type Box, type ButtonB
 import { beforeFirstFork, labelLayout, onTitle, spinePath, stemLength, type LabelContext, type LabelLayout } from './label.js';
 import { Tween } from './tween.js';
 import { backdropColour, resolveTheme, type Theme } from './theme.js';
-import type { ActivateEvent, ActiveChangeEvent, ChangeEvent, CladoscopeEvents, CladoscopeOptions, Direction, DrawOptions, FocusChangeEvent, HoverEvent, ProposalChangeEvent, TitlePressEvent, TitleWheelEvent } from './types.js';
+import type { ActivateEvent, ActiveChangeEvent, ChangeEvent, CladoscopeEvents, CladoscopeOptions, Direction, DrawOptions, FocusChangeEvent, HoverEvent, NaturalHeightEvent, ProposalChangeEvent, TitlePressEvent, TitleWheelEvent } from './types.js';
 
-export type { ActivateEvent, ActiveChangeEvent, ChangeEvent, CladoscopeEvents, CladoscopeOptions, Direction, DrawOptions, FocusChangeEvent, HoverEvent, ProposalChangeEvent, TitlePressEvent, TitleWheelEvent } from './types.js';
+export type { ActivateEvent, ActiveChangeEvent, ChangeEvent, CladoscopeEvents, CladoscopeOptions, Direction, DrawOptions, FocusChangeEvent, HoverEvent, NaturalHeightEvent, ProposalChangeEvent, TitlePressEvent, TitleWheelEvent } from './types.js';
 
 
 type Listeners = { [K in keyof CladoscopeEvents]: Set<(e: CladoscopeEvents[K]) => void> };
@@ -82,7 +82,7 @@ export class Cladoscope<T = unknown> {
   readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
   private readonly resizeObserver: ResizeObserver;
-  private readonly listeners: Listeners = { change: new Set(), focuschange: new Set(), proposalchange: new Set(), hover: new Set(), activate: new Set(), engage: new Set(), activechange: new Set(), titlepress: new Set(), titlewheel: new Set() };
+  private readonly listeners: Listeners = { change: new Set(), focuschange: new Set(), proposalchange: new Set(), hover: new Set(), activate: new Set(), engage: new Set(), activechange: new Set(), titlepress: new Set(), titlewheel: new Set(), naturalheight: new Set() };
   private opts: CladoscopeOptions<T>;
   private theme: Theme;
   // What labels are haloed with, found when first drawn after the theme is read.
@@ -151,6 +151,8 @@ export class Cladoscope<T = unknown> {
   private readonly heightTween = new Tween<number>(0, (a, b, e) => a + (b - a) * e);
   private sized = false;
   private maxHeight = Infinity;
+  // The natural height last reported (`naturalheight`), -1 for none yet.
+  private reportedNatural = -1;
   // The longest branch in the tree, and the tree's size when it was found.
   private longest: { of: unknown; size: number; length: number } = { of: null, size: 0, length: 1 };
   // The simplified tree the layout was made for.
@@ -1100,15 +1102,26 @@ export class Cladoscope<T = unknown> {
     if (!this.natural()) {
       if (this.sized) this.container.style.height = '';
       this.sized = false;
+      this.reportedNatural = -1;
       return;
     }
     const m = this.margins(), want = Math.ceil(this.naturalPlot() + m.top + m.bottom);
     const to = this.pointer && this.sized ? Math.max(want, this.heightTween.target) : want;
+    this.reportNatural();
     if (this.sized && to === this.heightTween.target) return;
     this.heightTween.to(to, performance.now(), this.sized ? this.spanFor(animate) : 0);
     this.sized = true;
     this.applyHeight();
     this.kick();
+  }
+
+  // Every change to the natural height passes through sizeBox, so it reports from there; the
+  // height reported is the page's (a fitted cut's at its floor), not the box's.
+  private reportNatural(): void {
+    const height = this.naturalHeight;
+    if (height === this.reportedNatural) return;
+    this.reportedNatural = height;
+    this.emit('naturalheight', { height });
   }
 
   private applyHeight(): void {

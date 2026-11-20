@@ -7,7 +7,7 @@
 
 import { fromHierarchy } from '../model/build.js';
 import type { Tree } from '../model/tree.js';
-import type { TitlePressEvent, TitleWheelEvent } from '../view/types.js';
+import type { NaturalHeightEvent, TitlePressEvent, TitleWheelEvent } from '../view/types.js';
 import type { Page, PageView } from './page.js';
 
 /** How an element takes its pane's room: its own natural size, a share of what's left, or a fixed size in pixels. */
@@ -74,6 +74,7 @@ export interface PaneView {
   focusOn(node: number): unknown;
   on(type: 'titlepress', fn: (e: TitlePressEvent) => void): () => void;
   on(type: 'titlewheel', fn: (e: TitleWheelEvent) => void): () => void;
+  on(type: 'naturalheight', fn: (e: NaturalHeightEvent) => void): () => void;
   destroy(): void;
 }
 
@@ -299,6 +300,7 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
         if (b.titlePx !== TITLE_PX || length !== 1) b.view.setOptions({ titleSize: b.titlePx, stemScale: length });
         offs.push(b.view.on('titlepress', (e) => toggle(b, e.atRoot)));
         offs.push(b.view.on('titlewheel', (e) => wheeled(b, e.delta, performance.now())));
+        offs.push(b.view.on('naturalheight', relayout));
       }
       box.addEventListener('pointerenter', () => {
         b.over = true;
@@ -551,6 +553,16 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
     for (const b of all) report(b);
   }
 
+  // A view's natural height changed in use (a group opened, a bigger dataset): lay out again on the
+  // next frame, once for any number of changes, and never inside a layout (which resizes views).
+  let pending = 0;
+  function relayout() {
+    if (!pending) pending = requestAnimationFrame(() => {
+      pending = 0;
+      layout();
+    });
+  }
+
   const rootEl = build(root, container);
   rootEl.style.height = '100%';
   const resizes = new ResizeObserver(() => layout());
@@ -584,6 +596,7 @@ export function panes(container: HTMLElement, root: Pane, options: PanesOptions 
       return () => listeners.delete(fn);
     },
     destroy() {
+      cancelAnimationFrame(pending);
       listeners.clear();
       abort.abort();
       resizes.disconnect();
