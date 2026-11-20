@@ -233,13 +233,13 @@ Every input to an element's size and to how much of its tree shows, who owns it,
 - **Two rules guard the pointer,** each in its own place: the view only grows while pointed at (`sizeBox`), and the page never folds the active element. Nothing yet stops the page's layout moving a neighbour under the pointer.
 - **`max-height` is read, not watched:** whoever sets it must call `resize()` (panes and pop-outs do).
 
-**Open: how an element that changes size in use gets its room.** The choices:
+**How an element that changes size in use gets its room** (decided 2026-11-20: the mix, the last below). The choices were:
 
 - **Reserved:** the page sizes it for its open state from the start. Nothing moves; the room is wasted while it's closed, and "open" has to be known in advance, which for a tree with groups it isn't.
 - **Over its neighbours while in use,** as a pop-out and a peeking fold already do: it grows over the page while engaged, and gives the room back when let go. Nothing under the pointer moves; the neighbours are covered for a while.
 - **The page reflows:** the view reports its natural height changing (an event), and the page lays out again at once. The resting layout is always honest; the neighbours, and sometimes the element itself, move while it's being used.
 
-The likely answer combines the last two along the line the pointer rules already draw: while engaged, an element grows over its neighbours (and never shrinks under the hand); when it's let go, it reports its natural height and the page reflows, so the resting layout is honest and nothing moves while in use. That needs the event either way (Now), and a pop-out's open state for any natural view, which panes' peek already is for a folded one.
+The answer combines the last two along the line the pointer rules already draw: while engaged, an element grows over its neighbours (and never shrinks under the hand); when it's let go, it reports its natural height and the page reflows, so the resting layout is honest and nothing moves while in use. That needs the event either way (Now), and a pop-out's open state for any natural view, which panes' peek already is for a folded one.
 
 ## Growth
 
