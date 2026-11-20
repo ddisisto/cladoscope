@@ -233,13 +233,14 @@ Every input to an element's size and to how much of its tree shows, who owns it,
 - **Two rules guard the pointer,** each in its own place: the view only grows while pointed at (`sizeBox`), and the page never folds the active element. Nothing yet stops the page's layout moving a neighbour under the pointer.
 - **`max-height` is read, not watched:** whoever sets it must call `resize()` (panes and pop-outs do).
 
-**How an element that changes size in use gets its room** (decided 2026-11-20: the mix, the last below). The choices were:
+**How an element that changes size in use gets its room** (decided 2026-11-20). An element is either **held** or **relaxed**, and the page's two roles decide which: it's held while the pointer has engaged it or the keyboard focus is in it (`Page`'s active and keyboard views), relaxed once it has neither.
 
-- **Reserved:** the page sizes it for its open state from the start. Nothing moves; the room is wasted while it's closed, and "open" has to be known in advance, which for a tree with groups it isn't.
-- **Over its neighbours while in use,** as a pop-out and a peeking fold already do: it grows over the page while engaged, and gives the room back when let go. Nothing under the pointer moves; the neighbours are covered for a while.
-- **The page reflows:** the view reports its natural height changing (an event), and the page lays out again at once. The resting layout is always honest; the neighbours, and sometimes the element itself, move while it's being used.
+- **Arriving:** the pointer dwelling on an element (400 ms, as a folded one's pop-up already does) engages it; while the dwell runs, its spine eases from the past's look to the live one, so the change can be seen coming and avoided. A click engages at once.
+- **Held:** it grows over its neighbours if its natural height grows (a group opened, a bigger dataset), as a pop-out does, down to the viewport's or a scrolling ancestor's edge, and never shrinks under the hand. Only that element moves: the page doesn't lay out.
+- **Relaxing:** a folded element folds back to its row (the pop-up closing, as now); any other eases back to its slot, and the page lays out again from its natural height, as reported (the view's natural-height event). That layout waits until the pointer leaves the element's column, so it never moves the element now in use (the simplest of the choices; anchoring a layout round the element under the pointer is the harder one, if this feels wrong).
+- **The keyboard holds:** the pointer alone can't take the keyboard focus away, so what was last pressed in stays held wherever the pointer goes, until a click elsewhere or Tab moves it. A click gives one element both roles.
 
-The answer combines the last two along the line the pointer rules already draw: while engaged, an element grows over its neighbours (and never shrinks under the hand); when it's let go, it reports its natural height and the page reflows, so the resting layout is honest and nothing moves while in use. That needs the event either way (Now), and a pop-out's open state for any natural view, which panes' peek already is for a folded one.
+So the resting layout is honest, nothing under the pointer moves, and a folded element's peek is this same rule for an element at its minimum. Considered and set aside: room reserved for the open state from the start (wasted while closed, and "open" isn't known in advance for a tree with groups), and the page reflowing at once on every change (the neighbours, and sometimes the element itself, move while it's in use).
 
 ## Growth
 
