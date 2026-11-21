@@ -171,12 +171,15 @@ const DRAW: Spec<DrawOptions> = {
   axis: toggle('Axis', true),
   cut: toggle('Level line', true),
   markers: toggle('Markers', true),
-  tipLabels: toggle('Tip labels', true),
+  labels: radio('Show', ['both', 'tips', 'branches', 'none'], 'both'),
   upright: toggle('Upright', false),
   rollUp: toggle('Roll-up', true),
   weight: { label: 'Line weight', control: 'slider', values: [0.5, 0.75, 1, 1.5, 2, 3], tier: byList([1, 2], [0.5, 1.5, 3]), default: 1, format: (v) => `${v}×` },
   margins: { label: 'Margins', control: 'radio', values: [true, false, 'squash'], default: true, format: (v) => (v === 'squash' ? 'off, squash labels' : v ? 'on' : 'off') },
 };
+
+// Draw's settings that sit together in a fork of their own under it, by group key: its label and members.
+const DRAW_GROUPS: Record<string, [string, (keyof DrawOptions)[]]> = { labels: ['Labels', ['labels', 'upright', 'rollUp']] };
 
 function setting<V extends OptionValue>(key: string, option: string, s: Setting<V>): OptionNode {
   const label = (v: V) => (s.format ? s.format(v) : String(v));
@@ -205,7 +208,19 @@ export function optionsHierarchy(prefix = 'cladoscope', choice?: SpecChoice): Op
     const nested = g === 'lens' ? LENS : g === 'draw' ? DRAW : g === 'interest' ? INTEREST : null;
     const kids: OptionNode[] = [];
     if (nested) {
-      for (const [name, s] of Object.entries(nested) as [string, Setting<OptionValue> | null][]) if (s) kids.push(setting(`${key}/${name}`, `${g}.${name}`, s));
+      for (const [name, s] of Object.entries(nested) as [string, Setting<OptionValue> | null][]) {
+        if (!s) continue;
+        // A member of a group of Draw's: in the group's fork, made where its first member falls.
+        const group = g === 'draw' ? Object.entries(DRAW_GROUPS).find(([, [, names]]) => (names as string[]).includes(name)) : undefined;
+        if (!group) {
+          kids.push(setting(`${key}/${name}`, `${g}.${name}`, s));
+          continue;
+        }
+        const [gk, [glabel]] = group, gkey = `${key}/${gk}`;
+        let fork = kids.find((k) => k.key === gkey);
+        if (!fork) kids.push((fork = { key: gkey, label: glabel, children: [] }));
+        fork.children!.push(setting(`${gkey}/${name}`, `${g}.${name}`, s));
+      }
     } else {
       for (const [name, s] of Object.entries(TOP) as [string, (Setting<OptionValue> & { group: Group }) | null][]) if (s && s.group === g) kids.push(setting(`${key}/${name}`, name, s));
     }

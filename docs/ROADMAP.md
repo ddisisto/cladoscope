@@ -4,12 +4,11 @@ What's next, in order. One line per item, linking to the design docs for detail.
 
 ## Now
 
-The Labels bundle, designed in [labels](design/labels.md): Labels, Buttons dissolve, and the label halves of Library needs for controls and Options tidy, built in the order there: buttons pinned by tests, then dissolved (upright, line breaks, the controls in lanes at full reach, the button path gone); next the *Labels* group; per-node style and one way of fitting still open.
+The Labels bundle, designed in [labels](design/labels.md): Labels, Buttons dissolve, and the label halves of Library needs for controls and Options tidy, built in the order there: buttons pinned by tests, then dissolved (upright, line breaks, the controls in lanes at full reach, the button path gone); branch labels on by default and Draw's *Labels* fork (*Show*, *Upright*, *Roll-up*). Open, to settle next: per-node style and one way of fitting (labels on forks waits on how the default branch labels look).
 
 ## Next
 
-- **Labels:** branch labels on by default, in lanes; Draw's *Tip labels* becomes *Labels*, for both, with placement and the like as options nested under it, with `draw.upright` moving in from Draw. The demo's *branch labels in lanes* checkbox has gone ahead of it.
-- **A ghost's skewered title:** with the ghost on a control whose title is skewered and rolled up into its value (`Show · all`), the title keeps the live run's value while the ghost points at another, and runs over the ghost's own label; it should roll up the node pointed at instead. Small; with Labels if it touches the same code, else on its own.
+- **A ghost's skewered title:** with the ghost on a control whose title is skewered and rolled up into its value (`Show · all`), the title keeps the live run's value while the ghost points at another, and runs over the ghost's own label; it should roll up the node pointed at instead. Small; with the Labels bundle if it touches the same code, else on its own.
 - **The editor's tools:** save into a spec (saying how many use it) and save as a new one; reset to defaults; go to parent, spec and page tree; setting a pane's volume and spec. Built once in the `context-menu` branch's history.
 - **Prune here:** main shows the focus's subtree, the focus a temporary root with a stem, and steps back out to the whole ([ui](design/ui.md#the-toolbox)).
 - **A shared ghost:** the pointer on a node in any view shows the ghost in every view of the same memory that has `ghost` on, wherever that node's key is in it, as if pointed at there; read-only, as echoes are.

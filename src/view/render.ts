@@ -872,7 +872,7 @@ function drawTree<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
   }
   c.restore();
 
-  if (draw.tipLabels !== false) drawLabels(c, sc);
+  if (tipLabels(draw)) drawLabels(c, sc);
   // Where a click would put the focus: its ring, in ink, which the click turns the spine's colour.
   // An action runs instead, the focus staying at its fork.
   if (!sc.folded && sc.hover >= 0 && !sc.runs?.(sc.hover)) {
@@ -1118,7 +1118,7 @@ const CLEAR_SLOTS = 32;
 // side whose tips stop short of its depth, since nothing else is drawn there at the label's depth.
 function labelShown<T>(sc: Scene<T>, i: number, room = labelRoomAt(sc)): boolean {
   const s = sc.simplified;
-  if (sc.draw.tipLabels === false || !s.terminal[i]) return false;
+  if (!tipLabels(sc.draw) || !s.terminal[i]) return false;
   if (i === sc.nav.run) return true;
   const px = room * sc.projection.warpU.slope(sc.x[i]!);
   if (px >= LABEL_MIN_PX) return true;
@@ -1169,6 +1169,11 @@ function glowText<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, text:
   }
   c.fillText(text, x, y);
 }
+
+/** Whether `draw.labels` shows tip labels. */
+export const tipLabels = (draw: DrawOptions | undefined) => (draw?.labels ?? 'both') === 'both' || draw?.labels === 'tips';
+/** Whether `draw.labels` shows branch labels. */
+export const branchLabels = (draw: DrawOptions | undefined) => (draw?.labels ?? 'both') === 'both' || draw?.labels === 'branches';
 
 /** Pixels between the lines of a label broken at newlines. */
 export const LABEL_LINE = 13;

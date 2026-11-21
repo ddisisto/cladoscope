@@ -197,7 +197,8 @@ export interface CladoscopeOptions<T> {
    * Text along a node's branch, in its lane: beside the line from its fork,
    * where the lane is wide enough, clipped at the branch's end. With
    * `spineWidth`, the spine's segments show theirs centred in the band.
-   * Left out, branches carry no text.
+   * Left out, a fork's branch shows its own label (`label`) and a leaf's
+   * none; `draw.labels` turns branch labels off.
    */
   branchLabel?: (i: number, tree: Tree<T>) => string | null | undefined;
   /**
@@ -241,8 +242,12 @@ export interface DrawOptions {
   cut?: boolean;
   /** Marks on the sideways neighbours and on where up and down go. The focus is always marked. */
   markers?: boolean;
-  /** Labels at the tips. */
-  tipLabels?: boolean;
+  /**
+   * Which labels show: `both` (the default) at the tips and beside forks' branches, in their lanes,
+   * or only `tips`, only `branches`, or `none`. A fork's branch label is its own label, unless
+   * `branchLabel` gives another.
+   */
+  labels?: 'both' | 'tips' | 'branches' | 'none';
   /**
    * Tip labels level whatever the orientation, centred on the line past the tip, rather than
    * reading along depth: for a row of labels opening downwards (a row of buttons). Off by default.

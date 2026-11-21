@@ -101,8 +101,29 @@ describe('pointer', () => {
     expect([key(view.focus), key(view.run)]).toEqual(['b', 'b']);
   });
 
+  it("labels forks' branches by default with their own labels, and draws only what draw.labels shows", async () => {
+    const drawnWith = async (opts: Partial<CladoscopeOptions<N>>) => {
+      const { view } = makeView(tree, { order: 'insertion', label: (i) => String(key(i)), ...opts });
+      await settle();
+      const haloed: string[] = [];
+      (view as unknown as { ctx: { strokeText: (t: string) => void } }).ctx.strokeText = (t) => haloed.push(t);
+      (view as unknown as { kick(): void }).kick();
+      vi.advanceTimersByTime(16);
+      return haloed.sort();
+    };
+    const tips = await drawnWith({ draw: { labels: 'tips' } });
+    const both = await drawnWith({});
+    const forks = both.filter((t) => !tips.includes(t));
+    expect(forks.length).toBeGreaterThan(0);
+    expect(forks.every((k) => !tree.isLeaf(ix(k)))).toBe(true);
+    expect(await drawnWith({ draw: { labels: 'branches' } })).toEqual(forks);
+    expect(await drawnWith({ draw: { labels: 'none' } })).toEqual([]);
+    // A callback's own text over the default.
+    expect(await drawnWith({ branchLabel: (i) => (tree.isLeaf(i) ? null : `<${key(i)}>`), draw: { labels: 'branches' } })).toEqual(forks.map((k) => `<${k}>`).sort());
+  });
+
   it('leaves a trail of labels where it passes, held while pointed at, then fading', async () => {
-    const { view, canvas } = makeView(tree, { order: 'insertion', trails: 250, label: (i) => String(key(i)) });
+    const { view, canvas } = makeView(tree, { order: 'insertion', trails: 250, label: (i) => String(key(i)), draw: { labels: 'tips' } });
     await settle();
     // Every label is haloed, and trail labels are drawn after the rest: what a frame draws past
     // the tip labels drawn with nothing pointed at.

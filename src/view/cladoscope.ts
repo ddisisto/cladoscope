@@ -25,7 +25,7 @@ import { listen } from './input.js';
 import { laneAt, laneOf, type Lane } from './lane.js';
 import { lensWarps, NO_LENS, type LensWarps } from './lens.js';
 import { blendWarps, composeWarps, logWarp, type Warp } from '../layout/warp.js';
-import { TITLE_INSET, drawScene, labelExtent, oneLine, rollUpParts, type Box, type Scene } from './render.js';
+import { TITLE_INSET, branchLabels, drawScene, labelExtent, oneLine, rollUpParts, tipLabels, type Box, type Scene } from './render.js';
 import { beforeFirstFork, labelLayout, onTitle, spinePath, stemLength, type LabelContext, type LabelLayout } from './label.js';
 import { Tween } from './tween.js';
 import { backdropColour, resolveTheme, type Theme } from './theme.js';
@@ -448,7 +448,7 @@ export class Cladoscope<T = unknown> {
     if ('wrap' in next && !!next.wrap !== !!prev.wrap) this.nav.setWrap(!!next.wrap);
     // A new orientation turns the whole picture, and a new anchor changes what the camera means,
     // so start again from fitting everything.
-    const refit = (['orientation', 'depthAxis', 'anchor', 'spineAt', 'root', 'stemScale', 'straight'] as const).some((k) => k in next && next[k] !== prev[k]) || ('draw' in next && (next.draw?.margins !== prev.draw?.margins || next.draw?.tipLabels !== prev.draw?.tipLabels || next.draw?.axis !== prev.draw?.axis));
+    const refit = (['orientation', 'depthAxis', 'anchor', 'spineAt', 'root', 'stemScale', 'straight'] as const).some((k) => k in next && next[k] !== prev[k]) || ('draw' in next && (next.draw?.margins !== prev.draw?.margins || tipLabels(next.draw) !== tipLabels(prev.draw) || next.draw?.upright !== prev.draw?.upright || next.draw?.axis !== prev.draw?.axis));
     if (refit) this.atFit = true;
     // The grid spacing only changes the drawing, unless forks snap to it.
     const resnap = this.snapSpacing(prev) !== this.snapSpacing(this.opts);
@@ -1157,7 +1157,7 @@ export class Cladoscope<T = unknown> {
   // font along the outward direction (a label's lines broken at newlines; upright, a vertical
   // depth axis takes its height), capped at half the view along the depth axis.
   private labelReach(): number {
-    if (this.opts.draw?.tipLabels === false) return 0;
+    if (!tipLabels(this.opts.draw)) return 0;
     const s = this.laidOut ?? this.simplified_;
     // Nothing to measure until the first cut is made.
     if (!s) return 0;
@@ -1446,7 +1446,7 @@ export class Cladoscope<T = unknown> {
       rollUp: this.opts.draw?.rollUp === false ? null : (i) => this.rollUpPath(this.simplified_, i),
       labelRoom: this.labelReach() - 13,
       trail: this.trail.map((e) => ({ node: e.node, alpha: e.left < 0 ? 1 : Math.max(0, 1 - (performance.now() - e.left) / (this.opts.trails || 1)) })),
-      branchLabel: branchLabel ? (i) => branchLabel(i, tree) : null,
+      branchLabel: !branchLabels(this.opts.draw) ? null : branchLabel ? (i) => branchLabel(i, tree) : (i) => (tree.isLeaf(i) ? null : label ? label(i, tree) : String(tree.key(i))),
       slotStart: this.layout_.slotStart,
       canvasWidth: this.width,
       canvasHeight: this.height,

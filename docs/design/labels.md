@@ -50,16 +50,16 @@ Every kind of text takes the same steps, its own options deciding which apply; t
 
 ### Labels on forks
 
-With branch labels on by default (the node's own label unless `branchLabel` gives another), every fork is named beside its branch, in its lane; a title-sized one is per-node style. Whether a fork also wants a label at the fork itself (above it, where a group's name reads) waits on how that looks.
+With branch labels on by default (built: the node's own label unless `branchLabel` gives another), every fork is named beside its branch, in its lane; a title-sized one is per-node style. Whether a fork also wants a label at the fork itself (above it, where a group's name reads) waits on how that looks.
 
 ## Options
 
-Draw's *Tip labels* becomes *Labels*, for tips and branches, with what's under it: which (tips, branches, both, none), upright, placement (at the tip, or aligned at the full depth), and fitting (the steps above that apply; squash is today's `margins: 'squash'`). Margins stay Draw's own. Per-node style is the API's, not an option.
+Draw's *Labels* (built), a fork in the options tree for tips and branches: *Show* (`draw.labels`: both, the default, tips, branches, none), *Upright* and *Roll-up*, the options themselves staying flat under `draw`. Still to come under it: placement (at the tip, or aligned at the full depth) and fitting (the steps above that apply; squash is today's `margins: 'squash'`). Margins stay Draw's own. Per-node style is the API's, not an option.
 
 ## Build order
 
 1. **Pin today's buttons by tests** (done), behaviour only: Enter and a click run a zero-length leaf, the focus staying at its fork; the whole target hit; the wheel stepping through.
 2. **Upright per view, and explicit line breaks in tip labels** (done)**;** give the page's buttons, the toolbox and the menus the button look (lanes outlined, full reach, squash, upright where they open downwards); remove the button path. Check every control in the browser.
-3. **Branch labels on by default,** and the *Labels* group.
+3. **Branch labels on by default,** and the *Labels* group (done: a fork's branch label is its own label unless `branchLabel` gives another; `navList` and the sample page no longer pass that themselves).
 4. **One way of fitting.**
 5. **Per-node style:** the callback, then length as a trial.

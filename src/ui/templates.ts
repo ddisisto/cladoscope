@@ -22,7 +22,6 @@ export const optionLabel = (i: number, tree: Tree<OptionNode>): string => tree.d
 export function navList(container: HTMLElement, tree: Tree<OptionNode>, options: CladoscopeOptions<OptionNode> = {}): Cladoscope<OptionNode> {
   return new Cladoscope(container, tree, {
     label: optionLabel,
-    branchLabel: (i, t) => (t.isLeaf(i) ? null : optionLabel(i, t)),
     ...options,
   });
 }

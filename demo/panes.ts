@@ -24,7 +24,7 @@ const DIAL = {
 // Data: a strip at its natural size, opening rightwards from a written stem.
 const DATA: CladoscopeOptions<NewickNode> = {
   orientation: 'right', size: 'natural', anchor: 'still', follow: false, pan: false, nearest: true, wheel: 'navigate',
-  label: (i, t) => t.datum(i)?.name ?? '', branchLabel: (i, t) => (t.isLeaf(i) ? null : t.datum(i)?.name ?? null),
+  label: (i, t) => t.datum(i)?.name ?? '',
   draw: { axis: false, markers: false },
 };
 const APES = '((((Human:6,Chimpanzee:6)Hominini:2,Gorilla:8)Homininae:6,Orangutan:14)Hominidae:4,(Gibbon:12,Siamang:12)Hylobatidae:6)Apes:4;';
@@ -76,7 +76,7 @@ const thisPage: PaneNode = {
   id: 'thisPage', length: 2 ** -3,
   make: (host) => (thisView = new Cladoscope<PaneNode>(host, fromHierarchy<PaneNode>({ id: 'page', html: document.body }), {
     ...(MENU as CladoscopeOptions<unknown> as CladoscopeOptions<PaneNode>), interest: { volume: -18, fit: true }, title: `This page · ${lengthLabel(2 ** -3)}`,
-    label: (i, t) => pageLabel(t.datum(i)), branchLabel: (i, t) => (t.isLeaf(i) ? null : pageLabel(t.datum(i))),
+    label: (i, t) => pageLabel(t.datum(i)),
   })),
 };
 

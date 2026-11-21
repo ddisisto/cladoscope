@@ -43,7 +43,7 @@ export const SPECS: Spec[] = [
     settings: [
       ['layout/size', 'natural'], ['layout/order', 'insertion'], ['camera/anchor', 'still'], ['camera/follow', 'false'], ['camera/pan', 'false'],
       ['input/activate', 'true'], ['draw/axis', 'false'], ['draw/cut', 'false'], ['draw/markers', 'false'], ['draw/weight', '2'],
-      ['draw/lanes', 'outline'], ['draw/upright', 'true'],
+      ['draw/lanes', 'outline'], ['draw/labels/upright', 'true'],
     ],
   },
   // Choices down a column, plain: fine lines, no clade colours, the ghost showing where a click goes.
