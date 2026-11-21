@@ -62,7 +62,7 @@ All can be changed later with `view.setOptions({...})`. From `cladoscope/ui`, `o
 
 | Option | |
 |---|---|
-| `orientation` | `left`, `right`, `up`, `down` (the default): which way depth grows; in the options tree left and up are short, rarely wanted over their opposites. |
+| `orientation` | `left`, `right`, `up`, `down` (the default): which way depth grows; in the options tree left and up are of no length, rarely wanted over their opposites. |
 | `bend` | 0 is a straight strip, 1 a closed circle. |
 | `depthAxis` | `linear` (default) or `log`, which gives short branches room beside long ones without changing their lengths. |
 | `size` | `container` (default): fill the container. `natural`: set the container's height to what the shown tree needs (20 px a slot, or `slot`'s, 40 px per longest branch along depth), capped by a `max-height`; strips only. |

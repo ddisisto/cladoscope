@@ -52,6 +52,8 @@ interface Setting<V extends OptionValue> {
   relative?: boolean;
   /** How fine a value is: 0 for the coarsest, each tier's branches about a third (2^-1.5) the length of the one before. All 0 if left out. */
   tier?: (v: V) => number;
+  /** A value's branch length outright, over its tier's: 0 for one short of everything. */
+  length?: (v: V) => number;
 }
 
 // Tiers by step, coarse to fine: a value's tier is the first step it falls on.
@@ -92,9 +94,9 @@ const GROUPS = [
 type Group = (typeof GROUPS)[number][0];
 
 const TOP: { [K in keyof Top]-?: (Spec<Top>[K] & { group: Group }) | null } = {
-  // In the order they point, left and up short: they rarely win over their opposites, so they're kept
-  // but demoted, and the wheel lands on right or down.
-  orientation: { group: 'layout', ...radio('Orientation', ['left', 'right', 'up', 'down'], 'down'), tier: (v) => (v === 'left' || v === 'up' ? 1 : 0) },
+  // In the order they point, left and up of no length: they rarely win over their opposites, so
+  // they're kept but demoted, and the wheel lands on right or down.
+  orientation: { group: 'layout', ...radio('Orientation', ['left', 'right', 'up', 'down'], 'down'), length: (v) => (v === 'left' || v === 'up' ? 0 : 1) },
   bend: { group: 'layout', label: 'Bend', control: 'slider', values: steps(0, 1, 0.01), tier: byStep(1, 0.25, 0.05), default: 0, format: (v) => (v === 0 ? 'flat' : v === 1 ? 'circle' : fixed2(v)) },
   spineWidth: { group: 'layout', label: 'Spine width', control: 'slider', values: steps(0, 320, 10), tier: byStep(80, 40, 20), default: 0, format: (v) => (v ? `${v}px` : 'line') },
   straight: { group: 'layout', ...toggle('Straight spine', true) },
@@ -179,7 +181,8 @@ function setting<V extends OptionValue>(key: string, option: string, s: Setting<
   const label = (v: V) => (s.format ? s.format(v) : String(v));
   const children = s.values.map((v) => {
     const k = s.tier ? s.tier(v) : 0;
-    return { key: `${key}/${String(v)}`, label: label(v), value: v, ...(k > 0 ? { length: Math.pow(LEVEL_LENGTH, k) } : {}), ...(v === s.default ? { default: true as const } : {}) };
+    const length = s.length ? s.length(v) : k > 0 ? Math.pow(LEVEL_LENGTH, k) : undefined;
+    return { key: `${key}/${String(v)}`, label: label(v), value: v, ...(length !== undefined && length !== 1 ? { length } : {}), ...(v === s.default ? { default: true as const } : {}) };
   });
   return { key, label: s.label, option, control: s.control, ...(s.relative ? { relative: true } : {}), children };
 }
