@@ -1,0 +1,63 @@
+# Labels: text in lanes
+
+The design for the Labels bundle (Labels, Buttons dissolve, and the label halves of Library needs for controls and Options tidy on the [roadmap](../ROADMAP.md)), from the inventory of 2026-11-21. Parts are decided, parts open. What's drawn today is in [geometry](geometry.md#drawing); once built, this replaces its label bullets.
+
+## The idea
+
+Every node owns a lane (see [geometry](geometry.md#lanes)), and every piece of text drawn for a node is placed in its lane by a few parameters: what text, where in the lane, which way it reads, how big, what edges it, and what happens when it doesn't fit. No text is special-cased by what it's for: a button is a look, not a kind. The title is already the most developed case, text in the root's stem lane with a fallback when it doesn't fit, and stays its own placement (see [ui](ui.md#the-label-at-the-root)).
+
+## What's drawn today
+
+Twelve kinds of text, each with its own code: tip labels, the run's end label, roll-ups, branch labels, band labels, buttons, trails, the title on the stem, at the top-left, skewered and folded, and the axis. Between them:
+
+- **Five anchors** (past the tip, the lane's start, the lane's middle, the branch's midpoint, the stem), **three directions** (along depth, across, upright for buttons only), **four sizes fixed in code** and one from an option (the title's, from length), **no per-node style**.
+- **Five ways of not fitting:** hiding by clear slots (tips), hiding by lane room with an ellipsis (branches), squashing back over the branch, truncating from the end (roll-ups), falling back to another place (titles).
+- **Buttons are the exception in every column:** the only upright text, the only text on more than one line (`\n`), the only boxed text, with their own hit list, because a zero-length leaf has no lane (lanes skip zero-length branches unless they reach on to the full depth).
+- **Forks have no label at the fork:** an internal node's text shows only beside its branch, from the `branchLabel` callback (no option turns it on), or in a trail.
+- **The axis is the interface's,** not the data's, and stays out of this.
+
+## Decided
+
+- **Actions are navigation** (tried 2026-11-21 with Orientation's left and up of no length, a mixed fork): a zero-length leaf is a place the focus can't land. A move into it (Enter on it proposed, a click) runs it (`activate`), the focus staying at the fork; a value leaf is landed on, which chooses it. Sideways from a leaf passes zero-length siblings by, since they don't cross its depth; `midBranch` and `sideways` give other behaviours if they're wanted. So nothing about the drawing decides behaviour: `activate` is the switch for running, zero length what can't be landed on, and "button" only a look.
+- **A button's look is lanes outlined at full reach with squashed labels,** options that already exist: a zero-length tip's lane runs from its fork out to the full depth, so its outline sits beside the fork rather than over it (today's button box is drawn from the fork's own place, covering its target), and the whole lane is the target, by the lanes' own hit-testing. Later, maybe: the reach pulled back to the label's end, the label centred in its lane.
+- **Upright is per view:** an option, for a view whose labels are glyphs or rows meant to read across (the page's buttons opening downwards).
+- **The button path goes:** `drawButton`, `buttonSize`, the views' button hit list and the margins' button measure. What it alone does now finds a general home: upright (above), lines broken at `\n` (fitting, below), the edge (the lane's outline), the hover glow (the hovered lane, outlined already), the pulse on running (the lane's), the run's end marked (its label, bold already).
+
+## Open
+
+### Per-node style
+
+Controls want a fork's label at a title's size (a group's name in the toolbox), and the diff view per-node colour. Three ways:
+
+- **A callback,** `labelStyle(i)` returning size, weight and colour: explicit, any data.
+- **Length,** as the title's size already follows its element's length: "length is visibility" reaching text, so a longer branch is a louder label, with no new vocabulary.
+- **Both:** length by default, the callback over it.
+
+Leaning: both, built in that order the other way round: the callback first, small (size and weight), since controls need it now and it's plain; length driving it as a trial once it exists, as the title's size does by tiers.
+
+### One way of fitting
+
+The five come down to one question, with a few answers in order. Each piece of text has its room in its lane: along (to the fork, the canvas's edge, or the next mark) and across (its slot, and the empty slots beside it, as tip labels already count them). Where it doesn't fit:
+
+1. **Wrap,** where there's room across for more than one line (explicit `\n` always breaks): the page's `Reset\npanel`.
+2. **Squash,** back over its own branch up to its fork, where the view's margins say so.
+3. **Shorten,** with an ellipsis from the end (a roll-up is one text of several parts, cut the same way).
+4. **Hide,** if fewer than two letters would show, or the room across is less than the text's height.
+
+Every kind of text takes the same steps, its own options deciding which apply; the title keeps its fallback to another place, as a placement, not a fit. Leaning: yes, one rule; the risk is the clear-slots counting that lets a dial's coarse values show at rest, which has to survive as how a tip's room across is measured.
+
+### Labels on forks
+
+With branch labels on by default (the node's own label unless `branchLabel` gives another), every fork is named beside its branch, in its lane; a title-sized one is per-node style. Whether a fork also wants a label at the fork itself (above it, where a group's name reads) waits on how that looks.
+
+## Options
+
+Draw's *Tip labels* becomes *Labels*, for tips and branches, with what's under it: which (tips, branches, both, none), upright, placement (at the tip, or aligned at the full depth), and fitting (the steps above that apply; squash is today's `margins: 'squash'`). Margins stay Draw's own. Per-node style is the API's, not an option.
+
+## Build order
+
+1. **Pin today's buttons by tests,** behaviour only: Enter and a click run a zero-length leaf, the focus staying at its fork; the whole target hit; the wheel stepping through.
+2. **Upright per view, and explicit line breaks in tip labels;** give the page's buttons, the toolbox and the menus the button look (lanes outlined, full reach, squash, upright where they open downwards); remove the button path. Check every control in the browser.
+3. **Branch labels on by default,** and the *Labels* group.
+4. **One way of fitting.**
+5. **Per-node style:** the callback, then length as a trial.

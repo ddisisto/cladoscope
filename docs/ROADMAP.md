@@ -4,7 +4,7 @@ What's next, in order. One line per item, linking to the design docs for detail.
 
 ## Now
 
-Small items, smallest first, before planning the next major piece (Labels, the likely one, with Buttons dissolve before it). None left: next is choosing and planning that piece.
+The Labels bundle, designed in [labels](design/labels.md): Labels, Buttons dissolve, and the label halves of Library needs for controls and Options tidy, built in the order there; per-node style and one way of fitting still open.
 
 ## Next
 
