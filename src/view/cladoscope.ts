@@ -10,7 +10,7 @@
  */
 
 import { layoutSpine, type Layout } from '../layout/spine.js';
-import type { Orientation } from '../layout/projection.js';
+import type { Orientation, Projection } from '../layout/projection.js';
 import { orderTree, type Ordering } from '../model/order.js';
 import { simplify, type Simplified, type SimplifyOptions } from '../model/simplify.js';
 import type { Tree } from '../model/tree.js';
@@ -25,7 +25,7 @@ import { listen } from './input.js';
 import { laneAt, laneOf, type Lane } from './lane.js';
 import { lensWarps, NO_LENS, type LensWarps } from './lens.js';
 import { blendWarps, composeWarps, logWarp, type Warp } from '../layout/warp.js';
-import { TITLE_INSET, buttonSize, drawScene, rollUpParts, type Box, type ButtonBox, type Scene } from './render.js';
+import { TITLE_INSET, drawScene, labelExtent, oneLine, rollUpParts, type Box, type Scene } from './render.js';
 import { beforeFirstFork, labelLayout, onTitle, spinePath, stemLength, type LabelContext, type LabelLayout } from './label.js';
 import { Tween } from './tween.js';
 import { backdropColour, resolveTheme, type Theme } from './theme.js';
@@ -142,11 +142,10 @@ export class Cladoscope<T = unknown> {
   private shortest: { of: unknown; length: number } = { of: null, length: Infinity };
   // Measured label widths by text, and the widest tip label of a simplified tree.
   private readonly textWidths = new Map<string, number>();
-  private widest: { of: unknown; memory: number; px: number; buttonW: number; buttonH: number } = { of: null, memory: 0, px: 0, buttonW: 0, buttonH: 0 };
+  private widest: { of: unknown; memory: number; upright: boolean; px: number } = { of: null, memory: 0, upright: false, px: 0 };
   // Counts memory changes, since roll-ups follow the memory.
   private memoryVersion = 0;
   // The buttons the last frame drew, for hit-testing.
-  private buttonBoxes: ButtonBox[] = [];
   // A natural size: the container's height, easing, whether the view has set it, and the height the page caps it at.
   private readonly heightTween = new Tween<number>(0, (a, b, e) => a + (b - a) * e);
   private sized = false;
@@ -583,13 +582,21 @@ export class Cladoscope<T = unknown> {
    */
   lane(i: number): Lane | null {
     if (!(i >= 0 && i < this.x.length)) return null;
-    return laneOf(this.simplified_, this.x, this.layout_.slotStart, this.sc.width, projectionFor(this.cam, this.currentShape(), this.anchor()), i, this.reach());
+    const P = projectionFor(this.cam, this.currentShape(), this.anchor());
+    return laneOf(this.simplified_, this.x, this.layout_.slotStart, this.sc.width, P, i, this.reach(P));
   }
 
-  // The depth tips' lanes run on to, or undefined for their own depth.
-  private reach(): number | undefined {
+  // The depth tips' lanes run on to, or undefined for their own depth. At full reach in a strip,
+  // on past the deepest tip through the margin beyond it, where tip labels go, so each label is
+  // in its own lane, and the lane is its target: a tree of zero-length leaves (a row of actions)
+  // has no depth, and its lanes are all margin.
+  private reach(P: Projection): number | undefined {
     const d = this.opts.draw, full = (d?.reach ?? ((d?.lanes ?? 'none') !== 'none' ? 'full' : 'tip')) === 'full';
-    return full ? this.sc.depth : undefined;
+    if (!full) return undefined;
+    const depth = this.sc.depth;
+    if (P.bend >= STRIP || !(P.depthScale > 0)) return depth;
+    const o = this.opts.orientation ?? 'down', far = margins(o, true, d?.margins, this.labelReach(), d?.axis !== false)[({ down: 'bottom', up: 'top', right: 'right', left: 'left' } as const)[o]];
+    return P.warpV.unmap(P.warpV.map(depth) + Math.max(0, far - 3) / P.depthScale);
   }
 
   /** Fit the whole tree, and keep fitting it as things change. */
@@ -806,13 +813,20 @@ export class Cladoscope<T = unknown> {
 
   private hitAt(x: number, y: number) {
     if (!this.tree_.size || this.folded_ === true) return null;
-    // A button is hit anywhere in its box.
-    for (const b of this.buttonBoxes) if (x >= b.x0 - 2 && x <= b.x1 + 2 && y >= b.y0 - 2 && y <= b.y1 + 2 && b.node < this.tree_.size) return { node: b.node, at: this.simplified_.y[b.node]! };
     if (beforeFirstFork(this.labelContext(), !!this.opts.nearest, x, y)) return { node: this.simplified_.root, at: this.simplified_.y[this.simplified_.root]! };
     // With lanes drawn, the whole lane is the target; picking the nearest, anywhere is.
     const nearest = this.opts.nearest === true;
     if (nearest || (this.opts.draw?.lanes ?? 'none') !== 'none') {
-      return laneAt(this.simplified_, this.layout_.slotStart, this.sc.width, projectionFor(this.shown(), this.currentShape(), this.anchor()), x, y, this.reach(), nearest);
+      const P = projectionFor(this.shown(), this.currentShape(), this.anchor()), s = this.simplified_;
+      const hit = laneAt(s, this.layout_.slotStart, this.sc.width, P, x, y, this.reach(P), nearest);
+      // A fork's ring is the fork's, though its children's lanes start under it: else a click on a
+      // fork whose children are actions (zero-length, their lanes starting at its depth) runs one.
+      const fork = hit ? s.effParent[hit.node]! : -1;
+      if (fork >= 0) {
+        const [fx, fy] = P.point(this.x[fork]!, s.y[fork]!);
+        if (Math.hypot(x - fx, y - fy) <= 9) return { node: fork, at: s.y[fork]! };
+      }
+      return hit;
     }
     return hitTest(this.simplified_, this.x, projectionFor(this.shown(), this.currentShape(), this.anchor()), x, y, 7);
   }
@@ -1140,49 +1154,45 @@ export class Cladoscope<T = unknown> {
   }
 
   // How far tip labels reach past their tips: the widest shown, measured in the spine's bold
-  // font, or a button's box (upright, so its height along a vertical depth axis), capped at half
-  // the view along the depth axis.
+  // font along the outward direction (a label's lines broken at newlines; upright, a vertical
+  // depth axis takes its height), capped at half the view along the depth axis.
   private labelReach(): number {
     if (this.opts.draw?.tipLabels === false) return 0;
     const s = this.laidOut ?? this.simplified_;
     // Nothing to measure until the first cut is made.
     if (!s) return 0;
-    if (this.widest.of !== s || this.widest.memory !== this.memoryVersion) {
+    const o = this.opts.orientation ?? 'down', vertical = o === 'down' || o === 'up', upright = this.opts.draw?.upright === true;
+    if (this.widest.of !== s || this.widest.memory !== this.memoryVersion || this.widest.upright !== upright) {
       const c = this.ctx, tree = this.tree_, label = this.opts.label, seen = this.textWidths;
       // Text measured once is kept; a growing tree's labels shouldn't grow the cache without end.
       if (seen.size > 50_000) seen.clear();
       c.save();
       c.font = `600 11px ${this.theme.monoFont}`;
-      let px = 0, buttonW = 0, buttonH = 0;
+      const measure = (line: string) => {
+        let w = seen.get(line);
+        if (w === undefined) seen.set(line, (w = c.measureText(line).width));
+        return w;
+      };
+      let px = 0;
       for (const i of s.terminals) {
-        const text = label ? label(i, tree) : String(tree.key(i));
-        if (this.opts.activate && this.zeroLength(i)) {
-          const b = buttonSize(c, text);
-          buttonW = Math.max(buttonW, b.width);
-          buttonH = Math.max(buttonH, b.height);
-          continue;
-        }
         const path = this.rollUpPath(s, i);
         if (path?.length) {
           px = Math.max(px, rollUpParts(c, (n) => (label ? label(n, tree) : String(tree.key(n))), (n) => tree.isLeaf(n), i, path).width);
           continue;
         }
-        let w = seen.get(text);
-        if (w === undefined) seen.set(text, (w = c.measureText(text).width));
-        px = Math.max(px, w);
+        px = Math.max(px, labelExtent(label ? label(i, tree) : String(tree.key(i)), measure, upright && vertical));
       }
       c.restore();
-      this.widest = { of: s, memory: this.memoryVersion, px, buttonW, buttonH };
+      this.widest = { of: s, memory: this.memoryVersion, upright, px };
     }
     // A natural height grows to fit the labels below, up to its cap.
-    const o = this.opts.orientation ?? 'down', vertical = o === 'down' || o === 'up', across = vertical ? (this.natural() ? this.maxHeight : this.height) : this.width;
-    const w = this.widest, reach = Math.max(w.px, vertical ? w.buttonH : w.buttonW);
-    return Math.min(7 + reach + 6, across / 2);
+    const across = vertical ? (this.natural() ? this.maxHeight : this.height) : this.width;
+    return Math.min(7 + this.widest.px + 6, across / 2);
   }
 
   private forgetLabels(): void {
     this.textWidths.clear();
-    this.widest = { of: null, memory: 0, px: 0, buttonW: 0, buttonH: 0 };
+    this.widest = { of: null, memory: 0, upright: false, px: 0 };
   }
 
   // The path a folded fork's label runs on along (see `draw.rollUp`), or null.
@@ -1410,12 +1420,12 @@ export class Cladoscope<T = unknown> {
   private draw(): void {
     const c = this.ctx, tree = this.tree_;
     c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    const label = this.opts.label, branchLabel = this.opts.branchLabel, placed = this.label();
+    const label = this.opts.label, branchLabel = this.opts.branchLabel, placed = this.label(), projection = projectionFor(this.shown(), this.currentShape(), this.anchor());
     const scene: Scene<T> = {
       simplified: this.simplified_,
       nav: this.nav,
       x: this.x,
-      projection: projectionFor(this.shown(), this.currentShape(), this.anchor()),
+      projection,
       width: this.sc.width,
       depth: this.sc.depth,
       theme: this.theme,
@@ -1423,15 +1433,14 @@ export class Cladoscope<T = unknown> {
       hued: this.opts.colourClades !== false,
       grid: this.opts.grid ?? 0,
       draw: this.opts.draw ?? {},
-      reach: this.reach(),
+      reach: this.reach(projection),
       hover: this.hover >= 0 && this.hover < tree.size && this.simplified_.navigable(this.hover) ? this.hover : -1,
       hoverAt: this.hoverAt,
       ghost: this.ghostEnd,
       haze: this.cut.haze,
       ...(this.interested() ? { volume: this.cut.volume } : {}),
       fading: this.fadeSpine >= 0 && this.fadeSpine < tree.size ? { spine: this.fadeSpine, alpha: 1 - Math.min(1, (performance.now() - this.fadeStart) / this.duration) } : null,
-      button: this.opts.activate ? (i) => this.zeroLength(i) : null,
-      buttonBoxes: (this.buttonBoxes = []),
+      runs: this.opts.activate ? (i) => this.zeroLength(i) : null,
       pulse: this.pulse && this.pulse.node < tree.size ? { node: this.pulse.node, t: Math.min(1, (performance.now() - this.pulse.start) / this.duration) } : null,
       label: label ? (i) => label(i, tree) : (i) => String(tree.key(i)),
       rollUp: this.opts.draw?.rollUp === false ? null : (i) => this.rollUpPath(this.simplified_, i),
@@ -1453,7 +1462,7 @@ export class Cladoscope<T = unknown> {
       underline: placed.underline,
       folded: this.folded_,
       held: this.nav.run >= 0 && this.nav.run !== this.simplified_.root,
-      foldPath: this.folded_ === true ? spinePath(tree, this.simplified_.root, this.nav.run).map((i) => (label ? label(i, tree) : String(tree.key(i)))) : [],
+      foldPath: this.folded_ === true ? spinePath(tree, this.simplified_.root, this.nav.run).map((i) => oneLine(label ? label(i, tree) : String(tree.key(i)))) : [],
     };
     this.titleBox = drawScene(c, scene);
   }

@@ -191,7 +191,7 @@ export interface CladoscopeOptions<T> {
    * does in every mode.
    */
   wheel?: 'scroll' | 'navigate' | 'zoom';
-  /** Text for a terminal's label. Defaults to its key. A button's label (see `activate`) breaks lines at `\n`. */
+  /** Text for a terminal's label. Defaults to its key. A tip label breaks lines at `\n`; elsewhere (a branch label, a roll-up, the title) it reads as a space. */
   label?: (i: number, tree: Tree<T>) => string;
   /**
    * Text along a node's branch, in its lane: beside the line from its fork,
@@ -243,6 +243,11 @@ export interface DrawOptions {
   markers?: boolean;
   /** Labels at the tips. */
   tipLabels?: boolean;
+  /**
+   * Tip labels level whatever the orientation, centred on the line past the tip, rather than
+   * reading along depth: for a row of labels opening downwards (a row of buttons). Off by default.
+   */
+  upright?: boolean;
   /**
    * A folded fork's tip label runs on down the path to its remembered end: `Camera ∘ anchor • still`,
    * a ring before a fork, a dot before a leaf. Defaults to true.

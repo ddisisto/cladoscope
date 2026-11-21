@@ -338,26 +338,25 @@ describe('activate', () => {
     return { ...v, ran };
   };
 
-  it('draws buttons upright below a downward row, each a target over its whole box', async () => {
+  it('draws labels upright below a downward row, a natural height making room for their lines', async () => {
     const row = fromHierarchy<N>({ name: 'p', children: [{ name: 'a', length: 0 }, { name: 'b', length: 0 }, { name: 'c', length: 0 }] }, { key: (n) => n.name, length: (n) => n.length ?? 1 });
-    const { view, host, canvas } = makeView(row, { orientation: 'down', order: 'insertion', activate: true, size: 'natural', duration: 0, draw: { axis: false }, label: (i) => `${row.key(i)}\nrun` });
-    const ran: unknown[] = [];
-    view.on('activate', (e) => ran.push(row.key(e.node)));
+    const label = (i: number) => `${row.key(i)}\nrun`;
+    const make = (upright: boolean) => makeView(row, { orientation: 'down', order: 'insertion', activate: true, size: 'natural', duration: 0, draw: { axis: false, upright }, label });
+    const { host } = make(true);
     await settle();
-    // Two lines of 13 px and 2 px padding, 7 px out from the tips, and 6 px to spare: no depth to show.
-    expect(host.style.height).toBe(`${30 + 7 + 30 + 6}px`);
-    const [x, y] = onBranch(view, row.indexOf('b'));
-    // Low in the box, well past where the tip itself is a target.
-    pointer.click(canvas, [x + 4, y + 7 + 27]);
-    expect(ran).toEqual(['b']);
-    pointer.click(canvas, [x, y + 7 + 34]);
-    expect(ran).toEqual(['b']);
+    // Two lines of 13 px, 7 px out from the tips and 6 px to spare, under the top margin: no depth to show.
+    expect(host.style.height).toBe(`${30 + 7 + 26 + 6}px`);
+    // Along depth instead, the widest line's width.
+    const along = make(false);
+    await settle();
+    expect(along.host.style.height).not.toBe(host.style.height);
   });
 
   it('runs a zero-length leaf clicked anywhere on its label, in the look of lanes outlined at full reach', async () => {
+    // A row of actions has no depth: its labels are all margin, which its lanes run on through.
     const row = fromHierarchy<N>({ name: 'p', children: [{ name: 'a', length: 0 }, { name: 'bb', length: 0 }, { name: 'c', length: 0 }] }, { key: (n) => n.name, length: (n) => n.length ?? 1 });
     const label = (i: number) => `${row.key(i)} label`;
-    const { view, canvas } = makeView(row, { orientation: 'down', order: 'insertion', activate: true, size: 'natural', duration: 0, draw: { axis: false, lanes: 'outline', reach: 'full', margins: 'squash' }, label });
+    const { view, canvas } = makeView(row, { orientation: 'down', order: 'insertion', activate: true, size: 'natural', duration: 0, draw: { axis: false, lanes: 'outline', reach: 'full' }, label });
     const ran: unknown[] = [];
     view.on('activate', (e) => ran.push(row.key(e.node)));
     await settle();
@@ -368,6 +367,20 @@ describe('activate', () => {
     const [xc, yc] = onBranch(view, row.indexOf('c'));
     pointer.click(canvas, [xc - 3, yc + 12]);
     expect([row.key(view.focus), ran]).toEqual(['p', ['bb', 'c']]);
+  });
+
+  it("lands on a fork clicked on its ring, though its actions' lanes start under it", async () => {
+    const { view, canvas, ran } = make({ orientation: 'right', draw: { lanes: 'outline' } });
+    await settle();
+    const lane = view.lane(at('x'))!, [fx, fy] = view.lane(at('go'))!.end;
+    // Just past the fork, a little towards x: in x's lane, and on the fork's ring.
+    const [px, py] = [fx + 5, fy + Math.sign(lane.end[1] - fy) * 3];
+    expect(view.lane(at('x'))!.v1).toBeGreaterThan(view.lane(at('x'))!.v0);
+    pointer.click(canvas, [px, py]);
+    expect([name(view.focus), ran]).toEqual(['go', []]);
+    // Further out in the lane, the action runs.
+    pointer.click(canvas, [fx + 12, lane.end[1]]);
+    expect([name(view.focus), ran]).toEqual(['go', ['x']]);
   });
 
   it('steps through actions with the wheel, proposing each sideways and running one on down', () => {

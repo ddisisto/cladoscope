@@ -86,12 +86,10 @@ export interface Scene<T> {
   titleSize?: number;
   /** Drawing's own: where the title went, on `drawScene`'s working copy, which returns it. */
   titleBox?: Box | null;
-  /** Leaves drawn as buttons (actions, see `activate`), or null for none. */
-  button?: ((i: number) => boolean) | null;
-  /** The button last run, and how far its pulse has gone, 0 to 1. */
+  /** Leaves a click runs rather than lands on (actions, see `activate`): no ring where it would land. Null for none. */
+  runs?: ((i: number) => boolean) | null;
+  /** The action last run, and how far the pulse round its lane has gone, 0 to 1. */
   pulse?: { node: number; t: number } | null;
-  /** Filled with each button drawn and its box on screen, for hit-testing. */
-  buttonBoxes?: ButtonBox[];
   label: (i: number) => string;
   /** For a folded fork, the path down to its remembered end that its label runs on along (see `draw.rollUp`), or null for none. */
   rollUp?: ((i: number) => readonly number[] | null) | null;
@@ -469,8 +467,13 @@ function drawTree<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
 
   c.save();
   if (strip) {
+    // Lanes reaching on past the deepest tip run into the margin, where tip labels are: then the
+    // tree is clipped only along the leaf axis, as labels are.
+    const fr = sc.frame, vertical = P.orientation === 'down' || P.orientation === 'up', margin = sc.reach !== undefined && sc.reach > sc.depth;
     c.beginPath();
-    c.rect(sc.frame.left - 8, sc.frame.top - 8, sc.frame.width + 16, sc.frame.height + 16);
+    if (!margin) c.rect(fr.left - 8, fr.top - 8, fr.width + 16, fr.height + 16);
+    else if (vertical) c.rect(fr.left - 8, 0, fr.width + 16, sc.canvasHeight);
+    else c.rect(0, fr.top - 8, sc.canvasWidth, fr.height + 16);
     c.clip();
   }
 
@@ -503,7 +506,7 @@ function drawTree<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
   const inPlay = (i: number) => (ord.contains(from, i) && s.y[i]! >= fy - 1e-12) || (sc.hover >= 0 && ord.contains(sc.hover, i));
   if (lanesMode !== 'none') {
     const fills = new Map<string, Path2D>(), edges = new Path2D();
-    let hovered: Path2D | null = null;
+    let hovered: Path2D | null = null, pulsed: Path2D | null = null;
     // A constant-depth edge of a box, across the band rather than stopping at it.
     const across = (p: Path2D, v: number, u0: number, u1: number) => {
       const w = P.warpV.map(v), c = P.centreWarped, a = P.warpU.map(u0), b = P.warpU.map(u1);
@@ -535,6 +538,7 @@ function drawTree<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
       const v0 = s.y[ep]!, v1 = sc.reach !== undefined && s.terminal[i] ? Math.max(sc.reach, s.y[i]!) : s.y[i]!;
       if (v1 <= v0) continue;
       if (i === sc.hover) boxInto((hovered = new Path2D()), u0, u1, v0, v1);
+      if (i === sc.pulse?.node && sc.pulse.t < 1) boxInto((pulsed = new Path2D()), u0, u1, v0, v1);
       if (lanesMode !== 'fill') {
         boxInto(edges, u0, u1, v0, v1);
         continue;
@@ -572,6 +576,16 @@ function drawTree<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
       c.lineWidth = 1.5;
       c.stroke(hovered);
       c.globalAlpha = 1;
+    }
+    // An action just run: a pulse spreading from its lane's edge.
+    if (pulsed && sc.pulse) {
+      c.save();
+      c.lineJoin = 'round';
+      c.strokeStyle = th.spine;
+      c.globalAlpha = 0.5 * (1 - sc.pulse.t);
+      c.lineWidth = 2 + 14 * sc.pulse.t;
+      c.stroke(pulsed);
+      c.restore();
     }
   }
 
@@ -860,8 +874,8 @@ function drawTree<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
 
   if (draw.tipLabels !== false) drawLabels(c, sc);
   // Where a click would put the focus: its ring, in ink, which the click turns the spine's colour.
-  // A button runs instead, the focus staying at its fork.
-  if (!sc.folded && sc.hover >= 0 && !sc.button?.(sc.hover)) {
+  // An action runs instead, the focus staying at its fork.
+  if (!sc.folded && sc.hover >= 0 && !sc.runs?.(sc.hover)) {
     P.point(x[sc.hover]!, hoverAt, pt);
     c.save();
     // Dim: it sits under the pointer, where the eye already is.
@@ -924,6 +938,7 @@ function drawBranchLabels<T>(c: CanvasRenderingContext2D, sc: Scene<T>, text: (i
 // Node i's branch label, where its lane has room; or, for the pointer's trail (`trail`), there
 // whatever the room, whole, in ink and haloed, at the alpha already set. Returns whether it drew.
 function placeBranchLabel<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, str: string, trail: boolean): boolean {
+  str = oneLine(str);
   const { simplified: s, x, projection: P, theme: th, nav } = sc;
   const ord = s.ordering;
   const W = sc.canvasWidth, H = sc.canvasHeight, band = P.spineGap, spine = nav.run, ghost = sc.ghost ?? -1;
@@ -1025,10 +1040,10 @@ const MARK_W = 11;
  * cut short from the end with an ellipsis to fit `room` pixels. The fork's own name is never cut.
  */
 export function rollUpParts(c: CanvasRenderingContext2D, label: (i: number) => string, isLeaf: (i: number) => boolean, i: number, path: readonly number[], room = Infinity): { parts: RollUpPart[]; width: number } {
-  const own = label(i), parts: RollUpPart[] = [{ kind: 'text', node: i, text: own, width: c.measureText(own).width, dim: false }];
+  const own = oneLine(label(i)), parts: RollUpPart[] = [{ kind: 'text', node: i, text: own, width: c.measureText(own).width, dim: false }];
   let width = parts[0]!.width;
   for (let k = 0; k < path.length; k++) {
-    const n = path[k]!, text = label(n), w = c.measureText(text).width, last = k === path.length - 1;
+    const n = path[k]!, text = oneLine(label(n)), w = c.measureText(text).width, last = k === path.length - 1;
     const mark: RollUpPart = { kind: isLeaf(n) ? 'dot' : 'ring', node: n, text: '', width: MARK_W, dim: false };
     if (width + MARK_W + w <= room) {
       parts.push(mark, { kind: 'text', node: n, text, width: w, dim: !last });
@@ -1141,7 +1156,7 @@ function hazeStrength<T>(sc: Scene<T>, i: number): number {
 }
 
 // Draws text with a glow in a folded fork's clade colour, as strong as its haze, then the text over it.
-function glowText<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, text: string, x: number): void {
+function glowText<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, text: string, x: number, y = 0): void {
   const a = hazeStrength(sc, i);
   if (a >= 0) {
     const clade = sc.clades[i]!, th = sc.theme;
@@ -1149,15 +1164,34 @@ function glowText<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, text:
     c.shadowColor = clade >= 0 ? th.clades[clade % th.clades.length]! : th.edge;
     c.shadowBlur = 4 + 6 * a;
     c.globalAlpha *= 0.4 + 0.6 * a;
-    c.fillText(text, x, 0);
+    c.fillText(text, x, y);
     c.restore();
   }
-  c.fillText(text, x, 0);
+  c.fillText(text, x, y);
 }
 
-// Draws node i's label at depth v, reading outward from the line, upright; `side` pixels to the
-// side of lower slots as well (for a label beside a branch rather than past a tip). With `halo`,
-// each name is edged in the background colour, so it reads over whatever is under it.
+/** Pixels between the lines of a label broken at newlines. */
+export const LABEL_LINE = 13;
+
+/**
+ * How far a label reaches along the outward direction, its lines broken at newlines: its widest
+ * line, or upright across a vertical depth axis (`tall`), its lines' height. `measure` gives a
+ * line's width in the font it's drawn in.
+ */
+export function labelExtent(text: string, measure: (line: string) => number, tall = false): number {
+  const lines = text.split('\n');
+  if (tall) return lines.length * LABEL_LINE;
+  let w = 0;
+  for (const l of lines) w = Math.max(w, measure(l));
+  return w;
+}
+
+// Draws node i's label at depth v, reading outward from the line and kept upright, or with
+// `draw.upright` level whatever the orientation, centred across the line, so a row of labels
+// opening downwards reads across; its lines broken at newlines, stacked across the line. `side`
+// pixels to the side of lower slots instead (for a label beside a branch rather than past a tip),
+// never level. With `halo`, each name is edged in the background colour, so it reads over
+// whatever is under it.
 function placeLabel<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, v: number, side = 0, halo = false): void {
   const { simplified: s, x, projection: P } = sc;
   const pt: [number, number] = [0, 0], o: [number, number] = [0, 0];
@@ -1165,8 +1199,46 @@ function placeLabel<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, v: 
   if (pt[0] < -80 || pt[0] > sc.canvasWidth + 80 || pt[1] < -80 || pt[1] > sc.canvasHeight + 80) return;
   P.outward(x[i]!, o);
   const a = Math.atan2(o[1], o[0]), across = side ? sideOf(P, x[i]!, v, pt) : [0, 0];
+  const path = s.terminal[i] ? sc.rollUp?.(i) : null;
+  let text = s.terminal[i] ? sc.label(i) : oneLine(sc.branchLabel?.(i) ?? sc.label(i));
+  const level = !side && !path?.length && sc.draw.upright === true;
+  // Level text runs along the outward direction by its width where that's across the screen, by
+  // its height where it's up or down; only text running along by its width can be cut shorter.
+  const byWidth = !level || Math.abs(o[0]) >= Math.abs(o[1]);
+  const extent = (t: string) => {
+    const lines = t.split('\n'), h = lines.length * LABEL_LINE;
+    let w = 0;
+    for (const l of lines) w = Math.max(w, c.measureText(l).width);
+    return level ? Math.abs(o[0]) * w + Math.abs(o[1]) * h : w;
+  };
+  // Squashed labels, before anything is placed, since they may start back over the branch.
+  const squash = !side && !path?.length && s.terminal[i] && sc.draw.margins === 'squash' ? squashed(c, sc, i, v, pt, o, text, extent, byWidth) : null;
+  if (squash === false) return;
+  // Where the label's near end sits, outward from the line.
+  let start = side ? 0 : 7;
+  if (squash) {
+    start = squash.start;
+    text = squash.text;
+  }
   c.save();
-  c.translate(pt[0] + o[0] * (side ? 0 : 7) + across[0]! * side, pt[1] + o[1] * (side ? 0 : 7) + across[1]! * side);
+  // Every label is haloed, so it reads over whatever it's drawn on; a squashed one thick enough to
+  // read over the spine's line and its glow.
+  c.strokeStyle = sc.backdrop ?? sc.theme.background;
+  c.lineWidth = squash ? 5 : 3;
+  c.lineJoin = 'round';
+  const lines = text.split('\n'), lead = ((lines.length - 1) / 2) * LABEL_LINE;
+  if (level) {
+    const mid = start + extent(text) / 2;
+    c.translate(pt[0] + o[0] * mid, pt[1] + o[1] * mid);
+    c.textAlign = 'center';
+    lines.forEach((l, k) => {
+      c.strokeText(l, 0, k * LABEL_LINE - lead);
+      glowText(c, sc, i, l, 0, k * LABEL_LINE - lead);
+    });
+    c.restore();
+    return;
+  }
+  c.translate(pt[0] + o[0] * start + across[0]! * side, pt[1] + o[1] * start + across[1]! * side);
   // Keep text upright: flip anything that would read right to left.
   if (Math.cos(a) < -1e-6) {
     c.rotate(a + Math.PI);
@@ -1174,25 +1246,6 @@ function placeLabel<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, v: 
   } else {
     c.rotate(a);
     c.textAlign = 'left';
-  }
-  // Every label is haloed, so it reads over whatever it's drawn on.
-  c.strokeStyle = sc.backdrop ?? sc.theme.background;
-  c.lineWidth = 3;
-  c.lineJoin = 'round';
-  const path = s.terminal[i] ? sc.rollUp?.(i) : null;
-  // Squashed labels, before anything is placed, since they may start back over the branch.
-  let text = s.terminal[i] ? sc.label(i) : (sc.branchLabel?.(i) ?? sc.label(i));
-  const squash = !side && !path?.length && !sc.button?.(i) && s.terminal[i] && sc.draw.margins === 'squash' ? squashed(c, sc, i, v, pt, o, text) : null;
-  if (squash === false) {
-    c.restore();
-    return;
-  }
-  if (squash) {
-    // Rotated, x runs outward, or inward where the text was flipped to stay upright.
-    c.translate((c.textAlign === 'right' ? -1 : 1) * (squash.start - 7), 0);
-    text = squash.text;
-    // Thick enough to read over the spine's line and its glow.
-    c.lineWidth = 5;
   }
   if (path?.length) {
     // A strip's labels run along depth, so they have up to the canvas's edge; a bent view's, the margin's width.
@@ -1202,15 +1255,15 @@ function placeLabel<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, v: 
     c.restore();
     return;
   }
-  if (sc.button?.(i)) {
-    c.restore();
-    drawButton(c, sc, i, text, pt, o);
-    return;
-  }
-  c.strokeText(text, 0, 0);
-  glowText(c, sc, i, text, 0);
+  lines.forEach((l, k) => {
+    c.strokeText(l, 0, k * LABEL_LINE - lead);
+    glowText(c, sc, i, l, 0, k * LABEL_LINE - lead);
+  });
   c.restore();
 }
+
+/** A label on one line: newlines, which break a tip label's lines, read as spaces. */
+export const oneLine = (text: string) => text.replace(/\n/g, ' ');
 
 // In a strip, keep labels inside the plot along the leaf axis; they may run into the margin past the tips.
 function clipLabels<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
@@ -1229,10 +1282,12 @@ const DODGE_PX = 20;
 /**
  * Where a tip label starts with `margins: 'squash'`, as an offset along the outward direction
  * from the tip (7 is the usual gap past it), and its text: pulled back over the branch just far
- * enough to end inside the canvas, clipped at the fork above, and dodging the focus ring by up
- * to 20 px. Null where it fits as usual; false where there's no room for it at all.
+ * enough to end inside the canvas, clipped at the fork above (each line cut short, where the
+ * label runs along by its width, `byWidth`), and dodging the focus ring by up to 20 px. `extent`
+ * is how far a text reaches along. Null where it fits as usual; false where there's no room for
+ * it at all.
  */
-function squashed<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, v: number, pt: readonly number[], o: readonly number[], text: string): { start: number; text: string } | null | false {
+function squashed<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, v: number, pt: readonly number[], o: readonly number[], text: string, extent: (t: string) => number, byWidth: boolean): { start: number; text: string } | null | false {
   const { simplified: s, x, projection: P, nav } = sc;
   // Distance from the tip to the canvas's edge along the outward direction.
   let edge = Infinity;
@@ -1241,7 +1296,7 @@ function squashed<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, v: nu
     else if (d < -1e-9) edge = Math.min(edge, -p / d);
   }
   edge -= 4;
-  const w = c.measureText(text).width;
+  const w = extent(text);
   if (7 + w <= edge) return null;
   let start = edge - w;
   // The focus ring on this branch: step back over it if that's a short way, else it draws over the label.
@@ -1256,9 +1311,10 @@ function squashed<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, v: nu
     const q = P.point(x[i]!, Math.min(s.y[p]!, v)), fork = -Math.hypot(q[0] - pt[0]!, q[1] - pt[1]!) + 4;
     if (start < fork) {
       start = fork;
-      const cut = fit(c, text, edge - fork);
-      if (!cut) return false;
-      text = cut;
+      if (!byWidth) return w <= edge - fork + 4 ? { start, text } : false;
+      const lines = text.split('\n').map((l) => fit(c, l, edge - fork));
+      if (lines.some((l) => !l)) return false;
+      text = lines.join('\n');
     }
   }
   return { start, text };
@@ -1294,7 +1350,7 @@ function drawTrail<T>(c: CanvasRenderingContext2D, sc: Scene<T>, trail: readonly
   c.textBaseline = 'middle';
   for (const { node: i, alpha } of trail) {
     // The root's label is the title, where it is: never run out to the spine's end.
-    if (!(i >= 0 && i < t.size) || i === s.root || !s.navigable(i) || sc.button?.(i)) continue;
+    if (!(i >= 0 && i < t.size) || i === s.root || !s.navigable(i)) continue;
     // A value rolled into a skewered title is already in its label.
     if (i === nav.run && sc.stem?.skewer && sc.title) continue;
     c.globalAlpha = alpha;
@@ -1314,65 +1370,6 @@ function drawTrail<T>(c: CanvasRenderingContext2D, sc: Scene<T>, trail: readonly
     c.textBaseline = 'middle';
     placeLabel(c, sc, i, (s.y[i]! + s.y[ep]!) / 2, 8, true);
   }
-  c.restore();
-}
-
-/** A button drawn, and its box on screen. */
-export interface ButtonBox {
-  node: number;
-  x0: number;
-  y0: number;
-  x1: number;
-  y1: number;
-}
-
-const BUTTON_LINE = 13;
-const BUTTON_PAD_X = 5;
-const BUTTON_PAD_Y = 2;
-
-/** A button's size for its label, whose lines break at newlines, in the font the context has. */
-export function buttonSize(c: CanvasRenderingContext2D, text: string): { width: number; height: number; lines: string[] } {
-  const lines = text.split('\n');
-  let w = 0;
-  for (const l of lines) w = Math.max(w, c.measureText(l).width);
-  return { width: w + 2 * BUTTON_PAD_X, height: lines.length * BUTTON_LINE + 2 * BUTTON_PAD_Y, lines };
-}
-
-// A button: its label upright in an edged box just outward from its tip at `pt`, whatever the
-// orientation, so a row of them reads across; a glow under the pointer, and a pulse spreading from
-// it after it runs.
-function drawButton<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, text: string, pt: readonly [number, number], o: readonly [number, number]): void {
-  const th = sc.theme, r = 4, { width: w, height: h, lines } = buttonSize(c, text);
-  // The box's near edge sits 7 px outward from the tip.
-  const out = 7 + Math.abs(o[0]) * (w / 2) + Math.abs(o[1]) * (h / 2), cx = pt[0] + o[0] * out, cy = pt[1] + o[1] * out;
-  const box = new Path2D();
-  box.roundRect(cx - w / 2, cy - h / 2, w, h, r);
-  sc.buttonBoxes?.push({ node: i, x0: cx - w / 2, y0: cy - h / 2, x1: cx + w / 2, y1: cy + h / 2 });
-  // The run's end (the last action run, its fork's remembered child) edged heavier: in the spine's
-  // colour where the focus is on it, else in ink.
-  const ink = c.fillStyle, run = i === sc.nav.run, spine = run && i === sc.nav.focus;
-  c.save();
-  c.lineJoin = 'round';
-  if (i === sc.hover) {
-    c.strokeStyle = th.ink;
-    c.globalAlpha = 0.22;
-    c.lineWidth = 6;
-    c.stroke(box);
-  }
-  const pulse = sc.pulse;
-  if (pulse && pulse.node === i && pulse.t < 1) {
-    c.strokeStyle = th.spine;
-    c.globalAlpha = 0.5 * (1 - pulse.t);
-    c.lineWidth = 2 + 14 * pulse.t;
-    c.stroke(box);
-  }
-  c.globalAlpha = 1;
-  c.strokeStyle = spine ? th.spine : run ? th.ink : th.edge;
-  c.lineWidth = run ? 1.4 : 1;
-  c.stroke(box);
-  c.fillStyle = ink;
-  c.textAlign = 'center';
-  lines.forEach((l, k) => c.fillText(l, cx, cy - h / 2 + BUTTON_PAD_Y + BUTTON_LINE * (k + 0.5)));
   c.restore();
 }
 

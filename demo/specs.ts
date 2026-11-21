@@ -34,13 +34,16 @@ export const SPECS: Spec[] = [
   { key: 'contextMenu', label: 'Context menu', base: 'menu', settings: [['input/activate', 'arrive']] },
   // A menu in all but its look (see ui.md, Templates): its changes over Menu.
   overSpec(MENU, 'dial', 'dial', 'Dial'),
-  // Buttons at their natural size, still, with nothing but the tree drawn.
+  // Buttons at their natural size, still, with nothing but the tree drawn: each in its lane,
+  // outlined, reaching on through the labels (a row has no depth: its labels are all margin,
+  // so the margins stay), the labels level, the row opening downwards.
   {
     key: 'buttonRow',
     label: 'Button row',
     settings: [
       ['layout/size', 'natural'], ['layout/order', 'insertion'], ['camera/anchor', 'still'], ['camera/follow', 'false'], ['camera/pan', 'false'],
       ['input/activate', 'true'], ['draw/axis', 'false'], ['draw/cut', 'false'], ['draw/markers', 'false'], ['draw/weight', '2'],
+      ['draw/lanes', 'outline'], ['draw/upright', 'true'],
     ],
   },
   // Choices down a column, plain: fine lines, no clade colours, the ghost showing where a click goes.
@@ -50,7 +53,7 @@ export const SPECS: Spec[] = [
     base: 'buttonRow',
     settings: [
       ['layout/orientation', 'right'], ['navigation/midBranch', 'true'], ['input/nearest', 'true'], ['input/ghost', 'true'],
-      ['draw/reach', 'tip'], ['draw/weight', '1'], ['appearance/colourClades', 'false'],
+      ['draw/weight', '1'], ['appearance/colourClades', 'false'],
     ],
   },
 ];

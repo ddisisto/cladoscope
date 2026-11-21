@@ -98,10 +98,11 @@ function placeStem<T>(ctx: LabelContext<T>, length: number): Stem | null {
   if (Math.abs(by - ay) > Math.abs(bx - ax) * 1e-3 || bx === ax || ay < 0 || ay > ctx.height) return null;
   const clip = (x: number) => Math.max(0, Math.min(ctx.width, x)), gap = ctx.spineGap;
   // Only a spine that runs straight from the root to a value at its tip, as a setting's does: not to
-  // a button at the root itself (a zero-length leaf), which leaves the title no room.
+  // an action at the root itself (a zero-length leaf), which leaves the title no room.
   if (n.focus === r && n.run >= 0 && n.run !== r && s.terminal[n.run] && s.y[n.run]! > s.y[r]! && !spinePath(ctx.tree, r, n.run).some((i) => s.effChildren(i).length > 1)) {
     const x0 = clip(P.point(u, s.y[r]!)[0]), x1 = P.point(u, s.y[n.run]!)[0];
-    const value = ctx.label ? ctx.label(n.run, ctx.tree) : String(ctx.tree.key(n.run));
+    // On one line: newlines, which break a tip label's lines, read as spaces.
+    const value = (ctx.label ? ctx.label(n.run, ctx.tree) : String(ctx.tree.key(n.run))).replace(/\n/g, ' ');
     // Past the focus ring at the root, and round it wherever it's moved along the root's branch.
     const ring = n.midBranch ? { ring: P.point(u, n.focusDistance)[0] } : {};
     return { x0: x0 + Math.sign(x1 - x0) * 12, x1, y: ay, gap, skewer: true, value, ...ring };

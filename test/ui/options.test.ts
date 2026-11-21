@@ -49,7 +49,7 @@ describe('options tree', () => {
       midBranch: false, nearest: false, wrap: false, sideways: 'cut', trace: true, ghost: false, activate: false, wheel: 'scroll',
       lens: { depth: 1, leaf: 1, shape: 'clade', centre: 'focus' },
       interest: { volume: -Infinity, fit: false, leaves: Infinity },
-      draw: { lines: 'branches', lanes: 'none', reach: 'full', axis: true, cut: true, markers: true, tipLabels: true, rollUp: true, weight: 1, margins: true },
+      draw: { lines: 'branches', lanes: 'none', reach: 'full', axis: true, cut: true, markers: true, tipLabels: true, upright: false, rollUp: true, weight: 1, margins: true },
       grid: 0, snap: false, scheme: 'auto', colourClades: true, trails: 0, keyboard: true, keys: 'arrows', pointer: true,
     });
     // An empty memory reads the same.

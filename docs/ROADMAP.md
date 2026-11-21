@@ -4,12 +4,11 @@ What's next, in order. One line per item, linking to the design docs for detail.
 
 ## Now
 
-The Labels bundle, designed in [labels](design/labels.md): Labels, Buttons dissolve, and the label halves of Library needs for controls and Options tidy, built in the order there; per-node style and one way of fitting still open.
+The Labels bundle, designed in [labels](design/labels.md): Labels, Buttons dissolve, and the label halves of Library needs for controls and Options tidy, built in the order there: buttons pinned by tests, then dissolved (upright, line breaks, the controls in lanes at full reach, the button path gone); next the *Labels* group; per-node style and one way of fitting still open.
 
 ## Next
 
-- **Buttons dissolve into lanes and labels** (with Labels, before it): a button today is a zero-length leaf drawn as a boxed, upright label, but each of its parts already has, or wants, a general home: the lane's outline (lanes are drawn already), where the lane ends, the text's rotation, corner rounding. So a button becomes a look of lanes and labels, and zero-length stops meaning "button" (orientation's left and up can then be length 0, short of everything, without turning into buttons); click targets and the wheel must stay as they are (the whole box a target, the wheel stepping through). See [docs/full-page-ui-wip.png](full-page-ui-wip.png). Lane outlines may want a colour rule of their own, apart from lines (as the spine's follows `colourClades`): decide it here, not before.
-- **Labels:** branch labels on by default, in lanes; Draw's *Tip labels* becomes *Labels*, for both, with placement and the like as options nested under it, and upright labels for glyphs (a strip's tip labels turn with depth, so arrows would point wrong). The demo's *branch labels in lanes* checkbox has gone ahead of it.
+- **Labels:** branch labels on by default, in lanes; Draw's *Tip labels* becomes *Labels*, for both, with placement and the like as options nested under it, with `draw.upright` moving in from Draw. The demo's *branch labels in lanes* checkbox has gone ahead of it.
 - **A ghost's skewered title:** with the ghost on a control whose title is skewered and rolled up into its value (`Show · all`), the title keeps the live run's value while the ghost points at another, and runs over the ghost's own label; it should roll up the node pointed at instead. Small; with Labels if it touches the same code, else on its own.
 - **The editor's tools:** save into a spec (saying how many use it) and save as a new one; reset to defaults; go to parent, spec and page tree; setting a pane's volume and spec. Built once in the `context-menu` branch's history.
 - **Prune here:** main shows the focus's subtree, the focus a temporary root with a stem, and steps back out to the whole ([ui](design/ui.md#the-toolbox)).

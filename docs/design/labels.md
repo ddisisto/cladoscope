@@ -6,22 +6,24 @@ The design for the Labels bundle (Labels, Buttons dissolve, and the label halves
 
 Every node owns a lane (see [geometry](geometry.md#lanes)), and every piece of text drawn for a node is placed in its lane by a few parameters: what text, where in the lane, which way it reads, how big, what edges it, and what happens when it doesn't fit. No text is special-cased by what it's for: a button is a look, not a kind. The title is already the most developed case, text in the root's stem lane with a fallback when it doesn't fit, and stays its own placement (see [ui](ui.md#the-label-at-the-root)).
 
-## What's drawn today
+## What's drawn
 
-Twelve kinds of text, each with its own code: tip labels, the run's end label, roll-ups, branch labels, band labels, buttons, trails, the title on the stem, at the top-left, skewered and folded, and the axis. Between them:
+Eleven kinds of text, each with its own code: tip labels, the run's end label, roll-ups, branch labels, band labels, trails, the title on the stem, at the top-left, skewered and folded, and the axis. Between them:
 
-- **Five anchors** (past the tip, the lane's start, the lane's middle, the branch's midpoint, the stem), **three directions** (along depth, across, upright for buttons only), **four sizes fixed in code** and one from an option (the title's, from length), **no per-node style**.
+- **Five anchors** (past the tip, the lane's start, the lane's middle, the branch's midpoint, the stem), **three directions** (along depth, across, level with `draw.upright`, for tip labels), **four sizes fixed in code** and one from an option (the title's, from length), **no per-node style**.
 - **Five ways of not fitting:** hiding by clear slots (tips), hiding by lane room with an ellipsis (branches), squashing back over the branch, truncating from the end (roll-ups), falling back to another place (titles).
-- **Buttons are the exception in every column:** the only upright text, the only text on more than one line (`\n`), the only boxed text, with their own hit list, because a zero-length leaf has no lane (lanes skip zero-length branches unless they reach on to the full depth).
+- **Lines broken at `\n`** in tip labels only; elsewhere a newline reads as a space.
 - **Forks have no label at the fork:** an internal node's text shows only beside its branch, from the `branchLabel` callback (no option turns it on), or in a trail.
 - **The axis is the interface's,** not the data's, and stays out of this.
+
+Until step 2, buttons were the exception in every column (the only level text, the only text on more than one line, the only boxed text, with their own hit list); they're gone.
 
 ## Decided
 
 - **Actions are navigation** (tried 2026-11-21 with Orientation's left and up of no length, a mixed fork): a zero-length leaf is a place the focus can't land. A move into it (Enter on it proposed, a click) runs it (`activate`), the focus staying at the fork; a value leaf is landed on, which chooses it. Sideways from a leaf passes zero-length siblings by, since they don't cross its depth; `midBranch` and `sideways` give other behaviours if they're wanted. So nothing about the drawing decides behaviour: `activate` is the switch for running, zero length what can't be landed on, and "button" only a look.
-- **A button's look is lanes outlined at full reach with squashed labels,** options that already exist: a zero-length tip's lane runs from its fork out to the full depth, so its outline sits beside the fork rather than over it (today's button box is drawn from the fork's own place, covering its target), and the whole lane is the target, by the lanes' own hit-testing. Later, maybe: the reach pulled back to the label's end, the label centred in its lane.
-- **Upright is per view:** an option, for a view whose labels are glyphs or rows meant to read across (the page's buttons opening downwards).
-- **The button path goes:** `drawButton`, `buttonSize`, the views' button hit list and the margins' button measure. What it alone does now finds a general home: upright (above), lines broken at `\n` (fitting, below), the edge (the lane's outline), the hover glow (the hovered lane, outlined already), the pulse on running (the lane's), the run's end marked (its label, bold already).
+- **A button's look is lanes outlined at full reach** (built): in a strip a tip's lane at full reach runs on past the deepest tip through the label margin, so every label is in its own lane, its outline beside the fork rather than over it, and the whole lane is the target, by the lanes' own hit-testing. Squashed labels aren't needed for it, as first thought: a row of actions has no depth to squash back over, and roll-ups aren't squashed, so the demo's controls keep their margins on. A click within 9 px of a fork lands on the fork, though its children's lanes start under its ring. Later, maybe: the reach pulled back to the label's end, the label centred in its lane; a colour rule for lane outlines of their own, apart from lines (as the spine's follows `colourClades`).
+- **Upright is per view** (built, `draw.upright`, under Draw until the *Labels* group): an option, for a view whose labels are glyphs or rows meant to read across (the page's buttons opening downwards).
+- **The button path is gone** (built): `drawButton`, `buttonSize`, the views' button hit list and the margins' button measure. What it alone did has a general home: upright (above), lines broken at `\n` (every tip label; fitting may wrap later), the edge (the lane's outline), the hover glow (the hovered lane, outlined already), the pulse on running (round the lane, where lanes are drawn), the run's end marked (its label, bold already). Only one thing still knows an action: no hover ring where a click runs rather than lands.
 
 ## Open
 
@@ -56,8 +58,8 @@ Draw's *Tip labels* becomes *Labels*, for tips and branches, with what's under i
 
 ## Build order
 
-1. **Pin today's buttons by tests,** behaviour only: Enter and a click run a zero-length leaf, the focus staying at its fork; the whole target hit; the wheel stepping through.
-2. **Upright per view, and explicit line breaks in tip labels;** give the page's buttons, the toolbox and the menus the button look (lanes outlined, full reach, squash, upright where they open downwards); remove the button path. Check every control in the browser.
+1. **Pin today's buttons by tests** (done), behaviour only: Enter and a click run a zero-length leaf, the focus staying at its fork; the whole target hit; the wheel stepping through.
+2. **Upright per view, and explicit line breaks in tip labels** (done)**;** give the page's buttons, the toolbox and the menus the button look (lanes outlined, full reach, squash, upright where they open downwards); remove the button path. Check every control in the browser.
 3. **Branch labels on by default,** and the *Labels* group.
 4. **One way of fitting.**
 5. **Per-node style:** the callback, then length as a trial.
