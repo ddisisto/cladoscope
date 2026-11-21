@@ -354,6 +354,39 @@ describe('activate', () => {
     expect(ran).toEqual(['b']);
   });
 
+  it('runs a zero-length leaf clicked anywhere on its label, in the look of lanes outlined at full reach', async () => {
+    const row = fromHierarchy<N>({ name: 'p', children: [{ name: 'a', length: 0 }, { name: 'bb', length: 0 }, { name: 'c', length: 0 }] }, { key: (n) => n.name, length: (n) => n.length ?? 1 });
+    const label = (i: number) => `${row.key(i)} label`;
+    const { view, canvas } = makeView(row, { orientation: 'down', order: 'insertion', activate: true, size: 'natural', duration: 0, draw: { axis: false, lanes: 'outline', reach: 'full', margins: 'squash' }, label });
+    const ran: unknown[] = [];
+    view.on('activate', (e) => ran.push(row.key(e.node)));
+    await settle();
+    const [x, y] = onBranch(view, row.indexOf('bb'));
+    // Past the tip, where the label is, not on the tip itself; and the neighbour's the same way.
+    pointer.click(canvas, [x + 3, y + 12]);
+    expect([row.key(view.focus), ran]).toEqual(['p', ['bb']]);
+    const [xc, yc] = onBranch(view, row.indexOf('c'));
+    pointer.click(canvas, [xc - 3, yc + 12]);
+    expect([row.key(view.focus), ran]).toEqual(['p', ['bb', 'c']]);
+  });
+
+  it('steps through actions with the wheel, proposing each sideways and running one on down', () => {
+    const { view, canvas, ran } = make({ wheel: 'navigate' });
+    const wheel = (deltaY: number, mods = {}) => canvas.dispatch('wheel', { deltaY, deltaX: 0, deltaMode: 0, ...mods });
+    view.focusOn(at('go'));
+    // One way from the fork proposes one action, the other way (from the fork again) the other.
+    const seen = new Set<unknown>();
+    for (const d of [60, -60]) {
+      view.focusOn(at('go'));
+      wheel(d, { shiftKey: true });
+      seen.add(name(view.proposal));
+    }
+    expect(seen).toEqual(new Set(['x', 'y']));
+    const proposed = name(view.proposal);
+    wheel(60);
+    expect([name(view.focus), name(view.run), ran]).toEqual(['go', proposed, [proposed]]);
+  });
+
   it('runs a zero-length leaf on down, keeping the focus at its fork and the spine on the leaf', () => {
     const { view, ran } = make();
     view.focusOn(at('go'));
