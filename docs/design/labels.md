@@ -37,16 +37,27 @@ Controls want a fork's label at a title's size (a group's name in the toolbox), 
 
 Leaning: both, built in that order the other way round: the callback first, small (size and weight), since controls need it now and it's plain; length driving it as a trial once it exists, as the title's size does by tiers.
 
-### One way of fitting
+### Placement and fitting (agreed 2026-11-24, to build)
 
-The five come down to one question, with a few answers in order. Each piece of text has its room in its lane: along (to the fork, the canvas's edge, or the next mark) and across (its slot, and the empty slots beside it, as tip labels already count them). Where it doesn't fit:
+Squash was the first case of a general idea: a label has a place it wants in its lane, and gives way when what the camera shows leaves no room there (squash slides a tip label from past the tip back onto its own branch). So placement comes in two sets, and the five ways of not fitting become one order of falling back.
 
-1. **Wrap,** where there's room across for more than one line (explicit `\n` always breaks): the page's `Reset\npanel`.
-2. **Squash,** back over its own branch up to its fork, where the view's margins say so.
-3. **Shorten,** with an ellipsis from the end (a roll-up is one text of several parts, cut the same way).
-4. **Hide,** if fewer than two letters would show, or the room across is less than the text's height.
+**The tree set: where a label wants to be,** in its node's lane, in layout terms, stable as the camera moves:
 
-Every kind of text takes the same steps, its own options deciding which apply; the title keeps its fallback to another place, as a placement, not a fit. Leaning: yes, one rule; the risk is the clear-slots counting that lets a dial's coarse values show at rest, which has to survive as how a tip's room across is measured.
+- **Along:** an anchor, the lane's start (the fork), its end (the node), or the full depth, and an offset from it: a gap outside the line, or a fraction of the branch for a point partway along it.
+- **Across:** on the line, beside it (which side, and the gap), or a fraction of the lane's width.
+- **Units by what's measured:** gaps in em (the label's font size: they're typographic, so a title-sized label from per-node style gets proportionate gaps; today's 7, 4 and 3 px are about 0.65, 0.4 and 0.3 em), points along or across in fractions of the branch or lane (they belong to the structure, so they move and scale with zoom, where a gap shouldn't), and places the layout defines as anchors (aligning at the full depth is that anchor, wherever it falls). Never bare pixels.
+- **Today's kinds are settings of these:** a tip label is the end and 0.65 em past it, on the line; a branch label the start and 0.4 em on, beside the line; a band label halfway along, on the line.
+- **One set for leaves and branches:** what differs is whether the lane is open past the node's end. A terminal's is, so its label has room outward; a fork's closes where its children's lanes begin. The defaults follow that, not separate settings; a node that wants otherwise is per-node style (its callback may return a placement too).
+
+**The camera set: how it gives way,** where the wanted place has no room on screen. Inside a node's own lane the only structure is its own line (its children's lanes start where its own ends), so dodging the structure is a choice among a few places, each with its room known from the lane (along to the fork, the canvas's edge or the next mark; across, its sides, and past a tip the clear slots either side, which must survive as how a tip's room across is measured, so a dial's coarse values still show at rest):
+
+- **auto** (the default): past the end, then back along its branch (today's squash), then beside the line on either side, then on the line over its halo; then wrap where there's room across for lines (explicit `\n` always breaks), shorten with an ellipsis from the end (a roll-up cut the same way), and hide where fewer than two letters would show.
+- **compact:** on the line first, saving room.
+- **fixed:** the wanted place only, then shorten and hide, as labels are now without squash.
+
+The title keeps its fallback to another place, as a placement, not a fit.
+
+**Collisions between labels are accepted** (seen 2026-11-24 with level tip labels round a circle, and level branch labels beside rotated ones): the pointer brings whichever is wanted to the front, and zooming in or turning the circle gives a clear view of any cluster. So no collision avoidance between labels beyond the clear slots past tips. **Upright in a bent view** works as it is: a level label measures its extent along the outward direction at its own tip.
 
 ### Labels on forks
 
@@ -54,12 +65,13 @@ With branch labels on by default (built: the node's own label unless `branchLabe
 
 ## Options
 
-Draw's *Labels* (built), a fork in the options tree for tips and branches: *Show* (`draw.labels`: both, the default, tips, branches, none), *Upright* and *Roll-up*, the options themselves staying flat under `draw`. Still to come under it: placement (at the tip, or aligned at the full depth) and fitting (the steps above that apply; squash is today's `margins: 'squash'`). Margins stay Draw's own. Per-node style is the API's, not an option.
+Draw's *Labels* (built), a fork in the options tree for tips and branches: *Show* (`draw.labels`: both, the default, tips, branches, none), *Upright* and *Roll-up*, the options themselves staying flat under `draw`. To come under it: *Placement* (auto, compact, fixed). Squash then stops being a value of Margins (`margins: 'squash'` goes, margins on or off or a number) and is what auto does where a tip has no room past it. Per-node style is the API's, not an option.
 
 ## Build order
 
 1. **Pin today's buttons by tests** (done), behaviour only: Enter and a click run a zero-length leaf, the focus staying at its fork; the whole target hit; the wheel stepping through.
-2. **Upright per view, and explicit line breaks in tip labels** (done)**;** give the page's buttons, the toolbox and the menus the button look (lanes outlined, full reach, squash, upright where they open downwards); remove the button path. Check every control in the browser.
+2. **Upright per view, and explicit line breaks in tip labels** (done)**;** give the page's buttons the button look (lanes outlined, full reach, upright); remove the button path. Every drawn label a click target (done).
 3. **Branch labels on by default,** and the *Labels* group (done: a fork's branch label is its own label unless `branchLabel` gives another; `navList` and the sample page no longer pass that themselves).
-4. **One way of fitting.**
-5. **Per-node style:** the callback, then length as a trial.
+4. **The tree set:** one placement (anchor and offset along, place across, in em and fractions) that every kind of text is drawn through, today's positions as its defaults; pinned by tests first, so nothing moves.
+5. **The camera set:** auto, compact and fixed as one fallback order over the tree set; squash folds into auto and leaves Margins; the dial's values still showing at rest by clear slots.
+6. **Per-node style:** the callback (size, weight, and a placement), then length as a trial.
