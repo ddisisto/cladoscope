@@ -1,0 +1,64 @@
+// Where every kind of label is drawn, pinned before placement is rebuilt (labels.md, build step 4):
+// each scene's label boxes as recorded for hit-testing, against a fixture captured from the
+// drawing as it was (to capture afresh, print JSON.stringify(got) and rewrite placement.fixture.ts).
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Cladoscope, CladoscopeOptions } from '../../src/view/cladoscope.js';
+import type { LabelBox } from '../../src/view/render.js';
+import { generate, type GenNode } from '../fixtures/generators.js';
+import { makeView, onBranch, pointer, settle, useFakeDom, type FakeElement } from './dom.js';
+import { PINNED } from './placement.fixture.js';
+
+beforeEach(useFakeDom);
+
+const tree = generate('bd', 24, 3);
+type Opts = Partial<CladoscopeOptions<GenNode>>;
+type Made = { view: Cladoscope<GenNode>; canvas: FakeElement };
+
+// Each scene: options, and what to do once settled (the focus somewhere deep, so there's a run's end and a spine).
+const ancestors = (i: number): number => (tree.parent(i) < 0 ? 0 : 1 + ancestors(tree.parent(i)));
+let deep = 0;
+for (let i = 0; i < tree.size; i++) if (ancestors(i) > ancestors(deep)) deep = i;
+const SCENES: Record<string, { opts: Opts; then?: (v: Made) => void }> = {
+  right: { opts: { orientation: 'right' } },
+  down: { opts: { orientation: 'down' } },
+  level: { opts: { orientation: 'down', draw: { upright: true }, label: (i) => `${i}\nline` } },
+  bent: { opts: { bend: 0.5 } },
+  band: { opts: { orientation: 'right', spineWidth: 60 } },
+  squash: { opts: { orientation: 'right', draw: { margins: 'squash' } } },
+  // A fork with no branch label shows its trail label beside its branch, halfway along.
+  trail: {
+    opts: { orientation: 'right', trails: 1000, draw: { labels: 'tips' } },
+    then: ({ view, canvas }) => pointer.move(canvas, onBranch(view, tree.parent(deep))),
+  },
+};
+
+async function boxes(opts: Opts, then?: (v: Made) => void): Promise<LabelBox[]> {
+  const v = makeView(tree, { order: 'insertion', duration: 0, label: (i) => `n${i}`, ...opts });
+  v.view.focusOn(deep);
+  await settle();
+  then?.(v);
+  (v.view as unknown as { kick(): void }).kick();
+  vi.advanceTimersByTime(16);
+  return (v.view as unknown as { labelBoxes: LabelBox[] }).labelBoxes.map((b) => ({ ...b }));
+}
+
+describe('label placement, pinned', () => {
+  it('draws every kind of label where it was', async () => {
+    const got: Record<string, LabelBox[]> = {};
+    for (const [name, s] of Object.entries(SCENES)) got[name] = await boxes(s.opts, s.then);
+    const want = PINNED;
+    for (const name of Object.keys(SCENES)) {
+      const g = got[name]!, w = want[name]!;
+      expect(g.length, name).toBe(w.length);
+      expect(g.length, name).toBeGreaterThan(0);
+      g.forEach((b, k) => {
+        const a = w[k]!, where = `${name} #${k} (node ${a.node})`;
+        expect(b.node, where).toBe(a.node);
+        // Within half a pixel: gaps in em may move a label by a fraction of one.
+        for (const f of ['x', 'y', 'x0', 'x1', 'y0', 'y1'] as const) expect(Math.abs(b[f] - a[f]), `${where} ${f}`).toBeLessThanOrEqual(0.5);
+        const da = Math.abs(((b.angle - a.angle + 3 * Math.PI) % (2 * Math.PI)) - Math.PI);
+        expect(da, `${where} angle`).toBeLessThan(1e-6);
+      });
+    }
+  });
+});
