@@ -37,9 +37,9 @@ Controls want a fork's label at a title's size (a group's name in the toolbox), 
 
 Leaning: both, built in that order the other way round: the callback first, small (size and weight), since controls need it now and it's plain; length driving it as a trial once it exists, as the title's size does by tiers.
 
-### Placement and fitting (agreed 2026-11-24, to build)
+### Placement and fitting
 
-Squash was the first case of a general idea: a label has a place it wants in its lane, and gives way when what the camera shows leaves no room there (squash slides a tip label from past the tip back onto its own branch). So placement comes in two sets, and the five ways of not fitting become one order of falling back.
+Agreed 2026-11-24. Squash was the first case of a general idea: a label has a place it wants in its lane, and gives way when what the camera shows leaves no room there (squash slides a tip label from past the tip back onto its own branch). So placement comes in two sets, and the five ways of not fitting become one order of falling back.
 
 **The tree set: where a label wants to be,** in its node's lane, in layout terms, stable as the camera moves:
 
