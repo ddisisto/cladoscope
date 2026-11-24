@@ -32,6 +32,12 @@ const SCENES: Record<string, { opts: Opts; then?: (v: Made) => void }> = {
   },
 };
 
+// A box's corners on the canvas.
+function corners(b: LabelBox): [number, number][] {
+  const cos = Math.cos(b.angle), sin = Math.sin(b.angle);
+  return ([[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1]] as const).map(([u, v]) => [b.x + u * cos - v * sin, b.y + u * sin + v * cos]);
+}
+
 async function boxes(opts: Opts, then?: (v: Made) => void): Promise<LabelBox[]> {
   const v = makeView(tree, { order: 'insertion', duration: 0, label: (i) => `n${i}`, ...opts });
   v.view.focusOn(deep);
@@ -54,10 +60,10 @@ describe('label placement, pinned', () => {
       g.forEach((b, k) => {
         const a = w[k]!, where = `${name} #${k} (node ${a.node})`;
         expect(b.node, where).toBe(a.node);
-        // Within half a pixel: gaps in em may move a label by a fraction of one.
-        for (const f of ['x', 'y', 'x0', 'x1', 'y0', 'y1'] as const) expect(Math.abs(b[f] - a[f]), `${where} ${f}`).toBeLessThanOrEqual(0.5);
-        const da = Math.abs(((b.angle - a.angle + 3 * Math.PI) % (2 * Math.PI)) - Math.PI);
-        expect(da, `${where} angle`).toBeLessThan(1e-6);
+        // The same rectangle on the canvas, however it's framed: each corner within half a pixel of
+        // one of the pinned box's (gaps in em may move a label by a fraction of one).
+        const want = corners(a);
+        for (const [x, y] of corners(b)) expect(Math.min(...want.map(([u, v]) => Math.hypot(x - u, y - v))), where).toBeLessThanOrEqual(0.5);
       });
     }
   });

@@ -23,6 +23,7 @@ import { cutting, InterestCut, memoryEnd } from './cut.js';
 import { hitTest } from './hit.js';
 import { listen } from './input.js';
 import { laneAt, laneOf, type Lane } from './lane.js';
+import { TIP } from './place.js';
 import { lensWarps, NO_LENS, type LensWarps } from './lens.js';
 import { blendWarps, composeWarps, logWarp, type Warp } from '../layout/warp.js';
 import { TITLE_INSET, branchLabels, drawScene, labelAt, labelExtent, oneLine, rollUpParts, tipLabels, type Box, type LabelBox, type Scene } from './render.js';
@@ -1192,7 +1193,8 @@ export class Cladoscope<T = unknown> {
     }
     // A natural height grows to fit the labels below, up to its cap.
     const across = vertical ? (this.natural() ? this.maxHeight : this.height) : this.width;
-    return Math.min(7 + this.widest.px + 6, across / 2);
+    // The tip's gap in the bold 11 px the widest is measured in.
+    return Math.min(TIP.gap * 11 + this.widest.px + 6, across / 2);
   }
 
   private forgetLabels(): void {

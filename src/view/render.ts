@@ -5,6 +5,7 @@ import type { Simplified } from '../model/simplify.js';
 import type { Navigator } from '../nav/navigator.js';
 import type { Frame } from './camera.js';
 import type { DrawOptions } from './types.js';
+import { BESIDE, BRANCH, placeAt, TIP, type Placement } from './place.js';
 import { depthTicks, gridTicks } from './helpers.js';
 import { laneOf } from './lane.js';
 import { mixColours, type Theme } from './theme.js';
@@ -988,17 +989,15 @@ function placeBranchLabel<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: numbe
     c.fillStyle = th.ink;
     sc.labelBoxes?.push({ node: i, x: (pt[0] + q[0]) / 2, y: (pt[1] + q[1]) / 2, angle: r, x0: -fw / 2, x1: fw / 2, y0: -size / 2, y1: size / 2 });
   } else {
-    // The side with room, square to the branch.
-    const lower = sideOf(P, x[i]!, lane.v0, pt), side: [number, number] = lane.before >= BRANCH_FONT_PX + 4 || (trail && lane.before >= lane.after) ? lower : [-lower[0], -lower[1]];
-    const ox = pt[0] + dx * 4 + side[0] * 3, oy = pt[1] + dy * 4 + side[1] * 3;
+    // Beside the line on the side with room, just on from the fork.
+    const spot = placeAt(P, x[i]!, lane.v0, lane.v1, BRANCH, size, lane.before, lane.after, trail);
+    const ox = spot.x + spot.out[0] * spot.gap, oy = spot.y + spot.out[1] * spot.gap;
     c.translate(ox, oy);
     c.rotate(r);
     c.textAlign = flip ? 'right' : 'left';
-    // Text "up" after the rotation, to put the text on the chosen side of the line.
-    const up = [Math.sin(r), -Math.cos(r)], above = up[0]! * side[0] + up[1]! * side[1] > 0;
-    c.textBaseline = above ? 'bottom' : 'top';
+    c.textBaseline = 'middle';
     c.fillStyle = trail ? th.ink : th.muted;
-    sc.labelBoxes?.push({ node: i, x: ox, y: oy, angle: r, x0: flip ? -fw : 0, x1: flip ? 0 : fw, y0: above ? -size : 0, y1: above ? 0 : size });
+    sc.labelBoxes?.push({ node: i, x: ox, y: oy, angle: r, x0: flip ? -fw : 0, x1: flip ? 0 : fw, y0: -size / 2, y1: size / 2 });
   }
   // Every label is haloed, so it reads over whatever it's drawn on.
   c.strokeStyle = sc.backdrop ?? th.background;
@@ -1010,13 +1009,6 @@ function placeBranchLabel<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: numbe
   return true;
 }
 
-// Unit vector on screen towards lower slot positions, at a point of a branch.
-function sideOf(P: Projection, u: number, v: number, at: [number, number]): [number, number] {
-  const o = P.outward(u);
-  // Square to the branch: the outward vector turned a quarter, towards where u decreases.
-  const a: [number, number] = [-o[1], o[0]], b = P.point(u - 1e-3, v);
-  return (b[0] - at[0]) * a[0] + (b[1] - at[1]) * a[1] >= 0 ? a : [-a[0], -a[1]];
-}
 
 // The text, or as much as fits in `room` pixels with an ellipsis, or null if not even two letters fit.
 function fit(c: CanvasRenderingContext2D, text: string, room: number): string | null {
@@ -1176,6 +1168,12 @@ function glowText<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, text:
   c.fillText(text, x, y);
 }
 
+// A context's font size in pixels, from its font.
+function fontPx(c: CanvasRenderingContext2D): number {
+  const m = /(\d+(?:\.\d+)?)px/.exec(String(c.font));
+  return m ? +m[1]! : 11;
+}
+
 /** Whether `draw.labels` shows tip labels. */
 export const tipLabels = (draw: DrawOptions | undefined) => (draw?.labels ?? 'both') === 'both' || draw?.labels === 'tips';
 /** Whether `draw.labels` shows branch labels. */
@@ -1222,19 +1220,18 @@ export function labelExtent(text: string, measure: (line: string) => number, tal
   return w;
 }
 
-// Draws node i's label at depth v, reading outward from the line and kept upright, or with
-// `draw.upright` level whatever the orientation, centred across the line, so a row of labels
-// opening downwards reads across; its lines broken at newlines, stacked across the line. `side`
-// pixels to the side of lower slots instead (for a label beside a branch rather than past a tip),
-// never level. With `halo`, each name is edged in the background colour, so it reads over
-// whatever is under it.
-function placeLabel<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, v: number, side = 0, halo = false): void {
+// Draws node i's label where `pl` puts it in its lane (see place.ts): past its tip by default,
+// reading outward from the line and kept upright, or with `draw.upright` level whatever the
+// orientation, centred across the line, so a row of labels opening downwards reads across; its
+// lines broken at newlines, stacked across the line. Beside the line (a fork's trail label with no
+// branch label of its own), never level. With `halo`, each name is edged in the background
+// colour, so it reads over whatever is under it.
+function placeLabel<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, pl: Placement = TIP, halo = false): void {
   const { simplified: s, x, projection: P } = sc;
-  const pt: [number, number] = [0, 0], o: [number, number] = [0, 0];
-  P.point(x[i]!, v, pt);
+  const ep = s.effParent[i]!, v1 = s.y[i]!, spot = placeAt(P, x[i]!, ep >= 0 ? s.y[ep]! : v1, v1, pl, fontPx(c));
+  const pt: [number, number] = [spot.x, spot.y], o = spot.out, side = spot.towards !== 0, v = ep >= 0 ? s.y[ep]! + (v1 - s.y[ep]!) * pl.along : v1;
   if (pt[0] < -80 || pt[0] > sc.canvasWidth + 80 || pt[1] < -80 || pt[1] > sc.canvasHeight + 80) return;
-  P.outward(x[i]!, o);
-  const a = Math.atan2(o[1], o[0]), across = side ? sideOf(P, x[i]!, v, pt) : [0, 0];
+  const a = Math.atan2(o[1], o[0]);
   const path = s.terminal[i] ? sc.rollUp?.(i) : null;
   let text = s.terminal[i] ? sc.label(i) : oneLine(sc.branchLabel?.(i) ?? sc.label(i));
   const level = !side && !path?.length && sc.draw.upright === true;
@@ -1248,10 +1245,10 @@ function placeLabel<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, v: 
     return level ? Math.abs(o[0]) * w + Math.abs(o[1]) * h : w;
   };
   // Squashed labels, before anything is placed, since they may start back over the branch.
-  const squash = !side && !path?.length && s.terminal[i] && sc.draw.margins === 'squash' ? squashed(c, sc, i, v, pt, o, text, extent, byWidth) : null;
+  const squash = !side && !path?.length && s.terminal[i] && sc.draw.margins === 'squash' ? squashed(c, sc, i, v, pt, o, text, extent, byWidth, spot.gap) : null;
   if (squash === false) return;
-  // Where the label's near end sits, outward from the line.
-  let start = side ? 0 : 7;
+  // Where the label's near end sits, outward from the point it hangs from.
+  let start = spot.gap;
   if (squash) {
     start = squash.start;
     text = squash.text;
@@ -1276,7 +1273,7 @@ function placeLabel<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, v: 
     c.restore();
     return;
   }
-  const ox = pt[0] + o[0] * start + across[0]! * side, oy = pt[1] + o[1] * start + across[1]! * side, flip = Math.cos(a) < -1e-6;
+  const ox = pt[0] + o[0] * start, oy = pt[1] + o[1] * start, flip = Math.cos(a) < -1e-6;
   c.translate(ox, oy);
   // Keep text upright: flip anything that would read right to left.
   c.rotate(flip ? a + Math.PI : a);
@@ -1285,7 +1282,7 @@ function placeLabel<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, v: 
   const box = (w: number) => sc.labelBoxes?.push({ node: i, x: ox, y: oy, angle: flip ? a + Math.PI : a, x0: flip ? -w : 0, x1: flip ? 0 : w, y0: -lead - LABEL_LINE / 2, y1: lead + LABEL_LINE / 2 });
   if (path?.length) {
     // A strip's labels run along depth, so they have up to the canvas's edge; a bent view's, the margin's width.
-    const edge = P.bend < STRIP ? { right: sc.canvasWidth - pt[0], left: pt[0], down: sc.canvasHeight - pt[1], up: pt[1] }[P.orientation] - 7 - 4 : sc.labelRoom;
+    const edge = P.bend < STRIP ? { right: sc.canvasWidth - pt[0], left: pt[0], down: sc.canvasHeight - pt[1], up: pt[1] }[P.orientation] - spot.gap - 4 : sc.labelRoom;
     const { parts, width } = rollUpParts(c, sc.label, (n) => s.tree.isLeaf(n), i, path, halo ? Infinity : edge);
     drawRollUp(c, sc, parts, c.textAlign === 'right' ? -width : 0);
     box(width);
@@ -1332,7 +1329,7 @@ const DODGE_PX = 20;
  * is how far a text reaches along. Null where it fits as usual; false where there's no room for
  * it at all.
  */
-function squashed<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, v: number, pt: readonly number[], o: readonly number[], text: string, extent: (t: string) => number, byWidth: boolean): { start: number; text: string } | null | false {
+function squashed<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, v: number, pt: readonly number[], o: readonly number[], text: string, extent: (t: string) => number, byWidth: boolean, gap: number): { start: number; text: string } | null | false {
   const { simplified: s, x, projection: P, nav } = sc;
   // Distance from the tip to the canvas's edge along the outward direction.
   let edge = Infinity;
@@ -1342,7 +1339,7 @@ function squashed<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, v: nu
   }
   edge -= 4;
   const w = extent(text);
-  if (7 + w <= edge) return null;
+  if (gap + w <= edge) return null;
   let start = edge - w;
   // The focus ring on this branch: step back over it if that's a short way, else it draws over the label.
   if (nav.focus === i) {
@@ -1374,14 +1371,14 @@ function drawLabels<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
   if (room * P.warpU.maxSlope * CLEAR_SLOTS >= LABEL_MIN_PX) {
     c.font = `10.5px ${th.monoFont}`;
     c.fillStyle = th.muted;
-    for (const i of s.terminals) if (i !== nav.run && labelShown(sc, i, room)) placeLabel(c, sc, i, s.y[i]!);
+    for (const i of s.terminals) if (i !== nav.run && labelShown(sc, i, room)) placeLabel(c, sc, i);
   }
   // A skewered title carries the run's value in its own label. On the spine (the focus there), in
   // its colour; below it, in ink.
   if (nav.run >= 0 && s.terminal[nav.run] && !(sc.stem?.skewer && sc.title)) {
     c.font = `600 11px ${th.monoFont}`;
     c.fillStyle = nav.run === nav.focus ? th.spine : th.ink;
-    placeLabel(c, sc, nav.run, s.y[nav.run]!);
+    placeLabel(c, sc, nav.run);
   }
   c.restore();
 }
@@ -1405,7 +1402,7 @@ function drawTrail<T>(c: CanvasRenderingContext2D, sc: Scene<T>, trail: readonly
       const spine = i === nav.run;
       c.font = spine ? `600 11px ${th.monoFont}` : `10.5px ${th.monoFont}`;
       c.fillStyle = spine && i === nav.focus ? th.spine : th.ink;
-      placeLabel(c, sc, i, s.y[i]!, 0, true);
+      placeLabel(c, sc, i, TIP, true);
       continue;
     }
     const str = sc.branchLabel?.(i);
@@ -1413,7 +1410,7 @@ function drawTrail<T>(c: CanvasRenderingContext2D, sc: Scene<T>, trail: readonly
     c.font = `10.5px ${th.monoFont}`;
     c.fillStyle = th.ink;
     c.textBaseline = 'middle';
-    placeLabel(c, sc, i, (s.y[i]! + s.y[ep]!) / 2, 8, true);
+    placeLabel(c, sc, i, BESIDE, true);
   }
   c.restore();
 }
