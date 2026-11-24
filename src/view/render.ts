@@ -86,6 +86,8 @@ export interface Scene<T> {
   titleSize?: number;
   /** Drawing's own: where the title went, on `drawScene`'s working copy, which returns it. */
   titleBox?: Box | null;
+  /** Filled with every label drawn and its box on screen, in drawing order, for hit-testing: a label is its node's target. */
+  labelBoxes?: LabelBox[];
   /** Leaves a click runs rather than lands on (actions, see `activate`): no ring where it would land. Null for none. */
   runs?: ((i: number) => boolean) | null;
   /** The action last run, and how far the pulse round its lane has gone, 0 to 1. */
@@ -977,22 +979,26 @@ function placeBranchLabel<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: numbe
   const fitted = trail ? str : fit(c, str, along - 8);
   if (!fitted) return false;
   c.save();
+  const fw = c.measureText(fitted).width, r = flip ? angle + Math.PI : angle;
   if (inBand) {
     c.translate((pt[0] + q[0]) / 2, (pt[1] + q[1]) / 2);
-    c.rotate(flip ? angle + Math.PI : angle);
+    c.rotate(r);
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     c.fillStyle = th.ink;
+    sc.labelBoxes?.push({ node: i, x: (pt[0] + q[0]) / 2, y: (pt[1] + q[1]) / 2, angle: r, x0: -fw / 2, x1: fw / 2, y0: -size / 2, y1: size / 2 });
   } else {
     // The side with room, square to the branch.
     const lower = sideOf(P, x[i]!, lane.v0, pt), side: [number, number] = lane.before >= BRANCH_FONT_PX + 4 || (trail && lane.before >= lane.after) ? lower : [-lower[0], -lower[1]];
-    c.translate(pt[0] + dx * 4 + side[0] * 3, pt[1] + dy * 4 + side[1] * 3);
-    c.rotate(flip ? angle + Math.PI : angle);
+    const ox = pt[0] + dx * 4 + side[0] * 3, oy = pt[1] + dy * 4 + side[1] * 3;
+    c.translate(ox, oy);
+    c.rotate(r);
     c.textAlign = flip ? 'right' : 'left';
     // Text "up" after the rotation, to put the text on the chosen side of the line.
-    const r = flip ? angle + Math.PI : angle, up = [Math.sin(r), -Math.cos(r)];
-    c.textBaseline = up[0]! * side[0] + up[1]! * side[1] > 0 ? 'bottom' : 'top';
+    const up = [Math.sin(r), -Math.cos(r)], above = up[0]! * side[0] + up[1]! * side[1] > 0;
+    c.textBaseline = above ? 'bottom' : 'top';
     c.fillStyle = trail ? th.ink : th.muted;
+    sc.labelBoxes?.push({ node: i, x: ox, y: oy, angle: r, x0: flip ? -fw : 0, x1: flip ? 0 : fw, y0: above ? -size : 0, y1: above ? 0 : size });
   }
   // Every label is haloed, so it reads over whatever it's drawn on.
   c.strokeStyle = sc.backdrop ?? th.background;
@@ -1179,6 +1185,31 @@ export const branchLabels = (draw: DrawOptions | undefined) => (draw?.labels ?? 
 export const LABEL_LINE = 13;
 
 /**
+ * A label as drawn: its node, and its box, the rectangle `x0..x1` by `y0..y1` in the text's own
+ * frame, which sits at (`x`, `y`) on the canvas turned by `angle`.
+ */
+export interface LabelBox {
+  node: number;
+  x: number;
+  y: number;
+  angle: number;
+  x0: number;
+  x1: number;
+  y0: number;
+  y1: number;
+}
+
+/** The node of the topmost label whose box holds a canvas point, give or take `pad` pixels, or -1. */
+export function labelAt(boxes: readonly LabelBox[], px: number, py: number, pad = 2): number {
+  for (let k = boxes.length - 1; k >= 0; k--) {
+    const b = boxes[k]!, dx = px - b.x, dy = py - b.y, cos = Math.cos(b.angle), sin = Math.sin(b.angle);
+    const u = dx * cos + dy * sin, w = -dx * sin + dy * cos;
+    if (u >= b.x0 - pad && u <= b.x1 + pad && w >= b.y0 - pad && w <= b.y1 + pad) return b.node;
+  }
+  return -1;
+}
+
+/**
  * How far a label reaches along the outward direction, its lines broken at newlines: its widest
  * line, or upright across a vertical depth axis (`tall`), its lines' height. `measure` gives a
  * line's width in the font it's drawn in.
@@ -1236,6 +1267,8 @@ function placeLabel<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, v: 
     const mid = start + extent(text) / 2;
     c.translate(pt[0] + o[0] * mid, pt[1] + o[1] * mid);
     c.textAlign = 'center';
+    const w = widest(c, lines);
+    sc.labelBoxes?.push({ node: i, x: pt[0] + o[0] * mid, y: pt[1] + o[1] * mid, angle: 0, x0: -w / 2, x1: w / 2, y0: -lead - LABEL_LINE / 2, y1: lead + LABEL_LINE / 2 });
     lines.forEach((l, k) => {
       c.strokeText(l, 0, k * LABEL_LINE - lead);
       glowText(c, sc, i, l, 0, k * LABEL_LINE - lead);
@@ -1243,28 +1276,35 @@ function placeLabel<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, v: 
     c.restore();
     return;
   }
-  c.translate(pt[0] + o[0] * start + across[0]! * side, pt[1] + o[1] * start + across[1]! * side);
+  const ox = pt[0] + o[0] * start + across[0]! * side, oy = pt[1] + o[1] * start + across[1]! * side, flip = Math.cos(a) < -1e-6;
+  c.translate(ox, oy);
   // Keep text upright: flip anything that would read right to left.
-  if (Math.cos(a) < -1e-6) {
-    c.rotate(a + Math.PI);
-    c.textAlign = 'right';
-  } else {
-    c.rotate(a);
-    c.textAlign = 'left';
-  }
+  c.rotate(flip ? a + Math.PI : a);
+  c.textAlign = flip ? 'right' : 'left';
+  // Its box, reading from the origin, to the left where flipped.
+  const box = (w: number) => sc.labelBoxes?.push({ node: i, x: ox, y: oy, angle: flip ? a + Math.PI : a, x0: flip ? -w : 0, x1: flip ? 0 : w, y0: -lead - LABEL_LINE / 2, y1: lead + LABEL_LINE / 2 });
   if (path?.length) {
     // A strip's labels run along depth, so they have up to the canvas's edge; a bent view's, the margin's width.
     const edge = P.bend < STRIP ? { right: sc.canvasWidth - pt[0], left: pt[0], down: sc.canvasHeight - pt[1], up: pt[1] }[P.orientation] - 7 - 4 : sc.labelRoom;
     const { parts, width } = rollUpParts(c, sc.label, (n) => s.tree.isLeaf(n), i, path, halo ? Infinity : edge);
     drawRollUp(c, sc, parts, c.textAlign === 'right' ? -width : 0);
+    box(width);
     c.restore();
     return;
   }
+  box(widest(c, lines));
   lines.forEach((l, k) => {
     c.strokeText(l, 0, k * LABEL_LINE - lead);
     glowText(c, sc, i, l, 0, k * LABEL_LINE - lead);
   });
   c.restore();
+}
+
+// The widest of a label's lines, in the context's font.
+function widest(c: CanvasRenderingContext2D, lines: readonly string[]): number {
+  let w = 0;
+  for (const l of lines) w = Math.max(w, c.measureText(l).width);
+  return w;
 }
 
 /** A label on one line: newlines, which break a tip label's lines, read as spaces. */

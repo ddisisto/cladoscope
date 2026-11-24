@@ -25,7 +25,7 @@ import { listen } from './input.js';
 import { laneAt, laneOf, type Lane } from './lane.js';
 import { lensWarps, NO_LENS, type LensWarps } from './lens.js';
 import { blendWarps, composeWarps, logWarp, type Warp } from '../layout/warp.js';
-import { TITLE_INSET, branchLabels, drawScene, labelExtent, oneLine, rollUpParts, tipLabels, type Box, type Scene } from './render.js';
+import { TITLE_INSET, branchLabels, drawScene, labelAt, labelExtent, oneLine, rollUpParts, tipLabels, type Box, type LabelBox, type Scene } from './render.js';
 import { beforeFirstFork, labelLayout, onTitle, spinePath, stemLength, type LabelContext, type LabelLayout } from './label.js';
 import { Tween } from './tween.js';
 import { backdropColour, resolveTheme, type Theme } from './theme.js';
@@ -142,6 +142,8 @@ export class Cladoscope<T = unknown> {
   private shortest: { of: unknown; length: number } = { of: null, length: Infinity };
   // Measured label widths by text, and the widest tip label of a simplified tree.
   private readonly textWidths = new Map<string, number>();
+  // Every label drawn last frame and its box, for hit-testing.
+  private labelBoxes: LabelBox[] = [];
   private widest: { of: unknown; memory: number; upright: boolean; px: number } = { of: null, memory: 0, upright: false, px: 0 };
   // Counts memory changes, since roll-ups follow the memory.
   private memoryVersion = 0;
@@ -813,6 +815,9 @@ export class Cladoscope<T = unknown> {
 
   private hitAt(x: number, y: number) {
     if (!this.tree_.size || this.folded_ === true) return null;
+    // A label is its node's target, over whatever is under it, as it's drawn over it.
+    const labelled = labelAt(this.labelBoxes, x, y);
+    if (labelled >= 0 && labelled < this.tree_.size && this.simplified_.navigable(labelled)) return { node: labelled, at: this.simplified_.y[labelled]! };
     if (beforeFirstFork(this.labelContext(), !!this.opts.nearest, x, y)) return { node: this.simplified_.root, at: this.simplified_.y[this.simplified_.root]! };
     // With lanes drawn, the whole lane is the target; picking the nearest, anywhere is.
     const nearest = this.opts.nearest === true;
@@ -1441,6 +1446,7 @@ export class Cladoscope<T = unknown> {
       ...(this.interested() ? { volume: this.cut.volume } : {}),
       fading: this.fadeSpine >= 0 && this.fadeSpine < tree.size ? { spine: this.fadeSpine, alpha: 1 - Math.min(1, (performance.now() - this.fadeStart) / this.duration) } : null,
       runs: this.opts.activate ? (i) => this.zeroLength(i) : null,
+      labelBoxes: (this.labelBoxes = []),
       pulse: this.pulse && this.pulse.node < tree.size ? { node: this.pulse.node, t: Math.min(1, (performance.now() - this.pulse.start) / this.duration) } : null,
       label: label ? (i) => label(i, tree) : (i) => String(tree.key(i)),
       rollUp: this.opts.draw?.rollUp === false ? null : (i) => this.rollUpPath(this.simplified_, i),

@@ -32,7 +32,6 @@ export const DEFAULTS: [string, string][] = [
   ['panel/draw/axis', 'panel/draw/axis/false'],
   ['panel/draw/cut', 'panel/draw/cut/false'],
   ['panel/draw/markers', 'panel/draw/markers/false'],
-  ['panel/draw/lanes', 'panel/draw/lanes/outline'],
   ['panel/appearance/trails', 'panel/appearance/trails/125'],
   ['panel/appearance/colourClades', 'panel/appearance/colourClades/false'],
   ['dial/layout/orientation', 'dial/layout/orientation/right'],

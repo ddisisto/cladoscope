@@ -53,7 +53,7 @@ export const SPECS: Spec[] = [
     base: 'buttonRow',
     settings: [
       ['layout/orientation', 'right'], ['navigation/midBranch', 'true'], ['input/nearest', 'true'], ['input/ghost', 'true'],
-      ['draw/weight', '1'], ['appearance/colourClades', 'false'],
+      ['draw/lanes', 'none'], ['draw/reach', 'tip'], ['draw/weight', '1'], ['appearance/colourClades', 'false'],
     ],
   },
 ];

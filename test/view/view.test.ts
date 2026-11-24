@@ -101,6 +101,19 @@ describe('pointer', () => {
     expect([key(view.focus), key(view.run)]).toEqual(['b', 'b']);
   });
 
+  it('lands on a node clicked on its label, over the nearest branch', async () => {
+    // c's tip stops short of b's and d's either side: past it, the nearest branch at that depth is theirs.
+    const { view, canvas } = makeView(tree, { order: 'insertion', orientation: 'right', nearest: true, label: (i) => `label of ${key(i)}` });
+    await settle();
+    const tip = view.lane(ix('c'))!.end;
+    pointer.click(canvas, [tip[0] + 7 + 30, tip[1] + 2]);
+    expect(key(view.focus)).toBe('c');
+    // Below the label's line, past its text, the nearest branch as before.
+    view.focusOn(ix('r'));
+    pointer.click(canvas, [tip[0] + 7 + 30, tip[1] + 14]);
+    expect(key(view.focus)).not.toBe('c');
+  });
+
   it("labels forks' branches by default with their own labels, and draws only what draw.labels shows", async () => {
     const drawnWith = async (opts: Partial<CladoscopeOptions<N>>) => {
       const { view } = makeView(tree, { order: 'insertion', label: (i) => String(key(i)), ...opts });
