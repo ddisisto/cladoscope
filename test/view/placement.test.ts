@@ -71,3 +71,27 @@ describe('label placement, pinned', () => {
     }
   });
 });
+
+describe('the band label, as the fit gives way', () => {
+  // The band scene panned along depth, so the band runs off the canvas's left edge: the band's
+  // label (as tall as the band allows), where auto centres it in what shows and fixed halfway along the whole.
+  const panned = (fit: 'auto' | 'fixed') =>
+    boxes({ ...SCENES.band!.opts, draw: { fit } }, ({ canvas }) => {
+      canvas.dispatch('pointerdown', { clientX: 200, clientY: 150, pointerId: 1, button: 0 });
+      canvas.dispatch('pointermove', { clientX: 20, clientY: 150, pointerId: 1, button: 0 });
+      canvas.dispatch('pointerup', { clientX: 20, clientY: 150, pointerId: 1, button: 0 });
+      vi.advanceTimersByTime(3000);
+    }).then((bs) => bs.filter((b) => b.y1 - b.y0 > 20));
+
+  it('centres in the part on the canvas with auto, and halfway along the whole with fixed', async () => {
+    const auto = await panned('auto'), fixed = await panned('fixed');
+    const x = (bs: LabelBox[], node: number) => bs.find((b) => b.node === node)?.x;
+    // A band mostly off the canvas: fixed's label off with it, auto's dropped, too little showing.
+    const gone = fixed.find((b) => b.x < 0)!;
+    expect(gone).toBeDefined();
+    expect(x(auto, gone.node)).toBeUndefined();
+    // One running off the edge: auto's centred in what shows, on from fixed's.
+    const cut = fixed.find((b) => b.x > 0 && x(auto, b.node)! > b.x + 3);
+    expect(cut, 'a band label centred in what shows').toBeDefined();
+  });
+});

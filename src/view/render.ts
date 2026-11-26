@@ -951,8 +951,9 @@ function placeBranchLabel<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: numbe
   // In the band, a depth tip's text centres along the whole band, which runs on to the full depth.
   const v1 = inBand && s.terminal[i] ? Math.max(s.y[i]!, sc.depth) : null;
   let along = v1 === null ? lane.along : (P.warpV.map(v1) - P.warpV.map(lane.v0)) * P.depthScale, pt = lane.start, q = v1 === null ? lane.end : P.point(x[i]!, v1);
-  if (inBand) {
-    // Only the part of the band on the canvas, so the text centres in what shows.
+  if (inBand && (sc.draw.fit ?? 'auto') !== 'fixed') {
+    // Where the fit gives way (auto, compact): only the part of the band on the canvas, so the
+    // text centres in what shows; fixed, halfway along the whole, wherever that falls.
     const [t0, t1] = clipSegment(pt, q, W, H);
     if (t1 <= t0) return false;
     const a: [number, number] = [pt[0] + (q[0] - pt[0]) * t0, pt[1] + (q[1] - pt[1]) * t0];
