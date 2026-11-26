@@ -27,6 +27,8 @@ export interface Placement {
 export const TIP: Placement = { along: 1, gap: 7 / 11, across: 'on', off: 0 };
 /** A branch label: just on from the fork, beside the line on the side with room. */
 export const BRANCH: Placement = { along: 0, gap: 4 / 11, across: 'roomier', off: 0.77 };
+/** A branch label on its line, where neither side has room beside it (see `draw.fit`). */
+export const ON: Placement = { ...BRANCH, across: 'on', off: 0 };
 /** A fork's trail label where it has no branch label: beside its branch halfway along. */
 export const BESIDE: Placement = { along: 0.5, gap: 0, across: 'lower', off: 0.77 };
 

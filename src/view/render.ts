@@ -5,7 +5,7 @@ import type { Simplified } from '../model/simplify.js';
 import type { Navigator } from '../nav/navigator.js';
 import type { Frame } from './camera.js';
 import type { DrawOptions } from './types.js';
-import { BESIDE, BRANCH, placeAt, TIP, type Placement } from './place.js';
+import { BESIDE, BRANCH, ON, placeAt, TIP, type Placement } from './place.js';
 import { depthTicks, gridTicks } from './helpers.js';
 import { laneOf } from './lane.js';
 import { mixColours, type Theme } from './theme.js';
@@ -972,16 +972,24 @@ function placeBranchLabel<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: numbe
     c.font = `600 ${size}px ${th.font}`;
     const w = c.measureText(str).width;
     if (w > along - 8) size = Math.max(9, (size * (along - 8)) / w);
-  } else {
-    // Room across, between the line and one of the lane's edges: the lower side if it fits, else the higher.
-    if (!trail && Math.max(lane.before, lane.after) < BRANCH_FONT_PX + 4) return false;
-    size = BRANCH_FONT_PX;
-  }
+  } else size = BRANCH_FONT_PX;
   c.font = `${inBand ? '600 ' : ''}${size}px ${th.font}`;
-  const fitted = trail ? str : fit(c, str, along - 8);
-  if (!fitted) return false;
+  // Beside the line, on the side with room for it; or (as the fit gives way, and compact's first
+  // choice) on the line over a heavier halo, where the lane has room for it either side. Then
+  // wrapped at spaces onto as many lines as the room across holds, then shortened, then hidden.
+  const mode = sc.draw.fit ?? 'auto', line = (size * LABEL_LINE) / 11, beside = Math.max(lane.before, lane.after), whole = 2 * Math.min(lane.before, lane.after);
+  const onLine = !inBand && !trail && mode !== 'fixed' && whole >= size + 4 && (mode === 'compact' || beside < size + 4);
+  if (!inBand && !trail && !onLine && beside < size + 4) return false;
+  let lines: string[];
+  if (inBand || trail) lines = [trail ? str : fit(c, str, along - 8) ?? ''];
+  else {
+    const most = mode === 'fixed' ? 1 : Math.min(WRAP_LINES, Math.max(1, Math.floor(((onLine ? whole : beside) - 4 - size) / line) + 1));
+    lines = wrapped(c, str, along - 8, most);
+  }
+  if (!lines[0]) return false;
+  const fitted = lines.join(' ');
   c.save();
-  const fw = c.measureText(fitted).width, r = flip ? angle + Math.PI : angle;
+  const fw = widest(c, lines), r = flip ? angle + Math.PI : angle, lead = ((lines.length - 1) / 2) * line;
   if (inBand) {
     c.translate((pt[0] + q[0]) / 2, (pt[1] + q[1]) / 2);
     c.rotate(r);
@@ -990,26 +998,66 @@ function placeBranchLabel<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: numbe
     c.fillStyle = th.ink;
     sc.labelBoxes?.push({ node: i, x: (pt[0] + q[0]) / 2, y: (pt[1] + q[1]) / 2, angle: r, x0: -fw / 2, x1: fw / 2, y0: -size / 2, y1: size / 2 });
   } else {
-    // Beside the line on the side with room, just on from the fork.
-    const spot = placeAt(P, x[i]!, lane.v0, lane.v1, BRANCH, size, lane.before, lane.after, trail);
-    const ox = spot.x + spot.out[0] * spot.gap, oy = spot.y + spot.out[1] * spot.gap;
+    // Beside the line on the side with room, just on from the fork, its lines stacked away from the
+    // line; or on it, centred across.
+    const spot = placeAt(P, x[i]!, lane.v0, lane.v1, onLine ? ON : BRANCH, size, lane.before, lane.after, trail);
+    const ox = spot.x + spot.out[0] * spot.gap + spot.side[0] * lead, oy = spot.y + spot.out[1] * spot.gap + spot.side[1] * lead;
     c.translate(ox, oy);
     c.rotate(r);
     c.textAlign = flip ? 'right' : 'left';
     c.textBaseline = 'middle';
     c.fillStyle = trail ? th.ink : th.muted;
-    sc.labelBoxes?.push({ node: i, x: ox, y: oy, angle: r, x0: flip ? -fw : 0, x1: flip ? 0 : fw, y0: -size / 2, y1: size / 2 });
+    sc.labelBoxes?.push({ node: i, x: ox, y: oy, angle: r, x0: flip ? -fw : 0, x1: flip ? 0 : fw, y0: -lead - size / 2, y1: lead + size / 2 });
   }
-  // Every label is haloed, so it reads over whatever it's drawn on.
+  // Every label is haloed, so it reads over whatever it's drawn on; one on the line, thick enough to read over it.
   c.strokeStyle = sc.backdrop ?? th.background;
-  c.lineWidth = 3;
+  c.lineWidth = onLine ? 5 : 3;
   c.lineJoin = 'round';
-  c.strokeText(fitted, 0, 0);
-  c.fillText(fitted, 0, 0);
+  if (inBand) {
+    c.strokeText(fitted, 0, 0);
+    c.fillText(fitted, 0, 0);
+  } else
+    lines.forEach((l, k) => {
+      c.strokeText(l, 0, k * line - lead);
+      c.fillText(l, 0, k * line - lead);
+    });
   c.restore();
   return true;
 }
 
+
+/** The most lines a label is wrapped onto where it gives way. */
+const WRAP_LINES = 3;
+
+// The text on at most `most` lines of `room` pixels: broken at spaces where it fits whole so, else
+// the last line shortened with an ellipsis; or where a word is too wide to break before, the whole
+// shortened on one line. Empty where not even two letters fit.
+function wrapped(c: CanvasRenderingContext2D, text: string, room: number, most: number): string[] {
+  const lines = most > 1 ? wrap(c, text, room) : null;
+  if (!lines || lines.length === 1) return [fit(c, text, room) ?? ''];
+  if (lines.length <= most) return lines;
+  const rest = fit(c, lines.slice(most - 1).join(' '), room);
+  return rest ? [...lines.slice(0, most - 1), rest] : [fit(c, text, room) ?? ''];
+}
+
+// The text broken at spaces into lines each at most `room` pixels wide, greedily, or null where a
+// word is wider than that. One line where it fits whole.
+function wrap(c: CanvasRenderingContext2D, text: string, room: number): string[] | null {
+  if (c.measureText(text).width <= room) return [text];
+  const lines: string[] = [];
+  let line = '';
+  for (const word of text.split(' ')) {
+    const next = line ? `${line} ${word}` : word;
+    if (c.measureText(next).width <= room) line = next;
+    else {
+      if (!line || c.measureText(word).width > room) return null;
+      lines.push(line);
+      line = word;
+    }
+  }
+  lines.push(line);
+  return lines;
+}
 
 // The text, or as much as fits in `room` pixels with an ellipsis, or null if not even two letters fit.
 function fit(c: CanvasRenderingContext2D, text: string, room: number): string | null {
@@ -1247,7 +1295,7 @@ function placeLabel<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, pl:
   };
   // Where the fit gives way, before anything is placed, since the label may start back over the branch.
   const fitMode = sc.draw.fit ?? 'auto';
-  const squash = !side && !path?.length && s.terminal[i] && fitMode !== 'fixed' ? squashed(c, sc, i, v, pt, o, text, extent, byWidth, spot.gap, fitMode === 'compact') : null;
+  const squash = !side && !path?.length && s.terminal[i] ? squashed(c, sc, i, v, pt, o, text, extent, byWidth, spot.gap, fitMode) : null;
   if (squash === false) return;
   // Where the label's near end sits, outward from the point it hangs from.
   let start = spot.gap;
@@ -1325,15 +1373,16 @@ const DODGE_PX = 20;
 
 /**
  * Where a tip label starts where its fit gives way (`draw.fit`), as an offset along the outward
- * direction from the tip (past it by `gap` as usual), and its text. With `compact`, over its own
- * branch, ending `gap` short of the tip, where it fits between the fork above and the tip.
- * Otherwise (and auto's way), past the tip where that ends inside the canvas, else pulled back
- * over the branch just far enough to, clipped at the fork above (each line cut short, where the
- * label runs along by its width, `byWidth`). Either way it steps over the focus ring if that's
- * 20 px or less. `extent` is how far a text reaches along. Null where it fits past the tip as
- * usual; false where there's no room for it at all.
+ * direction from the tip (past it by `gap` as usual), and its text. With `fixed`, past the tip,
+ * each line cut short at the canvas's edge. With `compact`, over its own branch, ending `gap`
+ * short of the tip, where it fits between the fork above and the tip. Otherwise (and auto's way),
+ * past the tip where that ends inside the canvas, else pulled back over the branch just far
+ * enough to, no further than the fork above, there wrapped onto lines where its lane has room
+ * across for them, else cut short (where the label runs along by its width, `byWidth`). Either
+ * way it steps over the focus ring if that's 20 px or less. `extent` is how far a text reaches
+ * along. Null where it fits past the tip as usual; false where there's no room for it at all.
  */
-function squashed<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, v: number, pt: readonly number[], o: readonly number[], text: string, extent: (t: string) => number, byWidth: boolean, gap: number, compact = false): { start: number; text: string } | null | false {
+function squashed<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, v: number, pt: readonly number[], o: readonly number[], text: string, extent: (t: string) => number, byWidth: boolean, gap: number, mode: DrawOptions['fit'] = 'auto'): { start: number; text: string } | null | false {
   const { simplified: s, x, projection: P, nav } = sc;
   // Distance from the tip to the canvas's edge along the outward direction.
   let edge = Infinity;
@@ -1343,6 +1392,11 @@ function squashed<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, v: nu
   }
   edge -= 4;
   const w = extent(text);
+  if (mode === 'fixed') {
+    if (gap + w <= edge || !byWidth) return null;
+    const lines = text.split('\n').map((l) => fit(c, l, edge - gap));
+    return lines.some((l) => !l) ? false : { start: gap, text: lines.join('\n') };
+  }
   // The focus ring on this branch: step back over it if that's a short way, else it draws over the label.
   const dodge = (start: number) => {
     if (nav.focus !== i) return start;
@@ -1357,7 +1411,7 @@ function squashed<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, v: nu
     const q = P.point(x[i]!, Math.min(s.y[p]!, v));
     fork = -Math.hypot(q[0] - pt[0]!, q[1] - pt[1]!) + 4;
   }
-  if (compact) {
+  if (mode === 'compact') {
     const start = dodge(-gap - w);
     if (start >= fork) return { start, text };
   }
@@ -1366,7 +1420,10 @@ function squashed<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, v: nu
   if (start < fork) {
     start = fork;
     if (!byWidth) return w <= edge - fork + 4 ? { start, text } : false;
-    const lines = text.split('\n').map((l) => fit(c, l, edge - fork));
+    // Wrapped where its lane has room across for more lines, centred on the line; else cut short.
+    const lane = text.includes('\n') ? null : laneOf(s, x, sc.slotStart, sc.width, P, i, sc.reach);
+    const most = lane ? Math.min(WRAP_LINES, Math.max(1, Math.floor((2 * Math.min(lane.before, lane.after) - LABEL_LINE) / LABEL_LINE) + 1)) : 1;
+    const lines = most > 1 ? wrapped(c, text, edge - fork, most) : text.split('\n').map((l) => fit(c, l, edge - fork));
     if (lines.some((l) => !l)) return false;
     text = lines.join('\n');
   }

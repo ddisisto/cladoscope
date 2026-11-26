@@ -4,6 +4,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Cladoscope, CladoscopeOptions } from '../../src/view/cladoscope.js';
 import type { LabelBox } from '../../src/view/render.js';
+import { fromHierarchy } from '../../src/model/build.js';
 import { generate, type GenNode } from '../fixtures/generators.js';
 import { makeView, onBranch, pointer, settle, useFakeDom, type FakeElement } from './dom.js';
 import { PINNED } from './placement.fixture.js';
@@ -19,18 +20,21 @@ const ancestors = (i: number): number => (tree.parent(i) < 0 ? 0 : 1 + ancestors
 let deep = 0;
 for (let i = 0; i < tree.size; i++) if (ancestors(i) > ancestors(deep)) deep = i;
 const SCENES: Record<string, { opts: Opts; then?: (v: Made) => void }> = {
-  right: { opts: { orientation: 'right' } },
-  down: { opts: { orientation: 'down' } },
-  level: { opts: { orientation: 'down', draw: { upright: true }, label: (i) => `${i}\nline` } },
-  bent: { opts: { bend: 0.5 } },
-  band: { opts: { orientation: 'right', spineWidth: 60 } },
+  // The tree set's places, fixed so nothing gives way (as before the camera set, where they fit).
+  right: { opts: { orientation: 'right', draw: { fit: 'fixed' } } },
+  down: { opts: { orientation: 'down', draw: { fit: 'fixed' } } },
+  level: { opts: { orientation: 'down', draw: { upright: true, fit: 'fixed' }, label: (i) => `${i}\nline` } },
+  bent: { opts: { bend: 0.5, draw: { fit: 'fixed' } } },
+  band: { opts: { orientation: 'right', spineWidth: 60, draw: { fit: 'fixed' } } },
+  // Auto: branch labels with no room beside the line on it, long ones wrapped where there's room across.
+  auto: { opts: { orientation: 'right', label: (i) => (i === 1 || i === 17 ? `fork ${i} with a name too long for its branch` : `n${i}`) } },
   // Over their branches, ending short of their tips, where they fit between the fork and the tip.
   compact: { opts: { orientation: 'right', draw: { fit: 'compact' } } },
   // Labels wider than the room the fit leaves past the tips (half the view), pulled back over their branches.
   edge: { opts: { orientation: 'right', label: (i) => `n${i} ${'x'.repeat(i % 3 ? 70 : 4)}` } },
   // A fork with no branch label shows its trail label beside its branch, halfway along.
   trail: {
-    opts: { orientation: 'right', trails: 1000, draw: { labels: 'tips' } },
+    opts: { orientation: 'right', trails: 1000, draw: { labels: 'tips', fit: 'fixed' } },
     then: ({ view, canvas }) => pointer.move(canvas, onBranch(view, tree.parent(deep))),
   },
 };
@@ -93,5 +97,26 @@ describe('the band label, as the fit gives way', () => {
     // One running off the edge: auto's centred in what shows, on from fixed's.
     const cut = fixed.find((b) => b.x > 0 && x(auto, b.node)! > b.x + 3);
     expect(cut, 'a band label centred in what shows').toBeDefined();
+  });
+});
+
+describe('a tip label, as the fit gives way', () => {
+  // Three tips, each lane a third of the view across: a long name in words, wider than the view.
+  const three = fromHierarchy({ name: 'r', children: [{ name: 'a' }, { name: 'b', children: [{ name: 'b1' }, { name: 'b2' }] }] }, { key: (d) => d.name });
+  const long = 'a name in many words, far too long for the view it is in';
+  async function label(fit: 'auto' | 'fixed') {
+    const { view } = makeView(three, { orientation: 'right', duration: 0, draw: { fit }, label: (i) => (three.key(i) === 'a' ? long : String(three.key(i))) });
+    await settle();
+    (view as unknown as { kick(): void }).kick();
+    vi.advanceTimersByTime(16);
+    return (view as unknown as { labelBoxes: LabelBox[] }).labelBoxes.find((b) => b.node === three.indexOf('a'))!;
+  }
+
+  it('wraps onto lines with auto where its lane has room across, and is cut short on one with fixed', async () => {
+    const auto = await label('auto'), fixed = await label('fixed');
+    expect(auto.y1 - auto.y0).toBeGreaterThan(2 * 13 - 1);
+    expect(fixed.y1 - fixed.y0).toBe(13);
+    // Both inside the 400 px canvas.
+    for (const b of [auto, fixed]) expect(b.x + b.x1).toBeLessThanOrEqual(400);
   });
 });
