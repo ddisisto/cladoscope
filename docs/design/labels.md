@@ -51,9 +51,11 @@ Agreed 2026-11-24. Squash was the first case of a general idea: a label has a pl
 
 **The camera set: how it gives way,** where the wanted place has no room on screen. Inside a node's own lane the only structure is its own line (its children's lanes start where its own ends), so dodging the structure is a choice among a few places, each with its room known from the lane (along to the fork, the canvas's edge or the next mark; across, its sides, and past a tip the clear slots either side, which must survive as how a tip's room across is measured, so a dial's coarse values still show at rest):
 
-- **auto** (the default): past the end, then back along its branch (today's squash), then beside the line on either side, then on the line over its halo; then wrap where there's room across for lines (explicit `\n` always breaks), shorten with an ellipsis from the end (a roll-up cut the same way), and hide where fewer than two letters would show.
-- **compact:** on the line first, saving room.
-- **fixed:** the wanted place only, then shorten and hide, as labels are now without squash.
+- **auto** (the default): past the end, then back along its branch (squash: just far enough to end inside the canvas, no further than the fork, stepping over the focus ring), then beside the line on either side, then on the line over its halo; then wrap where there's room across for lines (explicit `\n` always breaks), shorten with an ellipsis from the end (a roll-up cut the same way), and hide where fewer than two letters would show.
+- **compact:** on the line first, over the branch, ending just short of the tip, where it fits between the fork and the tip; else as auto. Saves room: the fit leaves none past the tips.
+- **fixed:** the wanted place only, then shorten and hide.
+
+**There are no margins of their own:** what was a margin is the room the camera's fit leaves round the tree, and it follows from what's drawn. With auto and fixed the fit leaves room past the tips for the widest shown tip label (in a strip, capped at half the view; a bent view a fixed room all round), so at rest every label is where it wants to be and auto only gives way as the camera moves in; with compact it leaves a small inset. The axis's side has room for its ticks where it's drawn. A natural-sized view's height and how far lanes reach at full reach are measured from the same room.
 
 The title keeps its fallback to another place, as a placement, not a fit.
 
@@ -65,7 +67,7 @@ With branch labels on by default (built: the node's own label unless `branchLabe
 
 ## Options
 
-Draw's *Labels* (built), a fork in the options tree for tips and branches: *Show* (`draw.labels`: both, the default, tips, branches, none), *Upright* and *Roll-up*, the options themselves staying flat under `draw`. To come under it: *Placement* (auto, compact, fixed). Squash then stops being a value of Margins (`margins: 'squash'` goes, margins on or off or a number) and is what auto does where a tip has no room past it. Per-node style is the API's, not an option.
+Draw's *Labels* (built), a fork in the options tree for tips and branches: *Show* (`draw.labels`: both, the default, tips, branches, none), *Upright* and *Roll-up*, the options themselves staying flat under `draw`. To come under it: *Fit* (`draw.fit`: auto, compact, fixed), the camera set; Margins goes, since the room round the tree follows from it (`margins: 'squash'` is auto where a tip has no room past it, margins off compact). Per-node style is the API's, not an option.
 
 ## Build order
 
@@ -73,5 +75,5 @@ Draw's *Labels* (built), a fork in the options tree for tips and branches: *Show
 2. **Upright per view, and explicit line breaks in tip labels** (done)**;** give the page's buttons the button look (lanes outlined, full reach, upright); remove the button path. Every drawn label a click target (done).
 3. **Branch labels on by default,** and the *Labels* group (done: a fork's branch label is its own label unless `branchLabel` gives another; `navList` and the sample page no longer pass that themselves).
 4. **The tree set** (done): `Placement` and `placeAt` (`src/view/place.ts`): along as a fraction of the branch in depth and a gap in em, across on the line, beside it (lower, higher, roomier) with an off in em to the text's middle, or a fraction of the lane's width. Tip labels, roll-ups and the run's end (`TIP`), branch labels (`BRANCH`) and a fork's trail label beside its branch (`BESIDE`) are drawn through it, today's positions its defaults (pinned in `placement.test.ts` within half a pixel); the margins measure the tip's gap from it. A band label still centres in the part of the band on the canvas, which is the camera set's; the full-depth anchor waits for aligned placement.
-5. **The camera set:** auto, compact and fixed as one fallback order over the tree set; squash folds into auto and leaves Margins; the dial's values still showing at rest by clear slots.
+5. **The camera set:** `draw.fit` (auto, compact, fixed) as one fallback order over the tree set, in commits: the option, with the fit's room past the tips following from it and `draw.margins` gone (the demo's margins-off and squash elements compact); the band's centring in what shows as auto's; auto's further places (beside, on the line, wrapped), shortening and hiding; the dial's values still showing at rest by clear slots.
 6. **Per-node style:** the callback (size, weight, and a placement), then length as a trial.
