@@ -24,7 +24,10 @@ const SCENES: Record<string, { opts: Opts; then?: (v: Made) => void }> = {
   level: { opts: { orientation: 'down', draw: { upright: true }, label: (i) => `${i}\nline` } },
   bent: { opts: { bend: 0.5 } },
   band: { opts: { orientation: 'right', spineWidth: 60 } },
-  squash: { opts: { orientation: 'right', draw: { margins: 'squash' } } },
+  // Over their branches, ending short of their tips, where they fit between the fork and the tip.
+  compact: { opts: { orientation: 'right', draw: { fit: 'compact' } } },
+  // Labels wider than the room the fit leaves past the tips (half the view), pulled back over their branches.
+  edge: { opts: { orientation: 'right', label: (i) => `n${i} ${'x'.repeat(i % 3 ? 70 : 4)}` } },
   // A fork with no branch label shows its trail label beside its branch, halfway along.
   trail: {
     opts: { orientation: 'right', trails: 1000, draw: { labels: 'tips' } },

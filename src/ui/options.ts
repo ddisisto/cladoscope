@@ -174,12 +174,12 @@ const DRAW: Spec<DrawOptions> = {
   labels: radio('Show', ['both', 'tips', 'branches', 'none'], 'both'),
   upright: toggle('Upright', false),
   rollUp: toggle('Roll-up', true),
+  fit: radio('Fit', ['auto', 'compact', 'fixed'], 'auto'),
   weight: { label: 'Line weight', control: 'slider', values: [0.5, 0.75, 1, 1.5, 2, 3], tier: byList([1, 2], [0.5, 1.5, 3]), default: 1, format: (v) => `${v}×` },
-  margins: { label: 'Margins', control: 'radio', values: [true, false, 'squash'], default: true, format: (v) => (v === 'squash' ? 'off, squash labels' : v ? 'on' : 'off') },
 };
 
 // Draw's settings that sit together in a fork of their own under it, by group key: its label and members.
-const DRAW_GROUPS: Record<string, [string, (keyof DrawOptions)[]]> = { labels: ['Labels', ['labels', 'upright', 'rollUp']] };
+const DRAW_GROUPS: Record<string, [string, (keyof DrawOptions)[]]> = { labels: ['Labels', ['labels', 'upright', 'rollUp', 'fit']] };
 
 function setting<V extends OptionValue>(key: string, option: string, s: Setting<V>): OptionNode {
   const label = (v: V) => (s.format ? s.format(v) : String(v));

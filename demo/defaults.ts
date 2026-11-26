@@ -12,7 +12,7 @@ export const DEFAULTS: [string, string][] = [
   ['main/lens/leaf', 'main/lens/leaf/1.25'],
   ['main/lens/shape', 'main/lens/shape/smooth'],
   ['main/draw/reach', 'main/draw/reach/tip'],
-  ['main/draw/margins', 'main/draw/margins/false'],
+  ['main/draw/labels/fit', 'main/draw/labels/fit/compact'],
   ['main/appearance/trails', 'main/appearance/trails/1000'],
   ['panel/layout/orientation', 'panel/layout/orientation/right'],
   ['panel/layout/size', 'panel/layout/size/natural'],
@@ -51,7 +51,7 @@ export const DEFAULTS: [string, string][] = [
   ['dial/draw/axis', 'dial/draw/axis/false'],
   ['dial/draw/markers', 'dial/draw/markers/false'],
   ['dial/draw/weight', 'dial/draw/weight/2'],
-  ['dial/draw/margins', 'dial/draw/margins/squash'],
+  ['dial/draw/labels/fit', 'dial/draw/labels/fit/compact'],
   ['dial/appearance/trails', 'dial/appearance/trails/125'],
   ['dataset/leaves', 'dataset/leaves/1000'],
 ];

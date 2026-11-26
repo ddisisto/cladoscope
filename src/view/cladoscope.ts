@@ -48,15 +48,12 @@ const TITLE_ROOM = 16;
 const TITLE_PX = 10.5;
 
 /**
- * Margins around the plot, in CSS pixels, leaving room for the axis and, on
- * their side of a strip, for tip labels reaching `labels` past the tips,
- * unless set.
+ * The room the camera's fit leaves round the plot, in CSS pixels: for the axis and, on their side
+ * of a strip, for tip labels reaching `labels` past the tips; with `fit: 'compact'`, whose labels
+ * sit over their branches, a small inset.
  */
-function margins(o: Orientation, strip: boolean, set: boolean | number | 'squash' = true, labels = 0, axis = true) {
-  if (set !== true) {
-    const m = typeof set === 'number' ? Math.max(0, set) : 8;
-    return { left: m, right: m, top: m, bottom: m };
-  }
+function margins(o: Orientation, strip: boolean, fit: DrawOptions['fit'] = 'auto', labels = 0, axis = true) {
+  if (fit === 'compact') return { left: 8, right: 8, top: 8, bottom: 8 };
   if (!strip) return { left: 72, right: 72, top: 72, bottom: 72 };
   // Without the axis, its side needs no more room than the far side.
   const tips = Math.max(14, labels), ticks = (px: number) => (axis ? px : 14);
@@ -451,7 +448,7 @@ export class Cladoscope<T = unknown> {
     if ('wrap' in next && !!next.wrap !== !!prev.wrap) this.nav.setWrap(!!next.wrap);
     // A new orientation turns the whole picture, and a new anchor changes what the camera means,
     // so start again from fitting everything.
-    const refit = (['orientation', 'depthAxis', 'anchor', 'spineAt', 'root', 'stemScale', 'straight'] as const).some((k) => k in next && next[k] !== prev[k]) || ('draw' in next && (next.draw?.margins !== prev.draw?.margins || tipLabels(next.draw) !== tipLabels(prev.draw) || next.draw?.upright !== prev.draw?.upright || next.draw?.axis !== prev.draw?.axis));
+    const refit = (['orientation', 'depthAxis', 'anchor', 'spineAt', 'root', 'stemScale', 'straight'] as const).some((k) => k in next && next[k] !== prev[k]) || ('draw' in next && (next.draw?.fit !== prev.draw?.fit || tipLabels(next.draw) !== tipLabels(prev.draw) || next.draw?.upright !== prev.draw?.upright || next.draw?.axis !== prev.draw?.axis));
     if (refit) this.atFit = true;
     // The grid spacing only changes the drawing, unless forks snap to it.
     const resnap = this.snapSpacing(prev) !== this.snapSpacing(this.opts);
@@ -598,7 +595,7 @@ export class Cladoscope<T = unknown> {
     if (!full) return undefined;
     const depth = this.sc.depth;
     if (P.bend >= STRIP || !(P.depthScale > 0)) return depth;
-    const o = this.opts.orientation ?? 'down', far = margins(o, true, d?.margins, this.labelReach(), d?.axis !== false)[({ down: 'bottom', up: 'top', right: 'right', left: 'left' } as const)[o]];
+    const o = this.opts.orientation ?? 'down', far = margins(o, true, d?.fit, this.labelReach(), d?.axis !== false)[({ down: 'bottom', up: 'top', right: 'right', left: 'left' } as const)[o]];
     return P.warpV.unmap(P.warpV.map(depth) + Math.max(0, far - 3) / P.depthScale);
   }
 
@@ -1085,12 +1082,12 @@ export class Cladoscope<T = unknown> {
 
   private margins(bend = this.scTo.bend) {
     const strip = bend < STRIP;
-    const m = margins(this.opts.orientation ?? 'down', strip, this.opts.draw?.margins, strip ? this.labelReach() : 0, this.opts.draw?.axis !== false);
+    const m = margins(this.opts.orientation ?? 'down', strip, this.opts.draw?.fit, strip ? this.labelReach() : 0, this.opts.draw?.axis !== false);
     // A title gets a row of its own above the plot.
     if (this.opts.title) m.top += (this.opts.titleSize ?? TITLE_PX) + TITLE_ROOM - TITLE_PX;
     // A stem across starts on the page's gutter, where a title at the top-left does: the root's
     // ring needs no room at the edge.
-    if (strip && (this.opts.draw?.margins === undefined || this.opts.draw.margins === true)) {
+    if (strip && this.opts.draw?.fit !== 'compact') {
       const o = this.opts.orientation ?? 'down';
       if (this.stemLength() > 0) m[o === 'right' ? 'left' : 'right'] = TITLE_INSET;
     }

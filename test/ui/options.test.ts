@@ -49,7 +49,7 @@ describe('options tree', () => {
       midBranch: false, nearest: false, wrap: false, sideways: 'cut', trace: true, ghost: false, activate: false, wheel: 'scroll',
       lens: { depth: 1, leaf: 1, shape: 'clade', centre: 'focus' },
       interest: { volume: -Infinity, fit: false, leaves: Infinity },
-      draw: { lines: 'branches', lanes: 'none', reach: 'full', axis: true, cut: true, markers: true, labels: 'both', upright: false, rollUp: true, weight: 1, margins: true },
+      draw: { lines: 'branches', lanes: 'none', reach: 'full', axis: true, cut: true, markers: true, labels: 'both', upright: false, rollUp: true, fit: 'auto', weight: 1 },
       grid: 0, snap: false, scheme: 'auto', colourClades: true, trails: 0, keyboard: true, keys: 'arrows', pointer: true,
     });
     // An empty memory reads the same.
@@ -58,16 +58,16 @@ describe('options tree', () => {
 
   it('reads chosen leaves, scales distances, and ignores entries that lead nowhere', () => {
     const t = optionsTree('v'), m = new Memory(optionDefaults(t));
-    m.restore([['v/layout/bend', 'v/layout/bend/0.35'], ['v/draw/lines', 'v/draw/lines/gutter'], ['v/grid/grid', 'v/grid/grid/0.1'], ['v/navigation/wrap', 'v/navigation/wrap/true'], ['v/draw/margins', 'v/draw/margins/squash']]);
+    m.restore([['v/layout/bend', 'v/layout/bend/0.35'], ['v/draw/lines', 'v/draw/lines/gutter'], ['v/grid/grid', 'v/grid/grid/0.1'], ['v/navigation/wrap', 'v/navigation/wrap/true'], ['v/draw/labels/fit', 'v/draw/labels/fit/compact'], ['v/draw/margins', 'v/draw/margins/squash']]);
     const o = readOptions(t, m, { depth: 20 });
-    expect([o.bend, o.draw?.lines, o.grid, o.wrap, o.draw?.margins]).toEqual([0.35, 'gutter', 2, true, 'squash']);
+    expect([o.bend, o.draw?.lines, o.grid, o.wrap, o.draw?.fit]).toEqual([0.35, 'gutter', 2, true, 'compact']);
     m.restore([['v/layout/orientation', 'v/draw/lines/none'], ['v/layout/anchor', 'nowhere']]);
     expect([readOptions(t, m).orientation, readOptions(t, m).anchor]).toEqual(['down', 'spine']);
   });
 
   it('turns options back into the entries that choose them, as readOptions reads them', () => {
     const t = optionsTree('v');
-    const look = { bend: 0.35, grid: 2, wrap: true, interest: { volume: -Infinity }, draw: { lines: 'gutter', margins: 'squash' }, lens: { depth: 1.5 } } as const;
+    const look = { bend: 0.35, grid: 2, wrap: true, interest: { volume: -Infinity }, draw: { lines: 'gutter', fit: 'compact' }, lens: { depth: 1.5 } } as const;
     const m = new Memory(optionDefaults(t));
     m.restore(optionEntries(t, look, { depth: 20 }));
     expect(readOptions(t, m, { depth: 20 })).toMatchObject(look);

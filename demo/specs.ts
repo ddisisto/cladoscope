@@ -35,8 +35,8 @@ export const SPECS: Spec[] = [
   // A menu in all but its look (see ui.md, Templates): its changes over Menu.
   overSpec(MENU, 'dial', 'dial', 'Dial'),
   // Buttons at their natural size, still, with nothing but the tree drawn: each in its lane,
-  // outlined, reaching on through the labels (a row has no depth: its labels are all margin,
-  // so the margins stay), the labels level, the row opening downwards.
+  // outlined, reaching on through the labels (a row has no depth: its labels are all past its
+  // tips, so its fit is auto, leaving them room), the labels level, the row opening downwards.
   {
     key: 'buttonRow',
     label: 'Button row',

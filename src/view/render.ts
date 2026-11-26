@@ -1244,8 +1244,9 @@ function placeLabel<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, pl:
     for (const l of lines) w = Math.max(w, c.measureText(l).width);
     return level ? Math.abs(o[0]) * w + Math.abs(o[1]) * h : w;
   };
-  // Squashed labels, before anything is placed, since they may start back over the branch.
-  const squash = !side && !path?.length && s.terminal[i] && sc.draw.margins === 'squash' ? squashed(c, sc, i, v, pt, o, text, extent, byWidth, spot.gap) : null;
+  // Where the fit gives way, before anything is placed, since the label may start back over the branch.
+  const fitMode = sc.draw.fit ?? 'auto';
+  const squash = !side && !path?.length && s.terminal[i] && fitMode !== 'fixed' ? squashed(c, sc, i, v, pt, o, text, extent, byWidth, spot.gap, fitMode === 'compact') : null;
   if (squash === false) return;
   // Where the label's near end sits, outward from the point it hangs from.
   let start = spot.gap;
@@ -1322,14 +1323,16 @@ function clipLabels<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
 const DODGE_PX = 20;
 
 /**
- * Where a tip label starts with `margins: 'squash'`, as an offset along the outward direction
- * from the tip (7 is the usual gap past it), and its text: pulled back over the branch just far
- * enough to end inside the canvas, clipped at the fork above (each line cut short, where the
- * label runs along by its width, `byWidth`), and dodging the focus ring by up to 20 px. `extent`
- * is how far a text reaches along. Null where it fits as usual; false where there's no room for
- * it at all.
+ * Where a tip label starts where its fit gives way (`draw.fit`), as an offset along the outward
+ * direction from the tip (past it by `gap` as usual), and its text. With `compact`, over its own
+ * branch, ending `gap` short of the tip, where it fits between the fork above and the tip.
+ * Otherwise (and auto's way), past the tip where that ends inside the canvas, else pulled back
+ * over the branch just far enough to, clipped at the fork above (each line cut short, where the
+ * label runs along by its width, `byWidth`). Either way it steps over the focus ring if that's
+ * 20 px or less. `extent` is how far a text reaches along. Null where it fits past the tip as
+ * usual; false where there's no room for it at all.
  */
-function squashed<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, v: number, pt: readonly number[], o: readonly number[], text: string, extent: (t: string) => number, byWidth: boolean, gap: number): { start: number; text: string } | null | false {
+function squashed<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, v: number, pt: readonly number[], o: readonly number[], text: string, extent: (t: string) => number, byWidth: boolean, gap: number, compact = false): { start: number; text: string } | null | false {
   const { simplified: s, x, projection: P, nav } = sc;
   // Distance from the tip to the canvas's edge along the outward direction.
   let edge = Infinity;
@@ -1339,25 +1342,32 @@ function squashed<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, v: nu
   }
   edge -= 4;
   const w = extent(text);
-  if (gap + w <= edge) return null;
-  let start = edge - w;
   // The focus ring on this branch: step back over it if that's a short way, else it draws over the label.
-  if (nav.focus === i) {
+  const dodge = (start: number) => {
+    if (nav.focus !== i) return start;
     const f = P.point(x[i]!, nav.focusDistance), back = -Math.hypot(f[0] - pt[0]!, f[1] - pt[1]!);
     const ring = [back - 9, back + 9];
-    if (start < ring[1]! && start + w > ring[0]! && start - (ring[0]! - w) <= DODGE_PX) start = ring[0]! - w;
-  }
-  // No further back than the fork above.
+    return start < ring[1]! && start + w > ring[0]! && start - (ring[0]! - w) <= DODGE_PX ? ring[0]! - w : start;
+  };
+  // How far back the fork above is, less a little: no label starts further back than that.
   const p = s.effParent[i]!;
+  let fork = -Infinity;
   if (p >= 0) {
-    const q = P.point(x[i]!, Math.min(s.y[p]!, v)), fork = -Math.hypot(q[0] - pt[0]!, q[1] - pt[1]!) + 4;
-    if (start < fork) {
-      start = fork;
-      if (!byWidth) return w <= edge - fork + 4 ? { start, text } : false;
-      const lines = text.split('\n').map((l) => fit(c, l, edge - fork));
-      if (lines.some((l) => !l)) return false;
-      text = lines.join('\n');
-    }
+    const q = P.point(x[i]!, Math.min(s.y[p]!, v));
+    fork = -Math.hypot(q[0] - pt[0]!, q[1] - pt[1]!) + 4;
+  }
+  if (compact) {
+    const start = dodge(-gap - w);
+    if (start >= fork) return { start, text };
+  }
+  if (gap + w <= edge) return null;
+  let start = dodge(edge - w);
+  if (start < fork) {
+    start = fork;
+    if (!byWidth) return w <= edge - fork + 4 ? { start, text } : false;
+    const lines = text.split('\n').map((l) => fit(c, l, edge - fork));
+    if (lines.some((l) => !l)) return false;
+    text = lines.join('\n');
   }
   return { start, text };
 }

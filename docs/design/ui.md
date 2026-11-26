@@ -198,7 +198,7 @@ Every input to an element's size and to how much of its tree shows, who owns it,
 | `interest.fit` | view option | Raises the volume until the shown tree fits the room: the leaf axis's extent at `slot` px, measured from the cap for a natural view, else from the box (`fitRoom`). |
 | `interest.leaves` | view option | Raises the volume until about n tips show, whatever the room. |
 | `lens` | view option | Moves levels by the room it gives (`lensGain`), so it changes what shows; it doesn't count in the natural height. |
-| margins | view, measured | The title's row (16 px), how far tip labels reach (the widest shown, capped at half the view), `spineWidth` along the leaf axis. |
+| room round the tree | view, measured | The title's row (16 px), how far tip labels reach (the widest shown, capped at half the view; none with `draw.fit: 'compact'`), `spineWidth` along the leaf axis. |
 | `max-height` | the container's CSS (set by panes or a pop-out) | The cap on a natural view. Read only when the view measures itself (`heightCap`, on `resize()`). |
 | pointer over | input | While the pointer is on a natural view, its box only grows (`sizeBox`): nothing shrinks under the hand. |
 | camera | view | Fits the frame it's given (`atFit`, F, 0): scale only, never size. |
@@ -274,7 +274,7 @@ column  |
 - **Context menu** on any element: see [The context menu](#the-context-menu).
 - **Titles and labels:** section headings are plain HTML for now; elements have titles on their canvases (see One focus): main is titled for the data it shows ("Birth–death · 100 leaves"), which scales to tabs later; the panel for the element it edits; the dataset's menu has its own title. Not yet the dial (its 60 px window has no room beside the value) nor the page controls (the title and the Page row, which are headings themselves).
 - **View chrome** on main: a dim "?" holding the help text, and optionally the hover info in a small box in a corner; the status bar goes.
-- **Margins follow what the labels are:** simple, small controls whose labels are short values (the dial) don't need margins, and squash their labels back over their branches to fit (`margins: 'squash'`); text-oriented ones, where the labels are the content (the panel, the dataset), keep them.
+- **How labels fit follows what they are:** main and the dial fit compact (`draw.fit`), their labels over their branches and the tree filling the view; text-oriented controls, where the labels are the content (the panel, the dataset), fit auto, the camera leaving their labels room past the tips.
 - **Natural size:** each small view takes the height its shown tree needs (item count and label widths; see [geometry](geometry.md#camera)), so sections stack without clipping; the column sets the width.
 - **Pop-outs:** anything that opens out over the base layer (the dial, a section that grows on interaction, a pop-up) is boxed while it's out, so it's clear where it ends, and blends into the page at rest.
 - **Escapes:** Esc and a click outside dismiss a pop-up; Esc steps back a growth level; Ctrl+Shift+Backspace resets the panel; the title brings the column back.

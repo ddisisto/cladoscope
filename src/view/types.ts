@@ -211,7 +211,7 @@ export interface CladoscopeOptions<T> {
    * custom properties on the container (see `cssTheme`).
    */
   theme?: Partial<Theme>;
-  /** What to draw besides the tree: axis, cut line, markers, tip labels, margins. All on by default. */
+  /** What to draw besides the tree: axis, cut line, markers, labels, and how labels fit. */
   draw?: DrawOptions;
   /** Colour the biggest clades. Defaults to true. */
   colourClades?: boolean;
@@ -261,13 +261,16 @@ export interface DrawOptions {
   /** Line widths for branches and the spine, as a multiple of their usual widths. Defaults to 1. */
   weight?: number;
   /**
-   * Room around the plot: true for room to fit the axis and the widest tip label,
-   * false for a small inset, or pixels on every side. `squash` is false, with tip labels
-   * that would run off the canvas pulled back over their own branch, just far enough to fit
-   * (clipped at the fork above, and dodging the focus ring): for controls whose labels are
-   * short values rather than content.
+   * How a tip label gives way where its place past the tip has no room on screen, and so how much
+   * room the camera's fit leaves round the tree. `auto` (the default): past the tip, else pulled
+   * back over its own branch just far enough to end inside the canvas (no further than the fork
+   * above, cut short there, and stepping over the focus ring); the fit leaves room past the tips
+   * for the widest shown label, so at rest every label is past its tip. `compact`: over its branch,
+   * ending just short of the tip, where it fits between the fork and the tip, else as auto; the fit
+   * leaves only a small inset, so the tree fills the view. `fixed`: past the tip only, with room
+   * left for it as auto does.
    */
-  margins?: boolean | number | 'squash';
+  fit?: 'auto' | 'compact' | 'fixed';
 }
 
 export type Direction = 'parent' | 'child' | 'prev' | 'next' | 'root';
