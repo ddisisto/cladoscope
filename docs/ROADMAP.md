@@ -4,7 +4,7 @@ What's next, in order. One line per item, linking to the design docs for detail.
 
 ## Now
 
-The Labels bundle, designed in [labels](design/labels.md): Labels, Buttons dissolve, and the label halves of Library needs for controls and Options tidy, built in the order there: buttons pinned by tests, then dissolved (upright, line breaks, the controls in lanes at full reach, the button path gone); branch labels on by default and Draw's *Labels* fork (*Show*, *Upright*, *Roll-up*). Labels are click targets, and only the Page row keeps lane outlines. Placement's tree set is built (`place.ts`: where a label wants to be, in em and fractions). Next, the camera set: `draw.fit` (auto, compact, fixed: how a label gives way, squash folded into auto), which also replaces `draw.margins`, the room round the tree following from it; then per-node style; labels on forks waits on how the default branch labels look.
+The Labels bundle, designed in [labels](design/labels.md): Labels, Buttons dissolve, and the label halves of Library needs for controls and Options tidy, built in the order there: buttons pinned by tests, then dissolved (upright, line breaks, the controls in lanes at full reach, the button path gone); branch labels on by default and Draw's *Labels* fork (*Show*, *Upright*, *Roll-up*). Labels are click targets, and only the Page row keeps lane outlines. Placement is built in both sets: the tree's (`place.ts`: where a label wants to be, in em and fractions) and the camera's (`draw.fit`: auto, compact, fixed, replacing `draw.margins`). Next, per-node style (the callback: size, weight, a placement; then length as a trial); labels on forks waits on how the default branch labels look.
 
 ## Next
 
