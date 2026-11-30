@@ -8,6 +8,7 @@ import { fromHierarchy } from '../../src/model/build.js';
 import { generate, type GenNode } from '../fixtures/generators.js';
 import { makeView, onBranch, pointer, settle, useFakeDom, type FakeElement } from './dom.js';
 import { PINNED } from './placement.fixture.js';
+import { BRANCH } from '../../src/view/place.js';
 
 beforeEach(useFakeDom);
 
@@ -207,5 +208,27 @@ describe('label sizes from a level', () => {
     expect((await heights({ draw: { labelSize: 'tips' } })).f).toBeCloseTo(11 * (1 + 2.5 / 10.5));
     const h = await heights({ draw: { labelSize: 'level' }, labelLevel: (i) => (menu.key(i) === 'b' || menu.key(i) === 'c' ? 100 : 1), labelStyle: (i) => (menu.key(i) === 'c' ? { size: 1 } : null) });
     expect([h.a, h.b, h.c]).toEqual([13, 13 * (18 / 10.5), 13]);
+  });
+});
+
+describe('a placement from labelStyle', () => {
+  it('hangs a tip label where it says, and a branch label on the side it says', async () => {
+    const tipOf = (bs: LabelBox[], n: number) => bs.find((b) => b.node === n)!;
+    const plain = await boxes(SCENES.right!.opts);
+    // The run's end, and fork 1's branch label, on its roomier, lower side by default.
+    const fork = tipOf(plain, 1);
+    const half = { along: 0.5, gap: 0, across: 'higher', off: 1 } as const;
+    const placed = await boxes({ ...SCENES.right!.opts, labelStyle: (i) => (i === deep ? { placement: half } : i === 1 ? { placement: { ...BRANCH, across: 'higher' } } : null) });
+    const v = makeView(tree, { order: 'insertion', duration: 0, orientation: 'right', label: (i) => `n${i}`, draw: { fit: 'fixed' } });
+    v.view.focusOn(deep);
+    await settle();
+    const lane = v.view.lane(deep)!;
+    // Halfway along the run's end's branch (right: along x), beside it towards higher slots (down), 1 em (11 px) off.
+    const t = tipOf(placed, deep);
+    expect(t.x).toBeCloseTo((lane.start[0] + lane.end[0]) / 2, 0);
+    expect(t.y - lane.start[1]).toBeCloseTo(11, 0);
+    // Fork 1's branch label crosses its line to the other side.
+    const f = tipOf(placed, 1);
+    expect(Math.sign(f.y - v.view.lane(1)!.start[1])).toBe(-Math.sign(fork.y - v.view.lane(1)!.start[1]));
   });
 });

@@ -2,6 +2,7 @@
  * The view's public types: its options and its events (see `Cladoscope`).
  */
 
+import type { Placement } from './place.js';
 import type { Orientation } from '../layout/projection.js';
 import type { InterestOptions } from '../model/interest.js';
 import type { SiblingOrder } from '../model/order.js';
@@ -297,6 +298,12 @@ export interface LabelStyle {
   size?: number;
   /** Font weight, as CSS's (400 normal, 600 the run's end's). */
   weight?: number;
+  /**
+   * Where the label wants to be in its lane, over its kind's usual (see `Placement`): a tip label's
+   * past the tip, a branch label's beside the line just on from the fork. The fit's ways of giving
+   * way (`draw.fit`) are for a tip label past its tip, on its line: elsewhere it stays put.
+   */
+  placement?: Placement;
 }
 
 export type Direction = 'parent' | 'child' | 'prev' | 'next' | 'root';

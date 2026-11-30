@@ -1181,9 +1181,10 @@ export class Cladoscope<T = unknown> {
       };
       // Each label at its own size, its gap past the tip in em with it.
       let px = 0;
-      const gap = TIP.gap * 11;
+      const tipGap = TIP.gap * 11;
       for (const i of s.terminals) {
-        const k = this.styleOf(i)?.size ?? 1, path = this.rollUpPath(s, i);
+        // A label placed back along its branch has no gap past the tip (its extent counted all the same).
+        const st = this.styleOf(i), k = st?.size ?? 1, pl = st?.placement, gap = pl ? (pl.along >= 1 ? pl.gap * 11 : 0) : tipGap, path = this.rollUpPath(s, i);
         if (path?.length) {
           px = Math.max(px, k * (gap + rollUpParts(c, (n) => (label ? label(n, tree) : String(tree.key(n))), (n) => tree.isLeaf(n), i, path).width));
           continue;

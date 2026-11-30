@@ -1004,7 +1004,7 @@ function placeBranchLabel<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: numbe
   } else {
     // Beside the line on the side with room, just on from the fork, its lines stacked away from the
     // line; or on it, centred across.
-    const spot = placeAt(P, x[i]!, lane.v0, lane.v1, onLine ? ON : BRANCH, size, lane.before, lane.after, trail);
+    const spot = placeAt(P, x[i]!, lane.v0, lane.v1, (!trail && sc.labelStyle?.(i)?.placement) || (onLine ? ON : BRANCH), size, lane.before, lane.after, trail);
     const ox = spot.x + spot.out[0] * spot.gap + spot.side[0] * lead, oy = spot.y + spot.out[1] * spot.gap + spot.side[1] * lead;
     c.translate(ox, oy);
     c.rotate(r);
@@ -1298,7 +1298,7 @@ function placeLabel<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, pl:
   // In the node's own style, the context's font put back after.
   const font = c.font, k = styleFont(c, sc, i);
   try {
-    placeStyled(c, sc, i, pl, halo, LABEL_LINE * k);
+    placeStyled(c, sc, i, pl === TIP ? (sc.labelStyle?.(i)?.placement ?? TIP) : pl, halo, LABEL_LINE * k);
   } finally {
     c.font = font;
   }
@@ -1325,7 +1325,7 @@ function placeStyled<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, pl
   };
   // Where the fit gives way, before anything is placed, since the label may start back over the branch.
   const fitMode = sc.draw.fit ?? 'auto';
-  const squash = !side && !path?.length && s.terminal[i] ? squashed(c, sc, i, v, pt, o, text, extent, byWidth, spot.gap, fitMode, lineH) : null;
+  const squash = !side && !path?.length && s.terminal[i] && pl.along === 1 && pl.across === 'on' ? squashed(c, sc, i, v, pt, o, text, extent, byWidth, spot.gap, fitMode, lineH) : null;
   if (squash === false) return;
   // Where the label's near end sits, outward from the point it hangs from.
   let start = spot.gap;

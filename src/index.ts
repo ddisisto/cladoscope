@@ -28,6 +28,8 @@ export { Cladoscope } from './view/cladoscope.js';
 export type { ActivateEvent, ActiveChangeEvent, ChangeEvent, CladoscopeEvents, CladoscopeOptions, Direction, FocusChangeEvent, LabelStyle, HoverEvent, NaturalHeightEvent, ProposalChangeEvent, TitlePressEvent, TitleWheelEvent } from './view/types.js';
 export { laneOf } from './view/lane.js';
 export type { Lane } from './view/lane.js';
+export { BESIDE, BRANCH, ON, TIP } from './view/place.js';
+export type { Placement } from './view/place.js';
 export { cladeSpans, lensGain, lensWarps } from './view/lens.js';
 export type { Lens, LensWarps } from './view/lens.js';
 export { fitAll, fitRegion, projectionFor } from './view/camera.js';
