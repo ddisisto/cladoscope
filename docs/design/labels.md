@@ -29,13 +29,13 @@ Until step 2, buttons were the exception in every column (the only level text, t
 
 ### Per-node style
 
-Controls want a fork's label at a title's size (a group's name in the toolbox), and the diff view per-node colour. Three ways:
+Agreed 2026-11-30. Controls want a fork's label at a title's size (a group's name in the toolbox), data may want labels sized by what they carry, and the diff view per-node colour. The number a size comes from may be the branch length, an aggregate of what's downstream, or a field of its own in the source data, so where it comes from is kept apart from how it becomes a size. Two layers:
 
-- **A callback,** `labelStyle(i)` returning size, weight and colour: explicit, any data.
-- **Length,** as the title's size already follows its element's length: "length is visibility" reaching text, so a longer branch is a louder label, with no new vocabulary.
-- **Both:** length by default, the callback over it.
+- **A callback,** `labelStyle(i)` returning `{ size, weight, placement }`, each optional: explicit, any data, over everything else. Size is a multiple of the label kind's usual size (1 as now), never pixels; gaps are in em, so they follow it. Every place that assumes a fixed size reads the node's: room checks, the room past the tips, clear slots, line height, hit boxes.
+- **A level per node, mapped to size:** a source gives each node a number, read as a level in dB (6 dB per halving) against the median of the shown labels' numbers, so ordinary labels stay at the usual size and only the outliers change; the level maps to size in tiers, each 2^1.5 apart (9 dB), within limits, as the title's size follows an element's length (`titleSize`): a few distinct sizes read as hierarchy where continuous ones read as noise (continuous may be tried later). Sources: `length` (the branch length: controls), `tips` (how many tips below: the first aggregate), or `labelLevel(i)` for anything else (a field in the data, or a field summed down a subtree; a helper for such sums when a dataset wants one). The option `draw.labelSize` (`off`, the default, `length` or `tips`), under Labels, so it can be tried from the editor on data as on controls.
+- **The same scale as the interest cut,** whose levels are 6 dB per halving of length too: text loudness and the cut stay comparable, and a source might one day feed the cut as well as the size. Not wired together now.
 
-Leaning: both, built in that order the other way round: the callback first, small (size and weight), since controls need it now and it's plain; length driving it as a trial once it exists, as the title's size does by tiers.
+Colour per node waits on the diff view.
 
 ### Placement and fitting
 
@@ -67,7 +67,7 @@ With branch labels on by default (built: the node's own label unless `branchLabe
 
 ## Options
 
-Draw's *Labels* (built), a fork in the options tree for tips and branches: *Show* (`draw.labels`: both, the default, tips, branches, none), *Upright* and *Roll-up*, the options themselves staying flat under `draw`. To come under it: *Fit* (`draw.fit`: auto, compact, fixed), the camera set; Margins goes, since the room round the tree follows from it (`margins: 'squash'` is auto where a tip has no room past it, margins off compact). Per-node style is the API's, not an option.
+Draw's *Labels* (built), a fork in the options tree for tips and branches: *Show* (`draw.labels`: both, the default, tips, branches, none), *Upright* and *Roll-up*, the options themselves staying flat under `draw`. *Fit* (`draw.fit`: auto, compact, fixed; built), the camera set; Margins went, since the room round the tree follows from it. To come: *Size* (`draw.labelSize`: off, length, tips). The callbacks (`labelStyle`, `labelLevel`) are the API's.
 
 ## Build order
 
@@ -75,5 +75,5 @@ Draw's *Labels* (built), a fork in the options tree for tips and branches: *Show
 2. **Upright per view, and explicit line breaks in tip labels** (done)**;** give the page's buttons the button look (lanes outlined, full reach, upright); remove the button path. Every drawn label a click target (done).
 3. **Branch labels on by default,** and the *Labels* group (done: a fork's branch label is its own label unless `branchLabel` gives another; `navList` and the sample page no longer pass that themselves).
 4. **The tree set** (done): `Placement` and `placeAt` (`src/view/place.ts`): along as a fraction of the branch in depth and a gap in em, across on the line, beside it (lower, higher, roomier) with an off in em to the text's middle, or a fraction of the lane's width. Tip labels, roll-ups and the run's end (`TIP`), branch labels (`BRANCH`) and a fork's trail label beside its branch (`BESIDE`) are drawn through it, today's positions its defaults (pinned in `placement.test.ts` within half a pixel); the margins measure the tip's gap from it. A band label still centres in the part of the band on the canvas, which is the camera set's; the full-depth anchor waits for aligned placement.
-5. **The camera set** (done): `draw.fit` (auto, compact, fixed) as one fallback order over the tree set, in commits: the option (done), with the fit's room past the tips following from it and `draw.margins` gone (the demo's margins-off and squash elements compact); the band's centring in what shows as auto's and compact's, fixed halfway along the whole (done); auto's further places, shortening and hiding (done: a branch label on its line where neither side has room, compact's first choice; branch labels, and tip labels clipped at the fork, wrapped onto up to three lines where the lane has room across; fixed tips cut short at the canvas's edge; a tip's beside left out, as it gains no room along); auto's further places (beside, on the line, wrapped), shortening and hiding; the dial's values still showing at rest by clear slots (kept as it was).
-6. **Per-node style:** the callback (size, weight, and a placement), then length as a trial.
+5. **The camera set** (done): `draw.fit` (auto, compact, fixed) as one fallback order over the tree set, in commits: the option (done), with the fit's room past the tips following from it and `draw.margins` gone (the demo's margins-off and squash elements compact); the band's centring in what shows as auto's and compact's, fixed halfway along the whole (done); auto's further places, shortening and hiding (done: a branch label on its line where neither side has room, compact's first choice; branch labels, and tip labels clipped at the fork, wrapped onto up to three lines where the lane has room across; fixed tips cut short at the canvas's edge; a tip's beside left out, as it gains no room along); the dial's values still showing at rest by clear slots (kept as it was).
+6. **Per-node style,** in three: (a) `labelStyle` with size and weight, plumbed through everything that assumes a size, pinned unchanged at 1; (b) levels: the `length` and `tips` sources, `labelLevel`, `draw.labelSize`, tried on the controls and main's data; (c) a placement from the callback.
