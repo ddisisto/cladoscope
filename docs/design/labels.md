@@ -64,7 +64,11 @@ The title keeps its fallback to another place, as a placement, not a fit.
 
 ### Labels on forks
 
-With branch labels on by default (built: the node's own label unless `branchLabel` gives another), every fork is named beside its branch, in its lane; a title-sized one is per-node style. Whether a fork also wants a label at the fork itself (above it, where a group's name reads) waits on how that looks.
+With branch labels on by default (built: the node's own label unless `branchLabel` gives another), every fork is named beside its branch, in its lane; a title-sized one is per-node style. Discussed 2026-11-30, open:
+
+- **The ring is the fork's own mark:** it spans the fork, its children's lanes, rather than sitting in any one lane, so what a fork shows differently belongs there, not to a new kind of label. Maybe its size or weight from its level, as labels have (`draw.labelSize`), so a fork's mass shows; ties in with hiding revisited, where folded structure goes into its parent and the parent gains mass.
+- **Text turned per kind:** a rotation option, tips and branches each along (as now), across, or level (`upright`, which it would take in): a branch label across, at the fork's end of its branch (`along: 1`), runs along the fork's bar, spanning the children it names, read as their heading. Placement along plus this may be all a fork's name needs.
+- **Leaning:** try both through `labelStyle` and the option before any fork-specific drawing; if they don't read well, the structure speaks as it is.
 
 ## Options
 
