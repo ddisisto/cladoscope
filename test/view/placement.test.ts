@@ -287,3 +287,23 @@ describe('label sizes from the data', () => {
     expect(all()).toEqual(was);
   });
 });
+
+describe('pointing at a wrapped branch label', () => {
+  it('redraws it wrapped, over itself', async () => {
+    const v = makeView(tree, { ...SCENES.auto!.opts, order: 'insertion', duration: 0, trails: 1000 } as Opts);
+    v.view.focusOn(deep);
+    await settle();
+    const draw = () => {
+      (v.view as unknown as { kick(): void }).kick();
+      vi.advanceTimersByTime(16);
+      return (v.view as unknown as { labelBoxes: LabelBox[] }).labelBoxes.map((b) => ({ ...b }));
+    };
+    // Fork 1's name, wrapped onto two lines beside its branch.
+    const label = draw().find((b) => b.node === 1)!;
+    expect(label.y1 - label.y0).toBeGreaterThan(20);
+    pointer.move(v.canvas, [label.x + 4, label.y]);
+    const both = draw().filter((b) => b.node === 1);
+    expect(both.length).toBe(2);
+    expect(both[1]).toEqual(both[0]);
+  });
+});

@@ -985,10 +985,15 @@ function placeBranchLabel<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: numbe
   const onLine = !inBand && !s.terminal[i] && mode !== 'fixed' && whole >= size + 4 && (mode === 'compact' || beside < size + 4);
   if (!inBand && !trail && !onLine && beside < size + 4) return false;
   let lines: string[];
-  if (inBand || trail) lines = [trail ? str : fit(c, str, along - 8) ?? ''];
+  // The trail's are the label's own lines where it's wrapped, so it lies exactly over it; else whole
+  // on one line, from where the label starts (over a shortened one, or where it has no room).
+  const shown = onLine || beside >= size + 4;
+  if (inBand) lines = [fit(c, str, along - 8) ?? ''];
+  else if (trail && !shown) lines = [str];
   else {
     const most = mode === 'fixed' ? 1 : Math.min(WRAP_LINES, Math.max(1, Math.floor(((onLine ? whole : beside) - 4 - size) / line) + 1));
     lines = wrapped(c, str, along - 8, most);
+    if (trail && lines.length < 2) lines = [str];
   }
   if (!lines[0]) return false;
   const fitted = lines.join(' ');
