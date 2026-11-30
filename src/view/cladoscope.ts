@@ -26,11 +26,12 @@ import { laneAt, laneOf, type Lane } from './lane.js';
 import { TIP } from './place.js';
 import { lensWarps, NO_LENS, type LensWarps } from './lens.js';
 import { blendWarps, composeWarps, logWarp, type Warp } from '../layout/warp.js';
+import { labelSizes } from './labelsize.js';
 import { TITLE_INSET, branchLabels, drawScene, labelAt, labelExtent, oneLine, rollUpParts, tipLabels, type Box, type LabelBox, type Scene } from './render.js';
 import { beforeFirstFork, labelLayout, onTitle, spinePath, stemLength, type LabelContext, type LabelLayout } from './label.js';
 import { Tween } from './tween.js';
 import { backdropColour, resolveTheme, type Theme } from './theme.js';
-import type { ActivateEvent, ActiveChangeEvent, ChangeEvent, CladoscopeEvents, CladoscopeOptions, Direction, DrawOptions, FocusChangeEvent, HoverEvent, NaturalHeightEvent, ProposalChangeEvent, TitlePressEvent, TitleWheelEvent } from './types.js';
+import type { ActivateEvent, ActiveChangeEvent, ChangeEvent, CladoscopeEvents, CladoscopeOptions, Direction, DrawOptions, FocusChangeEvent, HoverEvent, LabelStyle, NaturalHeightEvent, ProposalChangeEvent, TitlePressEvent, TitleWheelEvent } from './types.js';
 
 export type { ActivateEvent, ActiveChangeEvent, ChangeEvent, CladoscopeEvents, CladoscopeOptions, Direction, DrawOptions, FocusChangeEvent, HoverEvent, NaturalHeightEvent, ProposalChangeEvent, TitlePressEvent, TitleWheelEvent } from './types.js';
 
@@ -142,7 +143,9 @@ export class Cladoscope<T = unknown> {
   private readonly textWidths = new Map<string, number>();
   // Every label drawn last frame and its box, for hit-testing.
   private labelBoxes: LabelBox[] = [];
-  private widest: { of: unknown; memory: number; upright: boolean; px: number } = { of: null, memory: 0, upright: false, px: 0 };
+  private widest: { of: unknown; memory: number; upright: boolean; px: number; sized?: Float64Array | null } = { of: null, memory: 0, upright: false, px: 0 };
+  // Label sizes from `draw.labelSize`, for a simplified tree and its source.
+  private levelSizes: { of: unknown; source: unknown; sizes: Float64Array | null } = { of: null, source: null, sizes: null };
   // Counts memory changes, since roll-ups follow the memory.
   private memoryVersion = 0;
   // The buttons the last frame drew, for hit-testing.
@@ -438,7 +441,7 @@ export class Cladoscope<T = unknown> {
     const pinned = this.focusScreen();
     this.opts = { ...prev, ...next };
     if ('theme' in next || 'scheme' in next) this.refreshTheme();
-    else if ('label' in next || 'labelStyle' in next) this.forgetLabels();
+    else if ('label' in next || 'labelStyle' in next || 'labelLevel' in next) this.forgetLabels();
     if (next.duration !== undefined) this.duration = next.duration;
     if ('keyboard' in next) this.canvas.tabIndex = next.keyboard === false ? -1 : 0;
     if (next.sideways && next.sideways !== prev.sideways) this.nav.setSideways(next.sideways);
@@ -448,7 +451,7 @@ export class Cladoscope<T = unknown> {
     if ('wrap' in next && !!next.wrap !== !!prev.wrap) this.nav.setWrap(!!next.wrap);
     // A new orientation turns the whole picture, and a new anchor changes what the camera means,
     // so start again from fitting everything.
-    const refit = (['orientation', 'depthAxis', 'anchor', 'spineAt', 'root', 'stemScale', 'straight'] as const).some((k) => k in next && next[k] !== prev[k]) || ('draw' in next && (next.draw?.fit !== prev.draw?.fit || tipLabels(next.draw) !== tipLabels(prev.draw) || next.draw?.upright !== prev.draw?.upright || next.draw?.axis !== prev.draw?.axis));
+    const refit = (['orientation', 'depthAxis', 'anchor', 'spineAt', 'root', 'stemScale', 'straight'] as const).some((k) => k in next && next[k] !== prev[k]) || ('draw' in next && (next.draw?.fit !== prev.draw?.fit || next.draw?.labelSize !== prev.draw?.labelSize || tipLabels(next.draw) !== tipLabels(prev.draw) || next.draw?.upright !== prev.draw?.upright || next.draw?.axis !== prev.draw?.axis));
     if (refit) this.atFit = true;
     // The grid spacing only changes the drawing, unless forks snap to it.
     const resnap = this.snapSpacing(prev) !== this.snapSpacing(this.opts);
@@ -463,14 +466,14 @@ export class Cladoscope<T = unknown> {
       this.kick();
     }
     // Labels set the margin they reach into.
-    if (('label' in next || 'labelStyle' in next || 'activate' in next || ('title' in next && !!next.title !== !!prev.title)) && this.atFit) this.animateCamera(this.fitAllCamera());
+    if (('label' in next || 'labelStyle' in next || 'labelLevel' in next || 'activate' in next || ('title' in next && !!next.title !== !!prev.title)) && this.atFit) this.animateCamera(this.fitAllCamera());
     if (!this.atFit && pinned && next.bend !== undefined && next.bend !== prev.bend) {
       const now = this.focusScreen()!;
       this.animateCamera({ ...this.camTo, x: this.camTo.x + pinned[0] - now[0], y: this.camTo.y + pinned[1] - now[1] });
     }
     // A new slot is a new room for a fitted cut, and a new natural height.
     if ('slot' in next && next.slot !== prev.slot && this.opts.interest?.fit) this.refit();
-    if ('size' in next || 'slot' in next || 'label' in next || 'labelStyle' in next || 'draw' in next || 'title' in next || 'titleSize' in next) this.sizeBox(true);
+    if ('size' in next || 'slot' in next || 'label' in next || 'labelStyle' in next || 'labelLevel' in next || 'draw' in next || 'title' in next || 'titleSize' in next) this.sizeBox(true);
     this.afterChange();
   }
 
@@ -1165,7 +1168,7 @@ export class Cladoscope<T = unknown> {
     // Nothing to measure until the first cut is made.
     if (!s) return 0;
     const o = this.opts.orientation ?? 'down', vertical = o === 'down' || o === 'up', upright = this.opts.draw?.upright === true;
-    if (this.widest.of !== s || this.widest.memory !== this.memoryVersion || this.widest.upright !== upright) {
+    if (this.widest.of !== s || this.widest.memory !== this.memoryVersion || this.widest.upright !== upright || this.widest.sized !== this.sizes()) {
       const c = this.ctx, tree = this.tree_, label = this.opts.label, seen = this.textWidths;
       // Text measured once is kept; a growing tree's labels shouldn't grow the cache without end.
       if (seen.size > 50_000) seen.clear();
@@ -1178,9 +1181,9 @@ export class Cladoscope<T = unknown> {
       };
       // Each label at its own size, its gap past the tip in em with it.
       let px = 0;
-      const style = this.opts.labelStyle, gap = TIP.gap * 11;
+      const gap = TIP.gap * 11;
       for (const i of s.terminals) {
-        const k = style?.(i, tree)?.size ?? 1, path = this.rollUpPath(s, i);
+        const k = this.styleOf(i)?.size ?? 1, path = this.rollUpPath(s, i);
         if (path?.length) {
           px = Math.max(px, k * (gap + rollUpParts(c, (n) => (label ? label(n, tree) : String(tree.key(n))), (n) => tree.isLeaf(n), i, path).width));
           continue;
@@ -1188,7 +1191,7 @@ export class Cladoscope<T = unknown> {
         px = Math.max(px, k * (gap + labelExtent(label ? label(i, tree) : String(tree.key(i)), measure, upright && vertical)));
       }
       c.restore();
-      this.widest = { of: s, memory: this.memoryVersion, upright, px };
+      this.widest = { of: s, memory: this.memoryVersion, upright, px, sized: this.sizes() };
     }
     // A natural height grows to fit the labels below, up to its cap.
     const across = vertical ? (this.natural() ? this.maxHeight : this.height) : this.width;
@@ -1196,8 +1199,36 @@ export class Cladoscope<T = unknown> {
     return Math.min(this.widest.px + 6, across / 2);
   }
 
+  // Whether any label is styled: by the callback, or sized by a level.
+  private styled(): boolean {
+    return !!this.opts.labelStyle || (this.opts.draw?.labelSize ?? 'off') !== 'off';
+  }
+
+  // Node i's label style: the callback's, over the size from its level.
+  private styleOf(i: number): LabelStyle | null {
+    const st = this.opts.labelStyle?.(i, this.tree_), k = this.sizes()?.[i];
+    if (k === undefined || k === 1 || st?.size !== undefined) return st ?? null;
+    return { ...st, size: k };
+  }
+
+  // Each node's label size from `draw.labelSize`, read against the median of the nodes the cut
+  // shows (the root, the title, aside); null where off.
+  private sizes(): Float64Array | null {
+    const source = this.opts.draw?.labelSize ?? 'off', s = this.simplified_;
+    if (source === 'off' || !s) return null;
+    const key = source === 'level' ? this.opts.labelLevel : source;
+    if (this.levelSizes.of === s && this.levelSizes.source === key) return this.levelSizes.sizes;
+    const tree = this.tree_, level = this.opts.labelLevel, values = new Float64Array(tree.size);
+    for (let i = 0; i < tree.size; i++)
+      values[i] = source === 'length' ? tree.length(i) : source === 'tips' ? tree.leafCount(i) : level ? level(i, tree) : 0;
+    const sizes = labelSizes(values, (i) => i !== s.root && s.navigable(i));
+    this.levelSizes = { of: s, source: key, sizes };
+    return sizes;
+  }
+
   private forgetLabels(): void {
     this.textWidths.clear();
+    this.levelSizes = { of: null, source: null, sizes: null };
     this.widest = { of: null, memory: 0, upright: false, px: 0 };
   }
 
@@ -1450,7 +1481,7 @@ export class Cladoscope<T = unknown> {
       labelBoxes: (this.labelBoxes = []),
       pulse: this.pulse && this.pulse.node < tree.size ? { node: this.pulse.node, t: Math.min(1, (performance.now() - this.pulse.start) / this.duration) } : null,
       label: label ? (i) => label(i, tree) : (i) => String(tree.key(i)),
-      labelStyle: this.opts.labelStyle ? ((style) => (i: number) => style(i, tree))(this.opts.labelStyle) : null,
+      labelStyle: this.styled() ? (i: number) => this.styleOf(i) : null,
       rollUp: this.opts.draw?.rollUp === false ? null : (i) => this.rollUpPath(this.simplified_, i),
       labelRoom: this.labelReach() - 13,
       trail: this.trail.map((e) => ({ node: e.node, alpha: e.left < 0 ? 1 : Math.max(0, 1 - (performance.now() - e.left) / (this.opts.trails || 1)) })),

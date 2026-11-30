@@ -177,3 +177,35 @@ describe('a folded fork’s label', () => {
     expect(folded.map((b) => b.node)).toEqual([]);
   });
 });
+
+describe('label sizes from a level', () => {
+  // A menu of five values at lengths 1, 1, 1, 2^1.5 and 2^-1.5, and a fork of three; each node's tip label's height.
+  type D = { name: string; length?: number; children?: D[] };
+  const menu = fromHierarchy<D>(
+    { name: 'r', children: [{ name: 'a' }, { name: 'b' }, { name: 'c' }, { name: 'long', length: Math.pow(2, 1.5) }, { name: 'short', length: Math.pow(2, -1.5) }, { name: 'f', children: [{ name: 'f1' }, { name: 'f2' }, { name: 'f3' }] }] },
+    { key: (d) => d.name, length: (d) => d.length },
+  );
+  async function heights(opts: Partial<CladoscopeOptions<D>>) {
+    const { view } = makeView(menu, { orientation: 'right', duration: 0, label: (i) => String(menu.key(i)), draw: { fit: 'fixed', ...opts.draw }, ...opts }, { width: 400, height: 400 });
+    await settle();
+    (view as unknown as { kick(): void }).kick();
+    vi.advanceTimersByTime(16);
+    const h: Record<string, number> = {};
+    for (const b of (view as unknown as { labelBoxes: LabelBox[] }).labelBoxes) h[String(menu.key(b.node))] ??= b.y1 - b.y0;
+    return h;
+  }
+  const up = 13 * (1 + 2.5 / 10.5), down = 13 * (1 - 2.5 / 10.5);
+
+  it('sizes by length against the median, a tier each way, and leaves the rest as they were', async () => {
+    const h = await heights({ draw: { labelSize: 'length' } });
+    expect([h.a, h.long, h.short, h.f1]).toEqual([13, up, down, 13]);
+    expect(await heights({})).toMatchObject({ a: 13, long: 13, short: 13 });
+  });
+
+  it('sizes by tips below, and by a level from labelLevel; a size from labelStyle wins', async () => {
+    // The fork of three tips is louder than the single tips (median 1): 9.5 dB, a tier up. Its branch label is 11 px.
+    expect((await heights({ draw: { labelSize: 'tips' } })).f).toBeCloseTo(11 * (1 + 2.5 / 10.5));
+    const h = await heights({ draw: { labelSize: 'level' }, labelLevel: (i) => (menu.key(i) === 'b' || menu.key(i) === 'c' ? 100 : 1), labelStyle: (i) => (menu.key(i) === 'c' ? { size: 1 } : null) });
+    expect([h.a, h.b, h.c]).toEqual([13, 13 * (18 / 10.5), 13]);
+  });
+});

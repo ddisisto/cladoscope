@@ -208,6 +208,11 @@ export interface CladoscopeOptions<T> {
    */
   labelStyle?: (i: number, tree: Tree<T>) => LabelStyle | null | undefined;
   /**
+   * A number per node that sizes its labels with `draw.labelSize: 'level'`: a field of the data,
+   * or one summed down a subtree. Read as `length` is: against the median, in tiers.
+   */
+  labelLevel?: (i: number, tree: Tree<T>) => number;
+  /**
    * Colour scheme for the defaults: `auto` (the default) follows the page's
    * light or dark preference and changes with it.
    */
@@ -277,6 +282,13 @@ export interface DrawOptions {
    * left for it as auto does.
    */
   fit?: 'auto' | 'compact' | 'fixed';
+  /**
+   * What sizes each node's labels, as a level against the median of the shown nodes' (6 dB per
+   * halving), in tiers 2^1.5 apart: `off` (the default), `length` (its branch length; zero, an
+   * action's, keeps the usual size), `tips` (how many tips below it), or `level` (`labelLevel`).
+   * A size from `labelStyle` wins.
+   */
+  labelSize?: 'off' | 'length' | 'tips' | 'level';
 }
 
 /** A node's label's look, over its kind's usual one. */

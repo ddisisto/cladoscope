@@ -133,6 +133,7 @@ const TOP: { [K in keyof Top]-?: (Spec<Top>[K] & { group: Group }) | null } = {
   label: null,
   branchLabel: null,
   labelStyle: null,
+  labelLevel: null,
   title: null,
   titleSize: null,
   stemScale: null,
@@ -176,11 +177,13 @@ const DRAW: Spec<DrawOptions> = {
   upright: toggle('Upright', false),
   rollUp: toggle('Roll-up', true),
   fit: radio('Fit', ['auto', 'compact', 'fixed'], 'auto'),
+  // `level` needs `labelLevel`, code's: not offered.
+  labelSize: radio<NonNullable<DrawOptions['labelSize']>>('Size', ['off', 'length', 'tips'], 'off'),
   weight: { label: 'Line weight', control: 'slider', values: [0.5, 0.75, 1, 1.5, 2, 3], tier: byList([1, 2], [0.5, 1.5, 3]), default: 1, format: (v) => `${v}×` },
 };
 
 // Draw's settings that sit together in a fork of their own under it, by group key: its label and members.
-const DRAW_GROUPS: Record<string, [string, (keyof DrawOptions)[]]> = { labels: ['Labels', ['labels', 'upright', 'rollUp', 'fit']] };
+const DRAW_GROUPS: Record<string, [string, (keyof DrawOptions)[]]> = { labels: ['Labels', ['labels', 'upright', 'rollUp', 'fit', 'labelSize']] };
 
 function setting<V extends OptionValue>(key: string, option: string, s: Setting<V>): OptionNode {
   const label = (v: V) => (s.format ? s.format(v) : String(v));
