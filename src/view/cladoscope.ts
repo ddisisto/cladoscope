@@ -43,6 +43,8 @@ const SLOT_PX = 20;
 /** How near the focus ring, in CSS pixels, a press starts dragging the focus. */
 const FOCUS_GRAB_PX = 14;
 const DEPTH_PX = 40;
+/** How near a line, in CSS pixels, a point is on it: a hit there beats a label drawn over it. */
+const LINE_HIT_PX = 3;
 /** Room a title takes above the plot, in CSS pixels. */
 const TITLE_ROOM = 16;
 /** The title's default size. */
@@ -145,7 +147,7 @@ export class Cladoscope<T = unknown> {
   private labelBoxes: LabelBox[] = [];
   private widest: { of: unknown; memory: number; upright: boolean; px: number; sized?: Float64Array | null } = { of: null, memory: 0, upright: false, px: 0 };
   // Label sizes from `draw.labelSize`, for a simplified tree and its source.
-  private levelSizes: { of: unknown; source: unknown; sizes: Float64Array | null } = { of: null, source: null, sizes: null };
+  private levelSizes: { of: unknown; version: number; source: unknown; sizes: Float64Array | null } = { of: null, version: -1, source: null, sizes: null };
   // Counts memory changes, since roll-ups follow the memory.
   private memoryVersion = 0;
   // The buttons the last frame drew, for hit-testing.
@@ -816,14 +818,21 @@ export class Cladoscope<T = unknown> {
 
   private hitAt(x: number, y: number) {
     if (!this.tree_.size || this.folded_ === true) return null;
-    // A label is its node's target, over whatever is under it, as it's drawn over it.
+    // A label is its node's target, over whatever is under it, at the pointer's depth along its
+    // branch; but a line under the label, within a few pixels, is the line's, with its depth (an
+    // action's label aside: a zero-length leaf has no line of its own beside its fork's).
+    const s = this.simplified_, P = projectionFor(this.shown(), this.currentShape(), this.anchor());
     const labelled = labelAt(this.labelBoxes, x, y);
-    if (labelled >= 0 && labelled < this.tree_.size && this.simplified_.navigable(labelled)) return { node: labelled, at: this.simplified_.y[labelled]! };
+    if (labelled >= 0 && labelled < this.tree_.size && s.navigable(labelled)) {
+      const line = hitTest(s, this.x, P, x, y, LINE_HIT_PX), ep = s.effParent[labelled]!;
+      if (line && !(line.node === ep && this.zeroLength(labelled))) return line;
+      const hi = s.y[labelled]!, lo = ep >= 0 ? s.y[ep]! : hi;
+      return { node: labelled, at: Math.min(hi, Math.max(lo, P.invert(x, y)[1])) };
+    }
     if (beforeFirstFork(this.labelContext(), !!this.opts.nearest, x, y)) return { node: this.simplified_.root, at: this.simplified_.y[this.simplified_.root]! };
     // With lanes drawn, the whole lane is the target; picking the nearest, anywhere is.
     const nearest = this.opts.nearest === true;
     if (nearest || (this.opts.draw?.lanes ?? 'none') !== 'none') {
-      const P = projectionFor(this.shown(), this.currentShape(), this.anchor()), s = this.simplified_;
       const hit = laneAt(s, this.layout_.slotStart, this.sc.width, P, x, y, this.reach(P), nearest);
       // A fork's ring is the fork's, though its children's lanes start under it: else a click on a
       // fork whose children are actions (zero-length, their lanes starting at its depth) runs one.
@@ -834,7 +843,7 @@ export class Cladoscope<T = unknown> {
       }
       return hit;
     }
-    return hitTest(this.simplified_, this.x, projectionFor(this.shown(), this.currentShape(), this.anchor()), x, y, 7);
+    return hitTest(s, this.x, P, x, y, 7);
   }
 
   private setHover(node: number, at = 0): void {
@@ -1212,24 +1221,25 @@ export class Cladoscope<T = unknown> {
     return { ...st, size: k };
   }
 
-  // Each node's label size from `draw.labelSize`, read against the median of the nodes the cut
-  // shows (the root, the title, aside); null where off.
+  // Each node's label size from `draw.labelSize`, read against the median of the whole tree's
+  // (the root, the title, aside); null where off.
   private sizes(): Float64Array | null {
     const source = this.opts.draw?.labelSize ?? 'off', s = this.simplified_;
     if (source === 'off' || !s) return null;
     const key = source === 'level' ? this.opts.labelLevel : source;
-    if (this.levelSizes.of === s && this.levelSizes.source === key) return this.levelSizes.sizes;
+    if (this.levelSizes.of === this.tree_ && this.levelSizes.version === this.tree_.version && this.levelSizes.source === key) return this.levelSizes.sizes;
     const tree = this.tree_, level = this.opts.labelLevel, values = new Float64Array(tree.size);
     for (let i = 0; i < tree.size; i++)
       values[i] = source === 'length' ? tree.length(i) : source === 'tips' ? tree.leafCount(i) : level ? level(i, tree) : 0;
-    const sizes = labelSizes(values, (i) => i !== s.root && s.navigable(i));
-    this.levelSizes = { of: s, source: key, sizes };
+    // Against the whole tree, the data, not what the cut shows: a label keeps its size as the cut moves.
+    const sizes = labelSizes(values, (i) => i !== tree.root);
+    this.levelSizes = { of: tree, version: tree.version, source: key, sizes };
     return sizes;
   }
 
   private forgetLabels(): void {
     this.textWidths.clear();
-    this.levelSizes = { of: null, source: null, sizes: null };
+    this.levelSizes = { of: null, version: -1, source: null, sizes: null };
     this.widest = { of: null, memory: 0, upright: false, px: 0 };
   }
 

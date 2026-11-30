@@ -982,7 +982,7 @@ function placeBranchLabel<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: numbe
   // wrapped at spaces onto as many lines as the room across holds, then shortened, then hidden.
   const mode = sc.draw.fit ?? 'auto', line = (size * LABEL_LINE) / 11, beside = Math.max(lane.before, lane.after), whole = 2 * Math.min(lane.before, lane.after);
   // Never a terminal's: its line is its tip label's (a folded fork's would show its name twice).
-  const onLine = !inBand && !trail && !s.terminal[i] && mode !== 'fixed' && whole >= size + 4 && (mode === 'compact' || beside < size + 4);
+  const onLine = !inBand && !s.terminal[i] && mode !== 'fixed' && whole >= size + 4 && (mode === 'compact' || beside < size + 4);
   if (!inBand && !trail && !onLine && beside < size + 4) return false;
   let lines: string[];
   if (inBand || trail) lines = [trail ? str : fit(c, str, along - 8) ?? ''];
@@ -1004,7 +1004,7 @@ function placeBranchLabel<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: numbe
   } else {
     // Beside the line on the side with room, just on from the fork, its lines stacked away from the
     // line; or on it, centred across.
-    const spot = placeAt(P, x[i]!, lane.v0, lane.v1, (!trail && sc.labelStyle?.(i)?.placement) || (onLine ? ON : BRANCH), size, lane.before, lane.after, trail);
+    const spot = placeAt(P, x[i]!, lane.v0, lane.v1, sc.labelStyle?.(i)?.placement || (onLine ? ON : BRANCH), size, lane.before, lane.after, trail);
     const ox = spot.x + spot.out[0] * spot.gap + spot.side[0] * lead, oy = spot.y + spot.out[1] * spot.gap + spot.side[1] * lead;
     c.translate(ox, oy);
     c.rotate(r);
@@ -1325,13 +1325,20 @@ function placeStyled<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, pl
   };
   // Where the fit gives way, before anything is placed, since the label may start back over the branch.
   const fitMode = sc.draw.fit ?? 'auto';
-  const squash = !side && !path?.length && s.terminal[i] && pl.along === 1 && pl.across === 'on' ? squashed(c, sc, i, v, pt, o, text, extent, byWidth, spot.gap, fitMode, lineH) : null;
+  // A strip's roll-up gives way too, by its whole width, cut short where it starts at the fork.
+  const rolled = path?.length && P.bend < STRIP ? rollUpParts(c, sc.label, (n) => s.tree.isLeaf(n), i, path, Infinity).width : -1;
+  const squash =
+    !side && (!path?.length || rolled >= 0) && s.terminal[i] && pl.along === 1 && pl.across === 'on'
+      ? rolled >= 0
+        ? squashed(c, sc, i, v, pt, o, '', () => rolled, false, spot.gap, fitMode, lineH, true)
+        : squashed(c, sc, i, v, pt, o, text, extent, byWidth, spot.gap, fitMode, lineH)
+      : null;
   if (squash === false) return;
   // Where the label's near end sits, outward from the point it hangs from.
   let start = spot.gap;
   if (squash) {
     start = squash.start;
-    text = squash.text;
+    if (!path?.length) text = squash.text;
   }
   c.save();
   // Every label is haloed, so it reads over whatever it's drawn on; a squashed one thick enough to
@@ -1362,7 +1369,7 @@ function placeStyled<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, pl
   const box = (w: number) => sc.labelBoxes?.push({ node: i, x: ox, y: oy, angle: flip ? a + Math.PI : a, x0: flip ? -w : 0, x1: flip ? 0 : w, y0: -lead - lineH / 2, y1: lead + lineH / 2 });
   if (path?.length) {
     // A strip's labels run along depth, so they have up to the canvas's edge; a bent view's, the margin's width.
-    const edge = P.bend < STRIP ? { right: sc.canvasWidth - pt[0], left: pt[0], down: sc.canvasHeight - pt[1], up: pt[1] }[P.orientation] - spot.gap - 4 : sc.labelRoom;
+    const edge = P.bend < STRIP ? { right: sc.canvasWidth - pt[0], left: pt[0], down: sc.canvasHeight - pt[1], up: pt[1] }[P.orientation] - start - 4 : sc.labelRoom;
     const { parts, width } = rollUpParts(c, sc.label, (n) => s.tree.isLeaf(n), i, path, halo ? Infinity : edge);
     drawRollUp(c, sc, parts, c.textAlign === 'right' ? -width : 0);
     box(width);
@@ -1410,9 +1417,9 @@ const DODGE_PX = 20;
  * enough to, no further than the fork above, there wrapped onto lines where its lane has room
  * across for them, else cut short (where the label runs along by its width, `byWidth`). Either
  * way it steps over the focus ring if that's 20 px or less. `extent` is how far a text reaches
- * along. Null where it fits past the tip as usual; false where there's no room for it at all.
+ * along. A roll-up `shrinks`: from the fork, the caller cuts it to the room left. Null where it fits past the tip as usual; false where there's no room for it at all.
  */
-function squashed<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, v: number, pt: readonly number[], o: readonly number[], text: string, extent: (t: string) => number, byWidth: boolean, gap: number, mode: DrawOptions['fit'] = 'auto', lineH = LABEL_LINE): { start: number; text: string } | null | false {
+function squashed<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, v: number, pt: readonly number[], o: readonly number[], text: string, extent: (t: string) => number, byWidth: boolean, gap: number, mode: DrawOptions['fit'] = 'auto', lineH = LABEL_LINE, shrinks = false): { start: number; text: string } | null | false {
   const { simplified: s, x, projection: P, nav } = sc;
   // Distance from the tip to the canvas's edge along the outward direction.
   let edge = Infinity;
@@ -1449,7 +1456,7 @@ function squashed<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, v: nu
   let start = dodge(edge - w);
   if (start < fork) {
     start = fork;
-    if (!byWidth) return w <= edge - fork + 4 ? { start, text } : false;
+    if (!byWidth) return w <= edge - fork + 4 || shrinks ? { start, text } : false;
     // Wrapped where its lane has room across for more lines, centred on the line; else cut short.
     const lane = text.includes('\n') ? null : laneOf(s, x, sc.slotStart, sc.width, P, i, sc.reach);
     const most = lane ? Math.min(WRAP_LINES, Math.max(1, Math.floor((2 * Math.min(lane.before, lane.after) - lineH) / lineH) + 1)) : 1;

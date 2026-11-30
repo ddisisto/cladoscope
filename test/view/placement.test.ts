@@ -232,3 +232,58 @@ describe('a placement from labelStyle', () => {
     expect(Math.sign(f.y - v.view.lane(1)!.start[1])).toBe(-Math.sign(fork.y - v.view.lane(1)!.start[1]));
   });
 });
+
+describe('pointing at a label', () => {
+  const draw = async (v: Made) => {
+    (v.view as unknown as { kick(): void }).kick();
+    vi.advanceTimersByTime(16);
+    return (v.view as unknown as { labelBoxes: LabelBox[] }).labelBoxes.map((b) => ({ ...b }));
+  };
+  // A box's middle on the canvas.
+  const middle = (b: LabelBox): [number, number] => {
+    const u = (b.x0 + b.x1) / 2, w = (b.y0 + b.y1) / 2, cos = Math.cos(b.angle), sin = Math.sin(b.angle);
+    return [b.x + u * cos - w * sin, b.y + u * sin + w * cos];
+  };
+
+  it('redraws a branch label on its line where it is, compact, not beside it as well', async () => {
+    const v = makeView(tree, { order: 'insertion', duration: 0, orientation: 'right', trails: 1000, label: (i) => `n${i}`, draw: { fit: 'compact' } });
+    v.view.focusOn(deep);
+    await settle();
+    // A fork whose branch label sits on its line.
+    const before = await draw(v), lanes = (i: number) => v.view.lane(i)!;
+    const on = before.find((b) => !tree.isLeaf(b.node) && Math.abs(middle(b)[1] - lanes(b.node).start[1]) < 1)!;
+    expect(on).toBeDefined();
+    pointer.move(v.canvas, middle(on));
+    const after = (await draw(v)).filter((b) => b.node === on.node);
+    // Its label and the trail's over it, in one place.
+    expect(after.length).toBe(2);
+    expect(after[1]!.x).toBeCloseTo(after[0]!.x, 3);
+    expect(after[1]!.y).toBeCloseTo(after[0]!.y, 3);
+  });
+
+  it('lands at the pointer’s depth along the label’s branch, with midBranch', async () => {
+    const v = makeView(tree, { order: 'insertion', duration: 0, orientation: 'right', midBranch: true, label: (i) => `n${i}`, draw: { fit: 'fixed' } });
+    await settle();
+    // Fork 1's branch label, beside its long branch, clicked at its far end.
+    const b = (await draw(v)).find((b) => b.node === 1)!, [, y] = middle(b);
+    pointer.click(v.canvas, [b.x + b.x1 - 1, y]);
+    const fork = tree.parent(1);
+    expect(v.view.focus).toBe(1);
+    // Past where the label starts, short of the node.
+    expect(v.view.navigator.focusDistance).toBeGreaterThan(tree.distance(fork) + 0.1 * tree.length(1));
+    expect(v.view.navigator.focusDistance).toBeLessThan(tree.distance(1));
+  });
+});
+
+describe('label sizes from the data', () => {
+  it('keep a node’s size as the interest cut moves', async () => {
+    const v = makeView(tree, { order: 'insertion', duration: 0, orientation: 'right', interest: { volume: -12 }, label: (i) => `n${i}`, draw: { labelSize: 'length' } });
+    await settle();
+    const size = (i: number) => (v.view as unknown as { styleOf(i: number): { size?: number } | null }).styleOf(i)?.size ?? 1;
+    const all = () => Array.from({ length: tree.size }, (_, i) => size(i));
+    const was = all();
+    v.view.focusOn(deep);
+    await settle();
+    expect(all()).toEqual(was);
+  });
+});

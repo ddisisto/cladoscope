@@ -8,7 +8,8 @@ The Labels bundle, designed in [labels](design/labels.md): Labels, Buttons disso
 
 ## Next
 
-- **A ghost's skewered title:** with the ghost on a control whose title is skewered and rolled up into its value (`Show · all`), the title keeps the live run's value while the ghost points at another, and runs over the ghost's own label; it should roll up the node pointed at instead. Small; with the Labels bundle if it touches the same code, else on its own.
+- **The label pointed at, promoted:** the label under the pointer brought forward as itself (moved and scaled, not drawn again over it), maybe following the pointer along its branch, so it's picked without tracing a line across the screen or panning; with it, a ghost's skewered title (with the ghost on a control whose title is skewered and rolled up into its value, `Show · all`, the title keeps the live run's value while the ghost points at another, and runs over the ghost's own label; it should roll up the node pointed at), which this may cover and simplify. For discussion first.
+- **Hiding, revisited:** how folded structure leaves context of what remains, and folding smoothly into and out of its parents, which gain mass as it goes in, rather than settings changes that feel jarring. Label sizes already read the data, not the cut (`draw.labelSize`). For discussion first.
 - **The editor's tools:** save into a spec (saying how many use it) and save as a new one; reset to defaults; go to parent, spec and page tree; setting a pane's volume and spec. Built once in the `context-menu` branch's history.
 - **Prune here:** main shows the focus's subtree, the focus a temporary root with a stem, and steps back out to the whole ([ui](design/ui.md#the-toolbox)).
 - **A shared ghost:** the pointer on a node in any view shows the ghost in every view of the same memory that has `ghost` on, wherever that node's key is in it, as if pointed at there; read-only, as echoes are.
