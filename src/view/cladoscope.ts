@@ -438,7 +438,7 @@ export class Cladoscope<T = unknown> {
     const pinned = this.focusScreen();
     this.opts = { ...prev, ...next };
     if ('theme' in next || 'scheme' in next) this.refreshTheme();
-    else if ('label' in next) this.forgetLabels();
+    else if ('label' in next || 'labelStyle' in next) this.forgetLabels();
     if (next.duration !== undefined) this.duration = next.duration;
     if ('keyboard' in next) this.canvas.tabIndex = next.keyboard === false ? -1 : 0;
     if (next.sideways && next.sideways !== prev.sideways) this.nav.setSideways(next.sideways);
@@ -463,14 +463,14 @@ export class Cladoscope<T = unknown> {
       this.kick();
     }
     // Labels set the margin they reach into.
-    if (('label' in next || 'activate' in next || ('title' in next && !!next.title !== !!prev.title)) && this.atFit) this.animateCamera(this.fitAllCamera());
+    if (('label' in next || 'labelStyle' in next || 'activate' in next || ('title' in next && !!next.title !== !!prev.title)) && this.atFit) this.animateCamera(this.fitAllCamera());
     if (!this.atFit && pinned && next.bend !== undefined && next.bend !== prev.bend) {
       const now = this.focusScreen()!;
       this.animateCamera({ ...this.camTo, x: this.camTo.x + pinned[0] - now[0], y: this.camTo.y + pinned[1] - now[1] });
     }
     // A new slot is a new room for a fitted cut, and a new natural height.
     if ('slot' in next && next.slot !== prev.slot && this.opts.interest?.fit) this.refit();
-    if ('size' in next || 'slot' in next || 'label' in next || 'draw' in next || 'title' in next || 'titleSize' in next) this.sizeBox(true);
+    if ('size' in next || 'slot' in next || 'label' in next || 'labelStyle' in next || 'draw' in next || 'title' in next || 'titleSize' in next) this.sizeBox(true);
     this.afterChange();
   }
 
@@ -1176,22 +1176,24 @@ export class Cladoscope<T = unknown> {
         if (w === undefined) seen.set(line, (w = c.measureText(line).width));
         return w;
       };
+      // Each label at its own size, its gap past the tip in em with it.
       let px = 0;
+      const style = this.opts.labelStyle, gap = TIP.gap * 11;
       for (const i of s.terminals) {
-        const path = this.rollUpPath(s, i);
+        const k = style?.(i, tree)?.size ?? 1, path = this.rollUpPath(s, i);
         if (path?.length) {
-          px = Math.max(px, rollUpParts(c, (n) => (label ? label(n, tree) : String(tree.key(n))), (n) => tree.isLeaf(n), i, path).width);
+          px = Math.max(px, k * (gap + rollUpParts(c, (n) => (label ? label(n, tree) : String(tree.key(n))), (n) => tree.isLeaf(n), i, path).width));
           continue;
         }
-        px = Math.max(px, labelExtent(label ? label(i, tree) : String(tree.key(i)), measure, upright && vertical));
+        px = Math.max(px, k * (gap + labelExtent(label ? label(i, tree) : String(tree.key(i)), measure, upright && vertical)));
       }
       c.restore();
       this.widest = { of: s, memory: this.memoryVersion, upright, px };
     }
     // A natural height grows to fit the labels below, up to its cap.
     const across = vertical ? (this.natural() ? this.maxHeight : this.height) : this.width;
-    // The tip's gap in the bold 11 px the widest is measured in.
-    return Math.min(TIP.gap * 11 + this.widest.px + 6, across / 2);
+    // Measured in the bold 11 px, its gap included.
+    return Math.min(this.widest.px + 6, across / 2);
   }
 
   private forgetLabels(): void {
@@ -1448,10 +1450,11 @@ export class Cladoscope<T = unknown> {
       labelBoxes: (this.labelBoxes = []),
       pulse: this.pulse && this.pulse.node < tree.size ? { node: this.pulse.node, t: Math.min(1, (performance.now() - this.pulse.start) / this.duration) } : null,
       label: label ? (i) => label(i, tree) : (i) => String(tree.key(i)),
+      labelStyle: this.opts.labelStyle ? ((style) => (i: number) => style(i, tree))(this.opts.labelStyle) : null,
       rollUp: this.opts.draw?.rollUp === false ? null : (i) => this.rollUpPath(this.simplified_, i),
       labelRoom: this.labelReach() - 13,
       trail: this.trail.map((e) => ({ node: e.node, alpha: e.left < 0 ? 1 : Math.max(0, 1 - (performance.now() - e.left) / (this.opts.trails || 1)) })),
-      branchLabel: !branchLabels(this.opts.draw) ? null : branchLabel ? (i) => branchLabel(i, tree) : (i) => (tree.isLeaf(i) ? null : label ? label(i, tree) : String(tree.key(i))),
+      branchLabel: !branchLabels(this.opts.draw) ? null : branchLabel ? (i) => branchLabel(i, tree) : (i) => (this.simplified_.terminal[i] ? null : label ? label(i, tree) : String(tree.key(i))),
       slotStart: this.layout_.slotStart,
       canvasWidth: this.width,
       canvasHeight: this.height,

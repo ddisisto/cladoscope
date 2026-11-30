@@ -124,7 +124,8 @@ export class FakeElement {
   setPointerCapture(): void {}
   getContext() {
     const store: Record<string, unknown> = {
-      measureText: (s: string) => ({ width: s.length * 6 }),
+      // 6 px a letter in the usual sizes (up to 11 px), wider in proportion past them, so a larger label measures larger.
+      measureText: (s: string) => ({ width: s.length * 6 * Math.max(1, +(/(\d+(?:\.\d+)?)px/.exec(String(store.font))?.[1] ?? 11) / 11) }),
       createRadialGradient: () => ({ addColorStop: noop }),
       createLinearGradient: () => ({ addColorStop: noop }),
     };

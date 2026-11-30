@@ -132,6 +132,7 @@ const TOP: { [K in keyof Top]-?: (Spec<Top>[K] & { group: Group }) | null } = {
   memory: null,
   label: null,
   branchLabel: null,
+  labelStyle: null,
   title: null,
   titleSize: null,
   stemScale: null,

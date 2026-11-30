@@ -197,10 +197,16 @@ export interface CladoscopeOptions<T> {
    * Text along a node's branch, in its lane: beside the line from its fork,
    * where the lane is wide enough, clipped at the branch's end. With
    * `spineWidth`, the spine's segments show theirs centred in the band.
-   * Left out, a fork's branch shows its own label (`label`) and a leaf's
+   * Left out, a fork's branch shows its own label (`label`), unless it's folded into a tip (whose
+   * tip label already names it), and a leaf's
    * none; `draw.labels` turns branch labels off.
    */
   branchLabel?: (i: number, tree: Tree<T>) => string | null | undefined;
+  /**
+   * A node's label's style, over its kind's usual look (see `LabelStyle`): for its tip label, its
+   * roll-up and its branch label alike. Null or left out for the usual.
+   */
+  labelStyle?: (i: number, tree: Tree<T>) => LabelStyle | null | undefined;
   /**
    * Colour scheme for the defaults: `auto` (the default) follows the page's
    * light or dark preference and changes with it.
@@ -271,6 +277,14 @@ export interface DrawOptions {
    * left for it as auto does.
    */
   fit?: 'auto' | 'compact' | 'fixed';
+}
+
+/** A node's label's look, over its kind's usual one. */
+export interface LabelStyle {
+  /** Size as a multiple of the kind's usual (1): its gaps, being in em, follow it. */
+  size?: number;
+  /** Font weight, as CSS's (400 normal, 600 the run's end's). */
+  weight?: number;
 }
 
 export type Direction = 'parent' | 'child' | 'prev' | 'next' | 'root';

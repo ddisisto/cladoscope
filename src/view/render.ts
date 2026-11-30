@@ -4,7 +4,7 @@ import type { Projection } from '../layout/projection.js';
 import type { Simplified } from '../model/simplify.js';
 import type { Navigator } from '../nav/navigator.js';
 import type { Frame } from './camera.js';
-import type { DrawOptions } from './types.js';
+import type { DrawOptions, LabelStyle } from './types.js';
 import { BESIDE, BRANCH, ON, placeAt, TIP, type Placement } from './place.js';
 import { depthTicks, gridTicks } from './helpers.js';
 import { laneOf } from './lane.js';
@@ -102,6 +102,8 @@ export interface Scene<T> {
   labelRoom?: number;
   /** Text along a node's branch, or null for none. */
   branchLabel: ((i: number) => string | null | undefined) | null;
+  /** A node's label's style over its kind's usual (see `labelStyle`), or null for none. */
+  labelStyle?: ((i: number) => LabelStyle | null | undefined) | null;
   /** Start of each terminal's slot by display position, and the total width, for the room in each lane. */
   slotStart: Float64Array;
   /** Canvas size in CSS pixels, and the plot area inside it. */
@@ -972,13 +974,15 @@ function placeBranchLabel<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: numbe
     c.font = `600 ${size}px ${th.font}`;
     const w = c.measureText(str).width;
     if (w > along - 8) size = Math.max(9, (size * (along - 8)) / w);
-  } else size = BRANCH_FONT_PX;
-  c.font = `${inBand ? '600 ' : ''}${size}px ${th.font}`;
+  } else size = BRANCH_FONT_PX * labelScale(sc, i);
+  const weight = sc.labelStyle?.(i)?.weight;
+  c.font = `${weight !== undefined ? `${weight} ` : inBand ? '600 ' : ''}${size}px ${th.font}`;
   // Beside the line, on the side with room for it; or (as the fit gives way, and compact's first
   // choice) on the line over a heavier halo, where the lane has room for it either side. Then
   // wrapped at spaces onto as many lines as the room across holds, then shortened, then hidden.
   const mode = sc.draw.fit ?? 'auto', line = (size * LABEL_LINE) / 11, beside = Math.max(lane.before, lane.after), whole = 2 * Math.min(lane.before, lane.after);
-  const onLine = !inBand && !trail && mode !== 'fixed' && whole >= size + 4 && (mode === 'compact' || beside < size + 4);
+  // Never a terminal's: its line is its tip label's (a folded fork's would show its name twice).
+  const onLine = !inBand && !trail && !s.terminal[i] && mode !== 'fixed' && whole >= size + 4 && (mode === 'compact' || beside < size + 4);
   if (!inBand && !trail && !onLine && beside < size + 4) return false;
   let lines: string[];
   if (inBand || trail) lines = [trail ? str : fit(c, str, along - 8) ?? ''];
@@ -1167,9 +1171,9 @@ function labelShown<T>(sc: Scene<T>, i: number, room = labelRoomAt(sc)): boolean
   const s = sc.simplified;
   if (!tipLabels(sc.draw) || !s.terminal[i]) return false;
   if (i === sc.nav.run) return true;
-  const px = room * sc.projection.warpU.slope(sc.x[i]!);
-  if (px >= LABEL_MIN_PX) return true;
-  const need = Math.ceil(LABEL_MIN_PX / px);
+  const px = room * sc.projection.warpU.slope(sc.x[i]!), min = LABEL_MIN_PX * labelScale(sc, i);
+  if (px >= min) return true;
+  const need = Math.ceil(min / px);
   return need <= CLEAR_SLOTS && clearSlots(s, i, need) >= need;
 }
 
@@ -1215,6 +1219,21 @@ function glowText<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, text:
     c.restore();
   }
   c.fillText(text, x, y);
+}
+
+/** Node i's label size, as a multiple of its kind's usual. */
+export const labelScale = <T>(sc: Scene<T>, i: number) => sc.labelStyle?.(i)?.size ?? 1;
+
+// Sets the context's font to node i's label style over the font already set (its kind's usual):
+// its size multiplied, its weight replaced. Returns the size's multiple.
+function styleFont<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number): number {
+  const st = sc.labelStyle?.(i);
+  if (!st || (st.size === undefined && st.weight === undefined)) return 1;
+  const k = st.size ?? 1;
+  let f = String(c.font).replace(/(\d+(?:\.\d+)?)px/, (_, px: string) => `${+px * k}px`);
+  if (st.weight !== undefined) f = `${st.weight} ${f.replace(/^\s*(?:normal|bold|lighter|bolder|\d{3})\s+/, '')}`;
+  c.font = f;
+  return k;
 }
 
 // A context's font size in pixels, from its font.
@@ -1276,6 +1295,17 @@ export function labelExtent(text: string, measure: (line: string) => number, tal
 // branch label of its own), never level. With `halo`, each name is edged in the background
 // colour, so it reads over whatever is under it.
 function placeLabel<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, pl: Placement = TIP, halo = false): void {
+  // In the node's own style, the context's font put back after.
+  const font = c.font, k = styleFont(c, sc, i);
+  try {
+    placeStyled(c, sc, i, pl, halo, LABEL_LINE * k);
+  } finally {
+    c.font = font;
+  }
+}
+
+// placeLabel's work, in the node's style, its lines `lineH` apart.
+function placeStyled<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, pl: Placement, halo: boolean, lineH: number): void {
   const { simplified: s, x, projection: P } = sc;
   const ep = s.effParent[i]!, v1 = s.y[i]!, spot = placeAt(P, x[i]!, ep >= 0 ? s.y[ep]! : v1, v1, pl, fontPx(c));
   const pt: [number, number] = [spot.x, spot.y], o = spot.out, side = spot.towards !== 0, v = ep >= 0 ? s.y[ep]! + (v1 - s.y[ep]!) * pl.along : v1;
@@ -1288,14 +1318,14 @@ function placeLabel<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, pl:
   // its height where it's up or down; only text running along by its width can be cut shorter.
   const byWidth = !level || Math.abs(o[0]) >= Math.abs(o[1]);
   const extent = (t: string) => {
-    const lines = t.split('\n'), h = lines.length * LABEL_LINE;
+    const lines = t.split('\n'), h = lines.length * lineH;
     let w = 0;
     for (const l of lines) w = Math.max(w, c.measureText(l).width);
     return level ? Math.abs(o[0]) * w + Math.abs(o[1]) * h : w;
   };
   // Where the fit gives way, before anything is placed, since the label may start back over the branch.
   const fitMode = sc.draw.fit ?? 'auto';
-  const squash = !side && !path?.length && s.terminal[i] ? squashed(c, sc, i, v, pt, o, text, extent, byWidth, spot.gap, fitMode) : null;
+  const squash = !side && !path?.length && s.terminal[i] ? squashed(c, sc, i, v, pt, o, text, extent, byWidth, spot.gap, fitMode, lineH) : null;
   if (squash === false) return;
   // Where the label's near end sits, outward from the point it hangs from.
   let start = spot.gap;
@@ -1309,16 +1339,16 @@ function placeLabel<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, pl:
   c.strokeStyle = sc.backdrop ?? sc.theme.background;
   c.lineWidth = squash ? 5 : 3;
   c.lineJoin = 'round';
-  const lines = text.split('\n'), lead = ((lines.length - 1) / 2) * LABEL_LINE;
+  const lines = text.split('\n'), lead = ((lines.length - 1) / 2) * lineH;
   if (level) {
     const mid = start + extent(text) / 2;
     c.translate(pt[0] + o[0] * mid, pt[1] + o[1] * mid);
     c.textAlign = 'center';
     const w = widest(c, lines);
-    sc.labelBoxes?.push({ node: i, x: pt[0] + o[0] * mid, y: pt[1] + o[1] * mid, angle: 0, x0: -w / 2, x1: w / 2, y0: -lead - LABEL_LINE / 2, y1: lead + LABEL_LINE / 2 });
+    sc.labelBoxes?.push({ node: i, x: pt[0] + o[0] * mid, y: pt[1] + o[1] * mid, angle: 0, x0: -w / 2, x1: w / 2, y0: -lead - lineH / 2, y1: lead + lineH / 2 });
     lines.forEach((l, k) => {
-      c.strokeText(l, 0, k * LABEL_LINE - lead);
-      glowText(c, sc, i, l, 0, k * LABEL_LINE - lead);
+      c.strokeText(l, 0, k * lineH - lead);
+      glowText(c, sc, i, l, 0, k * lineH - lead);
     });
     c.restore();
     return;
@@ -1329,7 +1359,7 @@ function placeLabel<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, pl:
   c.rotate(flip ? a + Math.PI : a);
   c.textAlign = flip ? 'right' : 'left';
   // Its box, reading from the origin, to the left where flipped.
-  const box = (w: number) => sc.labelBoxes?.push({ node: i, x: ox, y: oy, angle: flip ? a + Math.PI : a, x0: flip ? -w : 0, x1: flip ? 0 : w, y0: -lead - LABEL_LINE / 2, y1: lead + LABEL_LINE / 2 });
+  const box = (w: number) => sc.labelBoxes?.push({ node: i, x: ox, y: oy, angle: flip ? a + Math.PI : a, x0: flip ? -w : 0, x1: flip ? 0 : w, y0: -lead - lineH / 2, y1: lead + lineH / 2 });
   if (path?.length) {
     // A strip's labels run along depth, so they have up to the canvas's edge; a bent view's, the margin's width.
     const edge = P.bend < STRIP ? { right: sc.canvasWidth - pt[0], left: pt[0], down: sc.canvasHeight - pt[1], up: pt[1] }[P.orientation] - spot.gap - 4 : sc.labelRoom;
@@ -1341,8 +1371,8 @@ function placeLabel<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, pl:
   }
   box(widest(c, lines));
   lines.forEach((l, k) => {
-    c.strokeText(l, 0, k * LABEL_LINE - lead);
-    glowText(c, sc, i, l, 0, k * LABEL_LINE - lead);
+    c.strokeText(l, 0, k * lineH - lead);
+    glowText(c, sc, i, l, 0, k * lineH - lead);
   });
   c.restore();
 }
@@ -1382,7 +1412,7 @@ const DODGE_PX = 20;
  * way it steps over the focus ring if that's 20 px or less. `extent` is how far a text reaches
  * along. Null where it fits past the tip as usual; false where there's no room for it at all.
  */
-function squashed<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, v: number, pt: readonly number[], o: readonly number[], text: string, extent: (t: string) => number, byWidth: boolean, gap: number, mode: DrawOptions['fit'] = 'auto'): { start: number; text: string } | null | false {
+function squashed<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, v: number, pt: readonly number[], o: readonly number[], text: string, extent: (t: string) => number, byWidth: boolean, gap: number, mode: DrawOptions['fit'] = 'auto', lineH = LABEL_LINE): { start: number; text: string } | null | false {
   const { simplified: s, x, projection: P, nav } = sc;
   // Distance from the tip to the canvas's edge along the outward direction.
   let edge = Infinity;
@@ -1422,7 +1452,7 @@ function squashed<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, v: nu
     if (!byWidth) return w <= edge - fork + 4 ? { start, text } : false;
     // Wrapped where its lane has room across for more lines, centred on the line; else cut short.
     const lane = text.includes('\n') ? null : laneOf(s, x, sc.slotStart, sc.width, P, i, sc.reach);
-    const most = lane ? Math.min(WRAP_LINES, Math.max(1, Math.floor((2 * Math.min(lane.before, lane.after) - LABEL_LINE) / LABEL_LINE) + 1)) : 1;
+    const most = lane ? Math.min(WRAP_LINES, Math.max(1, Math.floor((2 * Math.min(lane.before, lane.after) - lineH) / lineH) + 1)) : 1;
     const lines = most > 1 ? wrapped(c, text, edge - fork, most) : text.split('\n').map((l) => fit(c, l, edge - fork));
     if (lines.some((l) => !l)) return false;
     text = lines.join('\n');

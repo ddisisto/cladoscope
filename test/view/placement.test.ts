@@ -120,3 +120,60 @@ describe('a tip label, as the fit gives way', () => {
     for (const b of [auto, fixed]) expect(b.x + b.x1).toBeLessThanOrEqual(400);
   });
 });
+
+describe('a label’s own style', () => {
+  // The right scene, one tip and one fork styled; the boxes, the fonts drawn in, and the room left past the tips.
+  async function styled(style?: CladoscopeOptions<GenNode>['labelStyle']) {
+    const fonts = new Map<string, string>();
+    const v = makeView(tree, { order: 'insertion', duration: 0, orientation: 'right', draw: { fit: 'fixed' }, label: (i) => `n${i}`, ...(style ? { labelStyle: style } : {}) });
+    const ctx = (v.view as unknown as { ctx: CanvasRenderingContext2D }).ctx;
+    ctx.fillText = function (this: CanvasRenderingContext2D, t: string) {
+      fonts.set(t, String(this.font));
+    };
+    v.view.focusOn(deep);
+    await settle();
+    (v.view as unknown as { kick(): void }).kick();
+    vi.advanceTimersByTime(16);
+    const bs = (v.view as unknown as { labelBoxes: LabelBox[] }).labelBoxes.map((b) => ({ ...b }));
+    const end = v.view.lane(deep)!.end;
+    return { bs, fonts, end, reach: (v.view as unknown as { labelReach(): number }).labelReach() };
+  }
+
+  it('sizes and weights a node’s labels, its gaps and room with them', async () => {
+    const plain = await styled();
+    // The run's end, which always shows, and the fork with the most room beside its branch.
+    const tip = plain.bs.find((b) => b.node === deep)!, fork = plain.bs.find((b) => b.node === 1)!;
+    const big = await styled((i) => (i === tip.node ? { size: 2, weight: 800 } : i === fork.node ? { size: 1.5 } : null));
+    const at = (bs: LabelBox[], n: number) => bs.find((b) => b.node === n)!;
+    // Twice the tip label: its box, and its gap past the tip, 7 px in em, so 14.
+    const t0 = at(plain.bs, tip.node), t1 = at(big.bs, tip.node);
+    expect([t1.y1 - t1.y0, t1.x1 - t1.x0]).toEqual([26, 2 * (t0.x1 - t0.x0)]);
+    expect(Math.hypot(t0.x - plain.end[0], t0.y - plain.end[1])).toBeCloseTo(7, 1);
+    expect(Math.hypot(t1.x - big.end[0], t1.y - big.end[1])).toBeCloseTo(14, 1);
+    expect(big.fonts.get(`n${tip.node}`)).toMatch(/^800 22px /);
+    expect(plain.fonts.get(`n${tip.node}`)).toMatch(/^600 11px /);
+    // The fork's branch label half again as large.
+    const f1 = at(big.bs, fork.node);
+    expect(f1.y1 - f1.y0).toBe(16.5);
+    expect(big.fonts.get(`n${fork.node}`)).toMatch(/^16\.5px /);
+    // Every other label the same size.
+    for (const b of plain.bs) if (b.node !== tip.node && b.node !== fork.node) expect(at(big.bs, b.node).y1 - at(big.bs, b.node).y0).toBe(b.y1 - b.y0);
+    // Room past the tips for the larger label: twice its own reach, gap and all, and the margin's 6 px.
+    expect(big.reach).toBe(Math.min(2 * (7 + t0.x1 - t0.x0) + 6, 200));
+  });
+});
+
+describe('a folded fork’s label', () => {
+  it('shows once, at its tip, never again on its line as a branch label', async () => {
+    const v = makeView(tree, { order: 'insertion', duration: 0, orientation: 'right', interest: { volume: -12 }, label: (i) => `n${i}` });
+    v.view.focusOn(deep);
+    await settle();
+    (v.view as unknown as { kick(): void }).kick();
+    vi.advanceTimersByTime(16);
+    const bs = (v.view as unknown as { labelBoxes: LabelBox[] }).labelBoxes;
+    const folded = bs.filter((b) => !tree.isLeaf(b.node) && bs.some((o) => o !== b && o.node === b.node));
+    // Some folded forks are labelled at all, so the test reaches them.
+    expect(bs.some((b) => !tree.isLeaf(b.node) && b.y1 - b.y0 === 13)).toBe(true);
+    expect(folded.map((b) => b.node)).toEqual([]);
+  });
+});
