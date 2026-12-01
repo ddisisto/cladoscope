@@ -407,6 +407,7 @@ export class Cladoscope<T = unknown> {
       stemScale: this.opts.stemScale ?? 1,
       turnedScale: DEPTH_PX / this.longestBranch(),
       label: this.opts.label,
+      ghost: settled ? -1 : this.ghostEnd,
     };
   }
 
@@ -1495,6 +1496,9 @@ export class Cladoscope<T = unknown> {
       labelStyle: this.styled() ? (i: number) => this.styleOf(i) : null,
       rollUp: this.opts.draw?.rollUp === false ? null : (i) => this.rollUpPath(this.simplified_, i),
       labelRoom: this.labelReach() - 13,
+      // With the ghost, the label pointed at follows the pointer along its branch.
+      // At the pointer's own depth, not where a click would land (the node, without midBranch).
+      pointed: this.opts.ghost === true && this.active_ && !this.folded_ && this.pointer && this.hover >= 0 && this.hover < tree.size && this.simplified_.navigable(this.hover) ? { node: this.hover, at: projection.invert(this.pointer[0], this.pointer[1])[1] } : null,
       trail: this.trail.map((e) => ({ node: e.node, alpha: e.left < 0 ? 1 : Math.max(0, 1 - (performance.now() - e.left) / (this.opts.trails || 1)) })),
       branchLabel: !branchLabels(this.opts.draw) ? null : branchLabel ? (i) => branchLabel(i, tree) : (i) => (this.simplified_.terminal[i] ? null : label ? label(i, tree) : String(tree.key(i))),
       slotStart: this.layout_.slotStart,

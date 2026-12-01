@@ -8,7 +8,7 @@ Every node owns a lane (see [geometry](geometry.md#lanes)), and every piece of t
 
 ## What's drawn
 
-Eleven kinds of text, each with its own code: tip labels, the run's end label, roll-ups, branch labels, band labels, trails, the title on the stem, at the top-left, skewered and folded, and the axis. Between them:
+Eleven kinds of text, each with its own code: tip labels, the run's end label, roll-ups, branch labels, band labels, trails, the title on the stem, at the top-left, skewered and folded, and the axis; with the ghost, the label pointed at follows the pointer along its branch (see [navigation](navigation.md#ghost-spine)). Between them:
 
 - **Five anchors** (past the tip, the lane's start, the lane's middle, the branch's midpoint, the stem), **three directions** (along depth, across, level with `draw.upright`, for tip labels), **four sizes fixed in code** and one from an option (the title's, from length), **no per-node style**.
 - **Five ways of not fitting:** hiding by clear slots (tips), hiding by lane room with an ellipsis (branches), squashing back over the branch, truncating from the end (roll-ups), falling back to another place (titles).

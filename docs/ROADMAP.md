@@ -8,7 +8,6 @@ The Labels bundle, designed in [labels](design/labels.md): Labels, Buttons disso
 
 ## Next
 
-- **The label pointed at, promoted:** the label under the pointer brought forward as itself (moved and scaled, not drawn again over it), following the pointer along its branch as part of the ghost first (an option already), to see whether it helps or distracts, so it's picked without tracing a line across the screen or panning; with it, a ghost's skewered title (with the ghost on a control whose title is skewered and rolled up into its value, `Show · all`, the title keeps the live run's value while the ghost points at another, and runs over the ghost's own label; it should roll up the node pointed at), which this may cover and simplify. For discussion first.
 - **Forks and turned text** ([labels](design/labels.md#labels-on-forks)): the ring as the fork's mark, maybe sized by its level; a rotation option per kind (along, across, level, taking in `upright`), a branch label across at the fork reading as its children's heading. For discussion first.
 - **Hiding, revisited:** how folded structure leaves context of what remains, and folding smoothly into and out of its parents, which gain mass as it goes in, rather than settings changes that feel jarring. Label sizes already read the data, not the cut (`draw.labelSize`). For discussion first.
 - **The editor's tools:** save into a spec (saying how many use it) and save as a new one; reset to defaults; go to parent, spec and page tree; setting a pane's volume and spec. Built once in the `context-menu` branch's history.

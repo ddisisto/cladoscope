@@ -5,7 +5,7 @@ import type { Simplified } from '../model/simplify.js';
 import type { Navigator } from '../nav/navigator.js';
 import type { Frame } from './camera.js';
 import type { DrawOptions, LabelStyle } from './types.js';
-import { BESIDE, BRANCH, ON, placeAt, TIP, type Placement } from './place.js';
+import { BESIDE, BRANCH, ON, placeAt, sideOf, TIP, type Placement } from './place.js';
 import { depthTicks, gridTicks } from './helpers.js';
 import { laneOf } from './lane.js';
 import { mixColours, type Theme } from './theme.js';
@@ -78,9 +78,10 @@ export interface Scene<T> {
    * The root's stem as drawn: the spine on screen before its first real fork, when it runs across
    * (left to right or back), from the canvas's edge to the fork. The title sits on it when it fits.
    * `skewer`: the spine runs straight from the root (its ring ending at `x0`) to `value` at its tip
-   * (`x1`), and the title rolls up into that label, skewered by the line, round the focus `ring`.
+   * (`x1`), and the title rolls up into that label (node `end`'s: the run's, or the ghost's), skewered
+   * by the line, round the focus `ring`.
    */
-  stem?: { x0: number; x1: number; y: number; gap: number; skewer?: boolean; value?: string; ring?: number } | null;
+  stem?: { x0: number; x1: number; y: number; gap: number; skewer?: boolean; value?: string; end?: number; ring?: number } | null;
   /** Whether the title may fall back to the top-left corner, where it has a row of its own. */
   titleTop?: boolean;
   /** The title's size in CSS pixels. Defaults to 10.5. */
@@ -98,6 +99,11 @@ export interface Scene<T> {
   rollUp?: ((i: number) => readonly number[] | null) | null;
   /** Nodes the pointer has passed, oldest first, and how strongly each label still shows (see `trails`). */
   trail?: readonly { node: number; alpha: number }[];
+  /**
+   * The label pointed at, with the ghost on: drawn on top at the pointer's depth `at` along its
+   * branch, beside the line, rather than in its own place, which stays its target (a box, unpainted).
+   */
+  pointed?: { node: number; at: number } | null;
   /** Pixels a tip label may take past its tip before it's cut short. */
   labelRoom?: number;
   /** Text along a node's branch, or null for none. */
@@ -902,7 +908,14 @@ function drawTree<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
   if (!sc.folded) focusRing?.();
   if (sc.branchLabel) drawBranchLabels(c, sc, sc.branchLabel);
   if (sc.trail?.length) drawTrail(c, sc, sc.trail);
+  if (sc.pointed) drawPointed(c, sc, sc.pointed.node, sc.pointed.at);
 }
+
+// The node whose label a skewered title has rolled up, or -1.
+const rolledInto = <T>(sc: Scene<T>) => (sc.stem?.skewer && sc.title ? (sc.stem.end ?? sc.nav.run) : -1);
+
+// The label pointed at doesn't paint in its own place, where its box stays as its target.
+const unpainted = <T>(sc: Scene<T>, i: number) => sc.pointed?.node === i;
 
 const BRANCH_FONT_PX = 11;
 
@@ -941,8 +954,9 @@ function drawBranchLabels<T>(c: CanvasRenderingContext2D, sc: Scene<T>, text: (i
 }
 
 // Node i's branch label, where its lane has room; or, for the pointer's trail (`trail`), there
-// whatever the room, whole, in ink and haloed, at the alpha already set. Returns whether it drew.
-function placeBranchLabel<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, str: string, trail: boolean): boolean {
+// whatever the room, whole, in ink and haloed, at the alpha already set, or where `pl` puts it
+// (the label pointed at). Returns whether it drew.
+function placeBranchLabel<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, str: string, trail: boolean, pl?: Placement): boolean {
   str = oneLine(str);
   const { simplified: s, x, projection: P, theme: th, nav } = sc;
   const ord = s.ordering;
@@ -989,7 +1003,7 @@ function placeBranchLabel<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: numbe
   // on one line, from where the label starts (over a shortened one, or where it has no room).
   const shown = onLine || beside >= size + 4;
   if (inBand) lines = [fit(c, str, along - 8) ?? ''];
-  else if (trail && !shown) lines = [str];
+  else if (trail && (!shown || pl)) lines = [str];
   else {
     const most = mode === 'fixed' ? 1 : Math.min(WRAP_LINES, Math.max(1, Math.floor(((onLine ? whole : beside) - 4 - size) / line) + 1));
     lines = wrapped(c, str, along - 8, most);
@@ -1009,7 +1023,7 @@ function placeBranchLabel<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: numbe
   } else {
     // Beside the line on the side with room, just on from the fork, its lines stacked away from the
     // line; or on it, centred across.
-    const spot = placeAt(P, x[i]!, lane.v0, lane.v1, sc.labelStyle?.(i)?.placement || (onLine ? ON : BRANCH), size, lane.before, lane.after, trail);
+    const spot = placeAt(P, x[i]!, lane.v0, lane.v1, pl ?? (sc.labelStyle?.(i)?.placement || (onLine ? ON : BRANCH)), size, lane.before, lane.after, trail);
     const ox = spot.x + spot.out[0] * spot.gap + spot.side[0] * lead, oy = spot.y + spot.out[1] * spot.gap + spot.side[1] * lead;
     c.translate(ox, oy);
     c.rotate(r);
@@ -1018,9 +1032,10 @@ function placeBranchLabel<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: numbe
     c.fillStyle = trail ? th.ink : th.muted;
     sc.labelBoxes?.push({ node: i, x: ox, y: oy, angle: r, x0: flip ? -fw : 0, x1: flip ? 0 : fw, y0: -lead - size / 2, y1: lead + size / 2 });
   }
+  if (!trail && unpainted(sc, i)) c.globalAlpha = 0;
   // Every label is haloed, so it reads over whatever it's drawn on; one on the line, thick enough to read over it.
   c.strokeStyle = sc.backdrop ?? th.background;
-  c.lineWidth = onLine ? 5 : 3;
+  c.lineWidth = onLine && !pl ? 5 : 3;
   c.lineJoin = 'round';
   if (inBand) {
     c.strokeText(fitted, 0, 0);
@@ -1346,6 +1361,7 @@ function placeStyled<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, pl
     if (!path?.length) text = squash.text;
   }
   c.save();
+  if (!halo && unpainted(sc, i)) c.globalAlpha = 0;
   // Every label is haloed, so it reads over whatever it's drawn on; a squashed one thick enough to
   // read over the spine's line and its glow.
   c.strokeStyle = sc.backdrop ?? sc.theme.background;
@@ -1477,15 +1493,15 @@ function drawLabels<T>(c: CanvasRenderingContext2D, sc: Scene<T>): void {
   c.save();
   clipLabels(c, sc);
   c.textBaseline = 'middle';
-  const room = labelRoomAt(sc);
+  const room = labelRoomAt(sc), rolled = rolledInto(sc);
   if (room * P.warpU.maxSlope * CLEAR_SLOTS >= LABEL_MIN_PX) {
     c.font = `10.5px ${th.monoFont}`;
     c.fillStyle = th.muted;
-    for (const i of s.terminals) if (i !== nav.run && labelShown(sc, i, room)) placeLabel(c, sc, i);
+    for (const i of s.terminals) if (i !== nav.run && i !== rolled && labelShown(sc, i, room)) placeLabel(c, sc, i);
   }
-  // A skewered title carries the run's value in its own label. On the spine (the focus there), in
-  // its colour; below it, in ink.
-  if (nav.run >= 0 && s.terminal[nav.run] && !(sc.stem?.skewer && sc.title)) {
+  // A skewered title carries the run's value in its own label (or the ghost's, the run's then drawn
+  // as usual). On the spine (the focus there), in its colour; below it, in ink.
+  if (nav.run >= 0 && s.terminal[nav.run] && nav.run !== rolled) {
     c.font = `600 11px ${th.monoFont}`;
     c.fillStyle = nav.run === nav.focus ? th.spine : th.ink;
     placeLabel(c, sc, nav.run);
@@ -1503,8 +1519,8 @@ function drawTrail<T>(c: CanvasRenderingContext2D, sc: Scene<T>, trail: readonly
   for (const { node: i, alpha } of trail) {
     // The root's label is the title, where it is: never run out to the spine's end.
     if (!(i >= 0 && i < t.size) || i === s.root || !s.navigable(i)) continue;
-    // A value rolled into a skewered title is already in its label.
-    if (i === nav.run && sc.stem?.skewer && sc.title) continue;
+    // A value rolled into a skewered title is already in its label; the label pointed at is drawn after.
+    if (i === rolledInto(sc) || i === sc.pointed?.node) continue;
     c.globalAlpha = alpha;
     const ep = s.effParent[i]!;
     if (s.terminal[i] || ep < 0) {
@@ -1521,6 +1537,36 @@ function drawTrail<T>(c: CanvasRenderingContext2D, sc: Scene<T>, trail: readonly
     c.fillStyle = th.ink;
     c.textBaseline = 'middle';
     placeLabel(c, sc, i, BESIDE, true);
+  }
+  c.restore();
+}
+
+/** How far past the pointer the label pointed at starts, in em. */
+const POINTED_GAP = 0.5;
+
+// The label pointed at, with the ghost: brought to the pointer's depth along its branch, beside the
+// line on the side up or left of it, clear of the pointer's arrow (which hangs down and right), so
+// it's read where the pointer is rather than traced along a line from its place; whole, in ink, on
+// top of everything. Its box is left where it was drawn, the target, so it doesn't chase
+// the pointer.
+function drawPointed<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, at: number): void {
+  const { simplified: s, theme: th, nav } = sc, t = s.tree;
+  if (!(i >= 0 && i < t.size) || i === s.root || !s.navigable(i) || i === rolledInto(sc)) return;
+  const ep = s.effParent[i]!, v1 = s.y[i]!, v0 = ep >= 0 ? s.y[ep]! : v1;
+  const along = v1 > v0 ? Math.max(0, Math.min(1, (at - v0) / (v1 - v0))) : 1, v = v0 + (v1 - v0) * along;
+  const lower = sideOf(sc.projection, sc.x[i]!, v, sc.projection.point(sc.x[i]!, v));
+  const pl: Placement = { along, gap: POINTED_GAP, across: lower[0] + lower[1] < 0 ? 'lower' : 'higher', off: BESIDE.off };
+  const bare: Scene<T> = { ...sc, labelBoxes: [] };
+  c.save();
+  c.globalAlpha = 1;
+  c.textBaseline = 'middle';
+  c.textAlign = 'left';
+  const str = s.terminal[i] || ep < 0 ? null : sc.branchLabel?.(i);
+  if (!(str && placeBranchLabel(c, bare, i, str, true, pl))) {
+    const spine = s.terminal[i] && i === nav.run;
+    c.font = spine ? `600 11px ${th.monoFont}` : `10.5px ${th.monoFont}`;
+    c.fillStyle = spine && i === nav.focus ? th.spine : th.ink;
+    placeLabel(c, bare, i, pl, true);
   }
   c.restore();
 }

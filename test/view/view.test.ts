@@ -973,6 +973,19 @@ describe('one focus', () => {
     expect(presses).toEqual([false, true]);
   });
 
+  it('rolls up the value the ghost points at into a skewered title, the run’s drawn in its place', async () => {
+    const fork = fromHierarchy<{ name: string; children?: { name: string }[] }>({ name: 'bend', children: [{ name: 'flat' }, { name: 'circle' }] }, { key: (d) => d.name });
+    const { view, canvas } = makeView(fork, { title: 'Bend', orientation: 'right', ghost: true, label: (i, t) => t.datum(i)!.name });
+    view.focusOn(fork.indexOf('flat'));
+    await settle();
+    view.focusOn(fork.indexOf('bend'));
+    await settle();
+    const stem = () => (view as unknown as { label(): LabelLayout }).label().stem!;
+    expect([stem().skewer, stem().value]).toEqual([true, 'flat']);
+    pointer.move(canvas, onBranch(view, fork.indexOf('circle')));
+    expect([stem().value, stem().end]).toEqual(['circle', fork.indexOf('circle')]);
+  });
+
   it('starts a stem across on the page’s gutter, open or folded, where a title at the top-left starts', async () => {
     const { view } = makeView(tree, { title: 'Tree', orientation: 'right' });
     await settle();

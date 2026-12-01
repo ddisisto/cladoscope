@@ -307,3 +307,30 @@ describe('pointing at a wrapped branch label', () => {
     expect(both[1]).toEqual(both[0]);
   });
 });
+
+describe('the label pointed at, with the ghost', () => {
+  it('follows the pointer along its branch, painted only there, its target left in its place', async () => {
+    const v = makeView(tree, { order: 'insertion', duration: 0, orientation: 'right', ghost: true, label: (i) => `n${i}`, draw: { fit: 'fixed' } });
+    await settle();
+    // Each text painted, from where its label was translated to, and how strongly.
+    const ctx = (v.view as unknown as { ctx: Record<string, unknown> }).ctx;
+    let painted: { text: string; x: number; y: number; alpha: number }[] = [], at = [0, 0];
+    ctx.translate = (x: number, y: number) => (at = [x, y]);
+    ctx.fillText = (text: string) => painted.push({ text, x: at[0]!, y: at[1]!, alpha: ctx.globalAlpha as number });
+    const draw = () => {
+      painted = [];
+      (v.view as unknown as { kick(): void }).kick();
+      vi.advanceTimersByTime(16);
+      return (v.view as unknown as { labelBoxes: LabelBox[] }).labelBoxes.map((b) => ({ ...b }));
+    };
+    // Fork 1's branch label, from its fork; pointed at on its line, most of the way to its node.
+    const box = draw().find((b) => b.node === 1)!, lane = v.view.lane(1)!;
+    const p: [number, number] = [lane.start[0] + 0.8 * (lane.end[0] - lane.start[0]), lane.start[1]];
+    pointer.move(v.canvas, p);
+    const boxes = draw(), shown = painted.filter((t) => t.text === 'n1' && t.alpha !== 0);
+    expect(shown.length).toBe(1);
+    // Just past the pointer, beside the line, not back at the fork.
+    expect(Math.hypot(shown[0]!.x - p[0], shown[0]!.y - p[1])).toBeLessThan(15);
+    expect(boxes.filter((b) => b.node === 1)).toEqual([box]);
+  });
+});

@@ -38,6 +38,8 @@ export interface LabelContext<T> {
   /** Pixels per unit of length for a stem turned to lie under the title. */
   turnedScale: number;
   label?: ((i: number, tree: Tree<T>) => string) | undefined;
+  /** The end of the spine the ghost shows, or -1: a skewered title rolls up its value instead. */
+  ghost?: number;
 }
 
 /** The stem as placed: where the title lies on it (see `Scene.stem`). */
@@ -89,7 +91,7 @@ export function labelLayout<T>(ctx: LabelContext<T>): LabelLayout {
 // Where the title can sit on the spine, when the spine runs across: the root's stem, from its start
 // (or the canvas's edge) to the first fork; or, with no fork between the root and the spine's end
 // and the focus at the root (not yet engaged), skewered by the line from past the root's ring, rolled up
-// into the value's label at the tip.
+// into the value's label at the tip: the ghost's, where it shows one that would be skewered too.
 function placeStem<T>(ctx: LabelContext<T>, length: number): Stem | null {
   const { simplified: s, nav: n, projection: P } = ctx, r = s.root;
   if (r < 0 || r >= ctx.x.length) return null;
@@ -99,13 +101,15 @@ function placeStem<T>(ctx: LabelContext<T>, length: number): Stem | null {
   const clip = (x: number) => Math.max(0, Math.min(ctx.width, x)), gap = ctx.spineGap;
   // Only a spine that runs straight from the root to a value at its tip, as a setting's does: not to
   // an action at the root itself (a zero-length leaf), which leaves the title no room.
-  if (n.focus === r && n.run >= 0 && n.run !== r && s.terminal[n.run] && s.y[n.run]! > s.y[r]! && !spinePath(ctx.tree, r, n.run).some((i) => s.effChildren(i).length > 1)) {
-    const x0 = clip(P.point(u, s.y[r]!)[0]), x1 = P.point(u, s.y[n.run]!)[0];
+  const skewers = (e: number) => e >= 0 && e < ctx.tree.size && e !== r && s.terminal[e] && s.y[e]! > s.y[r]! && !spinePath(ctx.tree, r, e).some((i) => s.effChildren(i).length > 1);
+  if (n.focus === r && skewers(n.run)) {
+    const end = ctx.ghost !== undefined && skewers(ctx.ghost) ? ctx.ghost : n.run;
+    const x0 = clip(P.point(u, s.y[r]!)[0]), x1 = P.point(u, s.y[end]!)[0];
     // On one line: newlines, which break a tip label's lines, read as spaces.
-    const value = (ctx.label ? ctx.label(n.run, ctx.tree) : String(ctx.tree.key(n.run))).replace(/\n/g, ' ');
+    const value = (ctx.label ? ctx.label(end, ctx.tree) : String(ctx.tree.key(end))).replace(/\n/g, ' ');
     // Past the focus ring at the root, and round it wherever it's moved along the root's branch.
     const ring = n.midBranch ? { ring: P.point(u, n.focusDistance)[0] } : {};
-    return { x0: x0 + Math.sign(x1 - x0) * 12, x1, y: ay, gap, skewer: true, value, ...ring };
+    return { x0: x0 + Math.sign(x1 - x0) * 12, x1, y: ay, gap, skewer: true, value, end, ...ring };
   }
   // Only a root with a stem: an unstemmed one takes its context from its container, at the top-left.
   return length ? { x0: clip(P.point(u, -length)[0]), x1: clip(ax), y: ay, gap } : null;
