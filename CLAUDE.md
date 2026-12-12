@@ -11,7 +11,7 @@
 
 ## How we work
 
-- **The remote is `origin`** (private, github.com/ddisisto/cladoscope). Breaking passes go on a branch; on `main`, push after every commit.
+- **The remote is `origin`** (public, github.com/ddisisto/cladoscope). Breaking passes go on a branch; on `main`, push after every commit. Each push to `main` typechecks, tests and publishes the demo (both pages, `npm run build:demo`) to GitHub Pages, https://ddisisto.github.io/cladoscope/ (`.github/workflows/pages.yml`; `demo/vite.config.ts` builds with relative paths).
 - **Small, verified commits**, each with tests where the code is testable: `npm run typecheck` and `npm test` pass before every commit.
 - **Tests are for behaviour that matters and could break:** invariants (no crossings, exact inverses), navigation rules, regressions we've actually hit, and pinning behaviour before a refactor. Coverage is not a goal; don't test what's trivially true or a dependency's own behaviour.
 - **A new test must fail without the change it covers:** run it once with the fix taken out. A test that passes either way (a click that lands on the root anyway) pins nothing.
