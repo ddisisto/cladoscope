@@ -375,7 +375,7 @@ describe('activate', () => {
   it('draws labels upright below a downward row, a natural height making room for their lines', async () => {
     const row = fromHierarchy<N>({ name: 'p', children: [{ name: 'a', length: 0 }, { name: 'b', length: 0 }, { name: 'c', length: 0 }] }, { key: (n) => n.name, length: (n) => n.length ?? 1 });
     const label = (i: number) => `${row.key(i)}\nrun`;
-    const make = (upright: boolean) => makeView(row, { orientation: 'down', order: 'insertion', activate: true, size: 'natural', duration: 0, draw: { axis: false, upright }, label });
+    const make = (upright: boolean) => makeView(row, { orientation: 'down', order: 'insertion', activate: true, size: 'natural', duration: 0, draw: { axis: false, turn: { tips: upright ? 'level' : 'along' } }, label });
     const { host } = make(true);
     await settle();
     // Two lines of 13 px, 7 px out from the tips and 6 px to spare, under the top margin: no depth to show.

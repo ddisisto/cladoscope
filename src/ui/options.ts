@@ -16,7 +16,7 @@
 import { fromHierarchy } from '../model/build.js';
 import type { NodeKey, Tree } from '../model/tree.js';
 import type { Memory } from '../nav/memory.js';
-import type { CladoscopeOptions, DrawOptions } from '../view/types.js';
+import type { CladoscopeOptions, DrawOptions, Turn } from '../view/types.js';
 import type { Lens } from '../view/lens.js';
 import type { InterestOptions } from '../model/interest.js';
 
@@ -174,7 +174,8 @@ const DRAW: Spec<DrawOptions> = {
   cut: toggle('Level line', true),
   markers: toggle('Markers', true),
   labels: radio('Show', ['both', 'tips', 'branches', 'none'], 'both'),
-  upright: toggle('Upright', false),
+  // A pair, in a fork of its own in Labels (TURN).
+  turn: null,
   rollUp: toggle('Roll-up', true),
   fit: radio('Fit', ['auto', 'compact', 'fixed'], 'auto'),
   // `level` needs `labelLevel`, code's: not offered.
@@ -182,8 +183,13 @@ const DRAW: Spec<DrawOptions> = {
   weight: { label: 'Line weight', control: 'slider', values: [0.5, 0.75, 1, 1.5, 2, 3], tier: byList([1, 2], [0.5, 1.5, 3]), default: 1, format: (v) => `${v}×` },
 };
 
-// Draw's settings that sit together in a fork of their own under it, by group key: its label and members.
-const DRAW_GROUPS: Record<string, [string, (keyof DrawOptions)[]]> = { labels: ['Labels', ['labels', 'upright', 'rollUp', 'fit', 'labelSize']] };
+const turn = (label: string) => radio<Turn>(label, ['along', 'across', 'level'], 'along');
+const TURN: Spec<NonNullable<DrawOptions['turn']>> = { tips: turn('Tips'), branches: turn('Branches') };
+
+// Draw's settings that sit together in a fork of their own under it, by group key: its label and
+// members; a member Draw describes as null and listed here is a pair, a fork of its own in the group.
+const DRAW_GROUPS: Record<string, [string, (keyof DrawOptions)[]]> = { labels: ['Labels', ['labels', 'turn', 'rollUp', 'fit', 'labelSize']] };
+const DRAW_PAIRS: Partial<Record<keyof DrawOptions, [string, Record<string, Setting<OptionValue> | null>]>> = { turn: ['Turn', TURN as Record<string, Setting<OptionValue> | null>] };
 
 function setting<V extends OptionValue>(key: string, option: string, s: Setting<V>): OptionNode {
   const label = (v: V) => (s.format ? s.format(v) : String(v));
@@ -213,17 +219,22 @@ export function optionsHierarchy(prefix = 'cladoscope', choice?: SpecChoice): Op
     const kids: OptionNode[] = [];
     if (nested) {
       for (const [name, s] of Object.entries(nested) as [string, Setting<OptionValue> | null][]) {
-        if (!s) continue;
+        const pair = g === 'draw' ? DRAW_PAIRS[name as keyof DrawOptions] : undefined;
+        if (!s && !pair) continue;
         // A member of a group of Draw's: in the group's fork, made where its first member falls.
         const group = g === 'draw' ? Object.entries(DRAW_GROUPS).find(([, [, names]]) => (names as string[]).includes(name)) : undefined;
         if (!group) {
-          kids.push(setting(`${key}/${name}`, `${g}.${name}`, s));
+          if (s) kids.push(setting(`${key}/${name}`, `${g}.${name}`, s));
           continue;
         }
         const [gk, [glabel]] = group, gkey = `${key}/${gk}`;
         let fork = kids.find((k) => k.key === gkey);
         if (!fork) kids.push((fork = { key: gkey, label: glabel, children: [] }));
-        fork.children!.push(setting(`${gkey}/${name}`, `${g}.${name}`, s));
+        if (pair) {
+          const [plabel, spec] = pair, pkey = `${gkey}/${name}`, members: OptionNode[] = [];
+          for (const [m, ms] of Object.entries(spec)) if (ms) members.push(setting(`${pkey}/${m}`, `${g}.${name}.${m}`, ms));
+          fork.children!.push({ key: pkey, label: plabel, children: members });
+        } else if (s) fork.children!.push(setting(`${gkey}/${name}`, `${g}.${name}`, s));
       }
     } else {
       for (const [name, s] of Object.entries(TOP) as [string, (Setting<OptionValue> & { group: Group }) | null][]) if (s && s.group === g) kids.push(setting(`${key}/${name}`, name, s));

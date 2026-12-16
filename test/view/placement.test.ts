@@ -24,7 +24,7 @@ const SCENES: Record<string, { opts: Opts; then?: (v: Made) => void }> = {
   // The tree set's places, fixed so nothing gives way (as before the camera set, where they fit).
   right: { opts: { orientation: 'right', draw: { fit: 'fixed' } } },
   down: { opts: { orientation: 'down', draw: { fit: 'fixed' } } },
-  level: { opts: { orientation: 'down', draw: { upright: true, fit: 'fixed' }, label: (i) => `${i}\nline` } },
+  level: { opts: { orientation: 'down', draw: { turn: { tips: 'level' }, fit: 'fixed' }, label: (i) => `${i}\nline` } },
   bent: { opts: { bend: 0.5, draw: { fit: 'fixed' } } },
   band: { opts: { orientation: 'right', spineWidth: 60, draw: { fit: 'fixed' } } },
   // Auto: branch labels with no room beside the line on it, long ones wrapped where there's room across.
@@ -332,5 +332,46 @@ describe('the label pointed at, with the ghost', () => {
     // Just past the pointer, beside the line, not back at the fork.
     expect(Math.hypot(shown[0]!.x - p[0], shown[0]!.y - p[1])).toBeLessThan(15);
     expect(boxes.filter((b) => b.node === 1)).toEqual([box]);
+  });
+});
+
+describe('turned labels', () => {
+  async function drawn(opts: Opts) {
+    const v = makeView(tree, { order: 'insertion', duration: 0, label: (i) => `n${i}`, ...opts });
+    v.view.focusOn(deep);
+    await settle();
+    (v.view as unknown as { kick(): void }).kick();
+    vi.advanceTimersByTime(16);
+    return { v, bs: (v.view as unknown as { labelBoxes: LabelBox[] }).labelBoxes.map((b) => ({ ...b })) };
+  }
+
+  it('puts a branch label across, just before its children’s bar and centred on it, a heading over them', async () => {
+    const { v, bs } = await drawn({ orientation: 'down', draw: { turn: { branches: 'across' } } });
+    const forks = bs.filter((b) => !tree.isLeaf(b.node) && Math.abs(b.angle) < 1e-9);
+    expect(forks.length).toBeGreaterThan(2);
+    for (const b of forks) {
+      const bar = v.view.lane(b.node)!.end[1], xs = tree.children(b.node).map((k) => v.view.lane(k)!.start[0]);
+      // Above the bar, ending the gap short of it, and over the span of its children.
+      expect(bar - (b.y + b.y1)).toBeCloseTo(4, 6);
+      expect(b.x).toBeGreaterThanOrEqual(Math.min(...xs) - 1e-6);
+      expect(b.x).toBeLessThanOrEqual(Math.max(...xs) + 1e-6);
+    }
+  });
+
+  it('turns tip labels across their branches, standing past the tip, centred on the line', async () => {
+    const row = fromHierarchy<{ name: string; children?: { name: string }[] }>({ name: 'r', children: ['a', 'b', 'c', 'd'].map((name) => ({ name })) }, { key: (d) => d.name });
+    const { view } = makeView(row, { orientation: 'right', duration: 0, label: (i) => String(row.key(i)), draw: { turn: { tips: 'across' }, fit: 'fixed' } }, { width: 400, height: 400 });
+    await settle();
+    (view as unknown as { kick(): void }).kick();
+    vi.advanceTimersByTime(16);
+    const tips = (view as unknown as { labelBoxes: LabelBox[] }).labelBoxes.filter((b) => row.isLeaf(b.node));
+    expect(tips.length).toBe(4);
+    for (const b of tips) {
+      const end = view.lane(b.node)!.end;
+      expect(b.angle).toBeCloseTo(Math.PI / 2, 9);
+      // Centred on the line, the text's height past the tip after its gap.
+      expect(b.y).toBeCloseTo(end[1], 6);
+      expect(b.x - end[0]).toBeGreaterThan(7);
+    }
   });
 });

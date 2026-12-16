@@ -261,10 +261,15 @@ export interface DrawOptions {
    */
   labels?: 'both' | 'tips' | 'branches' | 'none';
   /**
-   * Tip labels level whatever the orientation, centred on the line past the tip, rather than
-   * reading along depth: for a row of labels opening downwards (a row of buttons). Off by default.
+   * Which way labels read, tips' and branches' each: `along` their branch (the default), `across`
+   * it, or `level` whatever the orientation. A tip label turned is centred on its line past the
+   * tip (level: for a row of buttons opening downwards). A branch label turned across sits at its
+   * node's end of the branch, just before its children's bar, centred in its lane and reading
+   * along the bar, a heading over the children it names, back along its branch where the lane has
+   * no room across for it; level, it does that where its branch runs up or down the screen, and
+   * reads along it where it runs across.
    */
-  upright?: boolean;
+  turn?: { tips?: Turn; branches?: Turn };
   /**
    * A folded fork's tip label runs on down the path to its remembered end: `Camera ∘ anchor • still`,
    * a ring before a fork, a dot before a leaf. Defaults to true.
@@ -291,6 +296,9 @@ export interface DrawOptions {
    */
   labelSize?: 'off' | 'length' | 'tips' | 'level';
 }
+
+/** Which way a kind of label reads (see `DrawOptions.turn`). */
+export type Turn = 'along' | 'across' | 'level';
 
 /** A node's label's look, over its kind's usual one. */
 export interface LabelStyle {

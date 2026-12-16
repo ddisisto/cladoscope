@@ -7,7 +7,7 @@ import type { Frame } from './camera.js';
 import type { DrawOptions, LabelStyle } from './types.js';
 import { BESIDE, BRANCH, ON, placeAt, sideOf, TIP, type Placement } from './place.js';
 import { depthTicks, gridTicks } from './helpers.js';
-import { laneOf } from './lane.js';
+import { laneOf, type Lane } from './lane.js';
 import { mixColours, type Theme } from './theme.js';
 
 /** Decibels below the volume over which a folded fork's haze fades to faint. */
@@ -991,6 +991,14 @@ function placeBranchLabel<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: numbe
   } else size = BRANCH_FONT_PX * labelScale(sc, i);
   const weight = sc.labelStyle?.(i)?.weight;
   c.font = `${weight !== undefined ? `${weight} ` : inBand ? '600 ' : ''}${size}px ${th.font}`;
+  // Turned (see `draw.turn`): across its branch, or level where the branch runs up or down the
+  // screen; back along it where the lane has no room across. A placement given (the label pointed
+  // at) reads along.
+  const turn = sc.draw.turn?.branches ?? 'along';
+  if (!inBand && !pl && (turn === 'across' || (turn === 'level' && Math.abs(dx) < Math.abs(dy)))) {
+    const drew = placeAcross(c, sc, i, str, lane, size, trail, turn === 'level' ? 0 : readable(angle + Math.PI / 2));
+    if (drew) return true;
+  }
   // Beside the line, on the side with room for it; or (as the fit gives way, and compact's first
   // choice) on the line over a heavier halo, where the lane has room for it either side. Then
   // wrapped at spaces onto as many lines as the room across holds, then shortened, then hidden.
@@ -1049,6 +1057,51 @@ function placeBranchLabel<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: numbe
   return true;
 }
 
+
+// Node i's branch label turned to read at angle `ta`: at its node's end of the branch, just before
+// its children's bar, centred on the bar (kept inside its lane), a heading over them; wrapped onto
+// as many lines as the branch has room along for (one with `fixed`), shortened to the lane's room
+// across. False where the lane has no room for it (the caller reads it along instead). A trail's
+// lies over it.
+function placeAcross<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, str: string, lane: Lane, size: number, trail: boolean, ta: number): boolean {
+  const { simplified: s, x, projection: P, theme: th } = sc;
+  // The lane's edges where the bar runs, and the bar's middle (its own line, for a terminal's).
+  const e0 = P.point(lane.u0, lane.v1), e1 = P.point(lane.u1, lane.v1), wide = Math.hypot(e1[0] - e0[0], e1[1] - e0[1]);
+  const kids = s.effChildren(i);
+  let lo = x[i]!, hi = x[i]!;
+  for (const k of kids) (lo = Math.min(lo, x[k]!)), (hi = Math.max(hi, x[k]!));
+  const line = (size * LABEL_LINE) / 11, gap = BRANCH.gap * size, room = Math.min(wide, lane.before + lane.after) - 8;
+  const most = (sc.draw.fit ?? 'auto') === 'fixed' ? 1 : Math.min(WRAP_LINES, Math.floor((lane.along - gap - 4 - size) / line) + 1);
+  if (most < 1) return false;
+  const lines = wrapped(c, str, room, most);
+  if (!lines[0]) return false;
+  const fw = widest(c, lines), lead = ((lines.length - 1) / 2) * line;
+  // The bar's middle, as a fraction across the lane's edges there, held so the text stays inside.
+  const mid = P.point((lo + hi) / 2, lane.v1), dx = e1[0] - e0[0], dy = e1[1] - e0[1];
+  let t = wide > 0 ? ((mid[0] - e0[0]) * dx + (mid[1] - e0[1]) * dy) / (wide * wide) : 0.5;
+  const half = (fw / 2 + 4) / Math.max(wide, 1e-9);
+  t = half >= 0.5 ? 0.5 : Math.max(half, Math.min(1 - half, t));
+  // Back from the bar by the gap and half the text's height, so it ends the gap short of it.
+  const out = P.outward(x[i]!), back = gap + lead + size / 2, ox = e0[0] + dx * t - out[0] * back, oy = e0[1] + dy * t - out[1] * back;
+  sc.labelBoxes?.push({ node: i, x: ox, y: oy, angle: ta, x0: -fw / 2, x1: fw / 2, y0: -lead - size / 2, y1: lead + size / 2 });
+  c.save();
+  if (!trail && unpainted(sc, i)) c.globalAlpha = 0;
+  c.translate(ox, oy);
+  c.rotate(ta);
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillStyle = trail ? th.ink : th.muted;
+  // Haloed thick enough to read over its own branch, which runs into it.
+  c.strokeStyle = sc.backdrop ?? th.background;
+  c.lineWidth = 5;
+  c.lineJoin = 'round';
+  lines.forEach((l, k) => {
+    c.strokeText(l, 0, k * line - lead);
+    c.fillText(l, 0, k * line - lead);
+  });
+  c.restore();
+  return true;
+}
 
 /** The most lines a label is wrapped onto where it gives way. */
 const WRAP_LINES = 3;
@@ -1309,8 +1362,8 @@ export function labelExtent(text: string, measure: (line: string) => number, tal
 }
 
 // Draws node i's label where `pl` puts it in its lane (see place.ts): past its tip by default,
-// reading outward from the line and kept upright, or with `draw.upright` level whatever the
-// orientation, centred across the line, so a row of labels opening downwards reads across; its
+// reading outward from the line and kept upright, or turned by `draw.turn.tips`, level whatever the
+// orientation or square to the branch, centred on the line (a row of buttons opening downwards); its
 // lines broken at newlines, stacked across the line. Beside the line (a fork's trail label with no
 // branch label of its own), never level. With `halo`, each name is edged in the background
 // colour, so it reads over whatever is under it.
@@ -1333,15 +1386,17 @@ function placeStyled<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, pl
   const a = Math.atan2(o[1], o[0]);
   const path = s.terminal[i] ? sc.rollUp?.(i) : null;
   let text = s.terminal[i] ? sc.label(i) : oneLine(sc.branchLabel?.(i) ?? sc.label(i));
-  const level = !side && !path?.length && sc.draw.upright === true;
-  // Level text runs along the outward direction by its width where that's across the screen, by
-  // its height where it's up or down; only text running along by its width can be cut shorter.
-  const byWidth = !level || Math.abs(o[0]) >= Math.abs(o[1]);
+  // Turned (see `draw.turn`): read level, or square to the branch, kept reading left to right.
+  const turn = sc.draw.turn?.tips ?? 'along', turned = !side && !path?.length && turn !== 'along';
+  const ta = turn === 'level' ? 0 : readable(a + Math.PI / 2), tc = Math.abs(Math.cos(ta - a)), ts = Math.abs(Math.sin(ta - a));
+  // Turned text runs along the outward direction by its width as far as it reads along it, by its
+  // height as far as it reads across; only text running along by its width can be cut shorter.
+  const byWidth = !turned || tc >= ts;
   const extent = (t: string) => {
     const lines = t.split('\n'), h = lines.length * lineH;
     let w = 0;
     for (const l of lines) w = Math.max(w, c.measureText(l).width);
-    return level ? Math.abs(o[0]) * w + Math.abs(o[1]) * h : w;
+    return turned ? tc * w + ts * h : w;
   };
   // Where the fit gives way, before anything is placed, since the label may start back over the branch.
   const fitMode = sc.draw.fit ?? 'auto';
@@ -1368,12 +1423,13 @@ function placeStyled<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, pl
   c.lineWidth = squash ? 5 : 3;
   c.lineJoin = 'round';
   const lines = text.split('\n'), lead = ((lines.length - 1) / 2) * lineH;
-  if (level) {
+  if (turned) {
     const mid = start + extent(text) / 2;
     c.translate(pt[0] + o[0] * mid, pt[1] + o[1] * mid);
+    c.rotate(ta);
     c.textAlign = 'center';
     const w = widest(c, lines);
-    sc.labelBoxes?.push({ node: i, x: pt[0] + o[0] * mid, y: pt[1] + o[1] * mid, angle: 0, x0: -w / 2, x1: w / 2, y0: -lead - lineH / 2, y1: lead + lineH / 2 });
+    sc.labelBoxes?.push({ node: i, x: pt[0] + o[0] * mid, y: pt[1] + o[1] * mid, angle: ta, x0: -w / 2, x1: w / 2, y0: -lead - lineH / 2, y1: lead + lineH / 2 });
     lines.forEach((l, k) => {
       c.strokeText(l, 0, k * lineH - lead);
       glowText(c, sc, i, l, 0, k * lineH - lead);
@@ -1403,6 +1459,12 @@ function placeStyled<T>(c: CanvasRenderingContext2D, sc: Scene<T>, i: number, pl
     glowText(c, sc, i, l, 0, k * lineH - lead);
   });
   c.restore();
+}
+
+/** An angle turned half round where text at it would read right to left, within (-π, π]. */
+function readable(a: number): number {
+  const r = Math.cos(a) < -1e-6 ? a + Math.PI : a;
+  return Math.atan2(Math.sin(r), Math.cos(r));
 }
 
 // The widest of a label's lines, in the context's font.

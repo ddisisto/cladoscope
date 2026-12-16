@@ -4,12 +4,10 @@ What's next, in order. One line per item, linking to the design docs for detail.
 
 ## Now
 
-The Labels bundle, designed in [labels](design/labels.md): Labels, Buttons dissolve, and the label halves of Library needs for controls and Options tidy, built in the order there: buttons pinned by tests, then dissolved (upright, line breaks, the controls in lanes at full reach, the button path gone); branch labels on by default and Draw's *Labels* fork (*Show*, *Upright*, *Roll-up*). Labels are click targets, and only the Page row keeps lane outlines. Placement is built in both sets: the tree's (`place.ts`: where a label wants to be, in em and fractions) and the camera's (`draw.fit`: auto, compact, fixed, replacing `draw.margins`). Per-node style is built: `labelStyle` (size, weight, placement) and a level per node (`draw.labelSize`: length, tips below, or `labelLevel`: a field or an aggregate) sized in tiers against the median. Its build order is done; left open in labels.md, a label at the fork itself (where a group's name reads), waiting on how the default branch labels look in use.
+- **Hiding, revisited:** how folded structure leaves context of what remains, and folding smoothly into and out of its parents, which gain mass as it goes in, rather than settings changes that feel jarring; the fork's ring as its mark, maybe sized by its level ([labels](design/labels.md#labels-on-forks)). Label sizes already read the data, not the cut (`draw.labelSize`). For discussion first.
 
 ## Next
 
-- **Forks and turned text** ([labels](design/labels.md#labels-on-forks)): the ring as the fork's mark, maybe sized by its level; a rotation option per kind (along, across, level, taking in `upright`), a branch label across at the fork reading as its children's heading. For discussion first.
-- **Hiding, revisited:** how folded structure leaves context of what remains, and folding smoothly into and out of its parents, which gain mass as it goes in, rather than settings changes that feel jarring. Label sizes already read the data, not the cut (`draw.labelSize`). For discussion first.
 - **The editor's tools:** save into a spec (saying how many use it) and save as a new one; reset to defaults; go to parent, spec and page tree; setting a pane's volume and spec. Built once in the `context-menu` branch's history.
 - **Prune here:** main shows the focus's subtree, the focus a temporary root with a stem, and steps back out to the whole ([ui](design/ui.md#the-toolbox)).
 - **A shared ghost:** the pointer on a node in any view shows the ghost in every view of the same memory that has `ghost` on, wherever that node's key is in it, as if pointed at there; read-only, as echoes are.

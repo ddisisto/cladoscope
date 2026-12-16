@@ -145,7 +145,7 @@ export class Cladoscope<T = unknown> {
   private readonly textWidths = new Map<string, number>();
   // Every label drawn last frame and its box, for hit-testing.
   private labelBoxes: LabelBox[] = [];
-  private widest: { of: unknown; memory: number; upright: boolean; px: number; sized?: Float64Array | null } = { of: null, memory: 0, upright: false, px: 0 };
+  private widest: { of: unknown; memory: number; tall: boolean; px: number; sized?: Float64Array | null } = { of: null, memory: 0, tall: false, px: 0 };
   // Label sizes from `draw.labelSize`, for a simplified tree and its source.
   private levelSizes: { of: unknown; version: number; source: unknown; sizes: Float64Array | null } = { of: null, version: -1, source: null, sizes: null };
   // Counts memory changes, since roll-ups follow the memory.
@@ -454,7 +454,7 @@ export class Cladoscope<T = unknown> {
     if ('wrap' in next && !!next.wrap !== !!prev.wrap) this.nav.setWrap(!!next.wrap);
     // A new orientation turns the whole picture, and a new anchor changes what the camera means,
     // so start again from fitting everything.
-    const refit = (['orientation', 'depthAxis', 'anchor', 'spineAt', 'root', 'stemScale', 'straight'] as const).some((k) => k in next && next[k] !== prev[k]) || ('draw' in next && (next.draw?.fit !== prev.draw?.fit || next.draw?.labelSize !== prev.draw?.labelSize || tipLabels(next.draw) !== tipLabels(prev.draw) || next.draw?.upright !== prev.draw?.upright || next.draw?.axis !== prev.draw?.axis));
+    const refit = (['orientation', 'depthAxis', 'anchor', 'spineAt', 'root', 'stemScale', 'straight'] as const).some((k) => k in next && next[k] !== prev[k]) || ('draw' in next && (next.draw?.fit !== prev.draw?.fit || next.draw?.labelSize !== prev.draw?.labelSize || tipLabels(next.draw) !== tipLabels(prev.draw) || next.draw?.turn?.tips !== prev.draw?.turn?.tips || next.draw?.turn?.branches !== prev.draw?.turn?.branches || next.draw?.axis !== prev.draw?.axis));
     if (refit) this.atFit = true;
     // The grid spacing only changes the drawing, unless forks snap to it.
     const resnap = this.snapSpacing(prev) !== this.snapSpacing(this.opts);
@@ -1170,15 +1170,16 @@ export class Cladoscope<T = unknown> {
   }
 
   // How far tip labels reach past their tips: the widest shown, measured in the spine's bold
-  // font along the outward direction (a label's lines broken at newlines; upright, a vertical
-  // depth axis takes its height), capped at half the view along the depth axis.
+  // font along the outward direction (a label's lines broken at newlines; turned across, or level
+  // on a vertical depth axis, its height), capped at half the view along the depth axis.
   private labelReach(): number {
     if (!tipLabels(this.opts.draw)) return 0;
     const s = this.laidOut ?? this.simplified_;
     // Nothing to measure until the first cut is made.
     if (!s) return 0;
-    const o = this.opts.orientation ?? 'down', vertical = o === 'down' || o === 'up', upright = this.opts.draw?.upright === true;
-    if (this.widest.of !== s || this.widest.memory !== this.memoryVersion || this.widest.upright !== upright || this.widest.sized !== this.sizes()) {
+    const o = this.opts.orientation ?? 'down', vertical = o === 'down' || o === 'up', turn = this.opts.draw?.turn?.tips ?? 'along';
+    const tall = turn === 'across' || (turn === 'level' && vertical);
+    if (this.widest.of !== s || this.widest.memory !== this.memoryVersion || this.widest.tall !== tall || this.widest.sized !== this.sizes()) {
       const c = this.ctx, tree = this.tree_, label = this.opts.label, seen = this.textWidths;
       // Text measured once is kept; a growing tree's labels shouldn't grow the cache without end.
       if (seen.size > 50_000) seen.clear();
@@ -1199,10 +1200,10 @@ export class Cladoscope<T = unknown> {
           px = Math.max(px, k * (gap + rollUpParts(c, (n) => (label ? label(n, tree) : String(tree.key(n))), (n) => tree.isLeaf(n), i, path).width));
           continue;
         }
-        px = Math.max(px, k * (gap + labelExtent(label ? label(i, tree) : String(tree.key(i)), measure, upright && vertical)));
+        px = Math.max(px, k * (gap + labelExtent(label ? label(i, tree) : String(tree.key(i)), measure, tall)));
       }
       c.restore();
-      this.widest = { of: s, memory: this.memoryVersion, upright, px, sized: this.sizes() };
+      this.widest = { of: s, memory: this.memoryVersion, tall, px, sized: this.sizes() };
     }
     // A natural height grows to fit the labels below, up to its cap.
     const across = vertical ? (this.natural() ? this.maxHeight : this.height) : this.width;
@@ -1241,7 +1242,7 @@ export class Cladoscope<T = unknown> {
   private forgetLabels(): void {
     this.textWidths.clear();
     this.levelSizes = { of: null, version: -1, source: null, sizes: null };
-    this.widest = { of: null, memory: 0, upright: false, px: 0 };
+    this.widest = { of: null, memory: 0, tall: false, px: 0 };
   }
 
   // The path a folded fork's label runs on along (see `draw.rollUp`), or null.
